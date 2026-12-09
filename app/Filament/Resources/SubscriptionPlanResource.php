@@ -38,7 +38,8 @@ class SubscriptionPlanResource extends Resource
                 ->schema([
                     TextInput::make('name')->required()->maxLength(255),
                     MoneyInput::make('price')
-                        ->label('Price (USD)')
+                        ->prefix('USD')
+                        ->label('Price')
                         ->minValue(0)->required(),
                     Select::make('billing_cycle')->options([
                         'monthly' => 'Monthly',
@@ -82,7 +83,7 @@ class SubscriptionPlanResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('name')->weight('bold')->searchable()->sortable(),
-                TextColumn::make('price')->money('USD', divideBy: 100)->sortable(),
+                TextColumn::make('price')->currencyAmount('USD')->sortable(),
                 TextColumn::make('billing_cycle')->badge()->sortable(),
                 ToggleColumn::make('is_active')->label('Active'),
                 TextColumn::make('subscriptions_count')->label('Subscribers')->counts('subscriptions'),

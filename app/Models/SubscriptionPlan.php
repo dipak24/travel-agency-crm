@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Contracts\PlatformAudited;
+use App\Models\Concerns\LogsPlatformActivity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-class SubscriptionPlan extends Model
+class SubscriptionPlan extends Model implements PlatformAudited
 {
+    use LogsPlatformActivity;
+
     protected $fillable = ['name', 'price', 'billing_cycle', 'feature_limits', 'features', 'is_active'];
 
     protected function casts(): array

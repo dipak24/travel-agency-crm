@@ -28,8 +28,11 @@ interface PaymentGateway
      * browser should be redirected to in order to approve the payment. $returnUrl is where the
      * gateway should send the browser back afterwards — supplied by the caller (portal vs. public
      * link controllers use different routes) rather than assumed by the gateway itself.
+     *
+     * $amount is what will be credited to the invoice; the customer is charged $amount +
+     * $bankCharge, and the two are recorded separately on the Payment.
      */
-    public function startCheckout(Invoice $invoice, int $amount, string $returnUrl): string;
+    public function startCheckout(Invoice $invoice, int $amount, string $returnUrl, int $bankCharge = 0): string;
 
     /**
      * Handle the customer's browser returning from the gateway after approval. Some gateways

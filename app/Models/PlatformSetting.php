@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Contracts\PlatformAudited;
+use App\Models\Concerns\LogsPlatformActivity;
 use App\Support\Currencies;
 use Illuminate\Database\Eloquent\Model;
 
@@ -10,8 +12,10 @@ use Illuminate\Database\Eloquent\Model;
  * tenants may pick from, the default currency for new tenants, and platform maintenance mode.
  * Until the row is first saved, current() returns an unsaved instance holding the defaults.
  */
-class PlatformSetting extends Model
+class PlatformSetting extends Model implements PlatformAudited
 {
+    use LogsPlatformActivity;
+
     protected $fillable = [
         'currencies',
         'default_currency',

@@ -35,6 +35,10 @@ trait PresentsActivityLog
         'created' => 'Created',
         'updated' => 'Updated',
         'deleted' => 'Deleted',
+        'restored' => 'Restored',
+        'login' => 'Signed in',
+        'account_link_sent' => 'Account link sent',
+        'email_changed' => 'Email changed',
         'impersonation_started' => 'Impersonation started',
         'impersonation_ended' => 'Impersonation ended',
     ];

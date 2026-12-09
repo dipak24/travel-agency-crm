@@ -188,7 +188,7 @@ class BookingReminders
         if ($type === self::BALANCE_DUE) {
             $mergeData['balance_due'] = Money::format(
                 $this->outstandingBalance($booking),
-                $this->openInvoices($booking)->first()?->currency ?? '',
+                $this->openInvoices($booking)->first()?->currency ?? $booking->tenant?->currency ?? '',
             );
         }
 

@@ -5,6 +5,7 @@ namespace App\Filament\Tenant\Resources;
 use App\Filament\Concerns\RequiresPlanFeature;
 use App\Filament\Tenant\Resources\PromoCodeResource\Pages;
 use App\Models\PromoCode;
+use App\Support\DisplayCurrency;
 use App\Support\Money;
 use App\Support\PlanFeatures;
 use App\Support\TenantContext;
@@ -75,6 +76,7 @@ class PromoCodeResource extends Resource
                 ->live(),
             TextInput::make('discount_value')
                 ->label(fn (Get $get): string => $get('discount_type') === 'percent' ? 'Discount (%)' : 'Discount amount')
+                ->prefix(fn (Get $get): ?string => $get('discount_type') === 'flat' ? DisplayCurrency::current() : null)
                 ->suffix(fn (Get $get): ?string => $get('discount_type') === 'percent' ? '%' : null)
                 ->helperText(fn (Get $get): ?string => $get('discount_type') === 'flat'
                     ? 'Enter the amount in normal currency units, e.g. 25.00 — not minor units.'

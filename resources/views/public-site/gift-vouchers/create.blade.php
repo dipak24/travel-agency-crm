@@ -32,7 +32,7 @@
                 </div>
                 <label for="amount">Amount per voucher ({{ $currency }})</label>
                 <input type="number" id="amount" name="amount" value="{{ $amount }}" min="{{ GiftVoucherController::MIN_AMOUNT }}" max="{{ GiftVoucherController::MAX_AMOUNT }}" step="1" required>
-                <div class="muted">Any amount from {{ GiftVoucherController::MIN_AMOUNT }} to {{ number_format(GiftVoucherController::MAX_AMOUNT) }}.</div>
+                <div class="muted">Any amount from {{ $currency }} {{ number_format(GiftVoucherController::MIN_AMOUNT) }} to {{ $currency }} {{ number_format(GiftVoucherController::MAX_AMOUNT) }}.</div>
                 @error('amount') <div class="error">{{ $message }}</div> @enderror
             </div>
 
@@ -105,7 +105,7 @@
             const form = document.getElementById('gift-form');
             const list = document.getElementById('recipients');
             const max = {{ GiftVoucherController::MAX_RECIPIENTS }};
-            const fmt = new Intl.NumberFormat(undefined, { style: 'currency', currency: @json($currency) });
+            const fmt = new Intl.NumberFormat(undefined, { style: 'currency', currency: @json($currency), currencyDisplay: 'code' });
 
             const renumber = () => {
                 [...list.querySelectorAll('.recipient')].forEach((row, index) => {

@@ -51,6 +51,10 @@ class Invoice extends Model
     protected static function booted(): void
     {
         static::creating(function (self $invoice): void {
+            if (blank($invoice->currency)) {
+                $invoice->currency = Tenant::query()->whereKey($invoice->tenant_id)->value('currency') ?? 'USD';
+            }
+
             if (blank($invoice->invoice_no)) {
                 $invoice->invoice_no = $invoice->generateInvoiceNumber();
             }

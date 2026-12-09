@@ -6,6 +6,7 @@ use App\Filament\Portal\Resources\InvoiceResource;
 use App\Models\Invoice;
 use App\Services\InvoiceGiftVoucherRedemption;
 use App\Services\InvoicePromoRedemption;
+use App\Services\PaymentGateways\BankCharges;
 use App\Services\PaymentGateways\PaymentGatewayResolver;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
@@ -77,7 +78,8 @@ class ViewInvoice extends ViewRecord
 
         return collect($resolver->keys())
             ->map(fn (string $key): Action => Action::make('payVia'.ucfirst($key))
-                ->label('Pay via '.$resolver->for($key)->label())
+                ->label(fn (Invoice $record): string => app(BankCharges::class)->payLabel($record, $resolver->for($key), max(0, $record->balanceDue())))
+                ->tooltip(fn (Invoice $record): ?string => app(BankCharges::class)->quote($record->tenant_id, $key, 0)['message'])
                 ->icon('heroicon-o-credit-card')
                 ->color('success')
                 ->visible(fn (Invoice $record): bool => $record->balanceDue() > 0 && $resolver->for($key)->isEnabledFor($record))

@@ -83,7 +83,7 @@ test('the staff reset email names the agency and goes through the agency\'s own 
 
     $mail = systemResetMail($staff);
 
-    expect($mail['subject'])->toBe('Reset your Northwind Travel staff password')
+    expect($mail['subject'])->toBe('Reset your Northwind Travel account password')
         ->and($mail['html'])->toContain(AgencySubdomain::rootFor($tenant).'/tenant/password-reset/reset?')
         ->and($mail['html'])->toContain('token=token-123')
         ->and($mail['mailer'])->toBe("tenant_dynamic_{$tenant->id}")
@@ -118,11 +118,11 @@ test('admin Email Templates shows campaign templates and system emails in separa
         ->assertSee('Campaign templates')
         ->assertSee('System emails')
         ->assertSee('Monthly newsletter')
-        ->assertDontSee('Password reset — tenant staff');
+        ->assertDontSee('Password reset — tenant accounts');
 
     $this->actingAs($admin, 'super_admin')->get('/admin/email-templates?tab=system')
         ->assertOk()
-        ->assertSee('Password reset — tenant staff')
+        ->assertSee('Password reset — tenant accounts')
         ->assertSee('SMTP test email')
         ->assertDontSee('Monthly newsletter');
 });
@@ -176,7 +176,7 @@ test('tenants never see platform system emails', function () {
         ->assertSee('Transactional emails')
         ->assertSee('Campaign templates')
         ->assertDontSee('Password reset — platform admins')
-        ->assertDontSee('Password reset — tenant staff');
+        ->assertDontSee('Password reset — tenant accounts');
     $this->actingAsStaff($owner)->get('/admin/email-templates')->assertNotFound();
     $this->actingAs($owner, 'tenant')->get(config('app.url').'/admin/email-templates')->assertRedirect();
 });

@@ -103,7 +103,7 @@ class GiftVoucherResource extends Resource
     {
         return $table->columns([
             TextColumn::make('code')->searchable()->sortable(),
-            TextColumn::make('value')->money(fn (GiftVoucher $record): string => $record->currency, divideBy: 100),
+            TextColumn::make('value')->currencyAmount(fn (GiftVoucher $record): string => $record->currency),
             TextColumn::make('currency'),
             TextColumn::make('recipient_name')
                 ->label('Recipient')

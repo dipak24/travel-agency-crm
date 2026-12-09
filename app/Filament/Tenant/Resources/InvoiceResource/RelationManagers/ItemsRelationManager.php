@@ -46,8 +46,8 @@ class ItemsRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('description')->searchable(),
                 TextColumn::make('qty')->label('Qty')->numeric(),
-                TextColumn::make('unit_price')->label('Unit price')->money($currency, divideBy: 100),
-                TextColumn::make('total')->money($currency, divideBy: 100),
+                TextColumn::make('unit_price')->label('Unit price')->currencyAmount($currency),
+                TextColumn::make('total')->currencyAmount($currency),
                 TextColumn::make('recipient_name')
                     ->label('Gift recipient')
                     ->state(fn (InvoiceItem $record): string => $record->recipientName() ?? '—')

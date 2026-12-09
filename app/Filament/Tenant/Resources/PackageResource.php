@@ -251,7 +251,7 @@ class PackageResource extends Resource
                     ->sortable(),
                 TextColumn::make('sales_price')
                     ->label('Sales price')
-                    ->money(fn (): string => auth('tenant')->user()->tenant->currency ?? 'USD', divideBy: 100),
+                    ->currencyAmount(fn (): string => auth('tenant')->user()->tenant->currency ?? 'USD'),
                 TextColumn::make('status')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => static::statusOptions()[$state] ?? $state)

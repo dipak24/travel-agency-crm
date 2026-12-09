@@ -60,7 +60,7 @@ class IncludeExcludeResource extends Resource
                 TextColumn::make('title')->searchable()->sortable(),
                 TextColumn::make('type')->badge(),
                 TextColumn::make('unit_price')->label('Unit price')
-                    ->money(fn (): string => auth('tenant')->user()->tenant->currency ?? 'USD', divideBy: 100)
+                    ->currencyAmount(fn (): string => auth('tenant')->user()->tenant->currency ?? 'USD')
                     ->description(fn (IncludeExclude $record): ?string => $record->pricing_unit?->getLabel()),
                 TextColumn::make('sort_order')->sortable(),
             ])

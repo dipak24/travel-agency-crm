@@ -14,6 +14,8 @@ return new class extends Migration
             $table->string('gateway');
             $table->boolean('enabled')->default(false);
             $table->text('credentials')->nullable();
+            $table->decimal('bank_charge_percent', 5, 2)->default(0);
+            $table->text('customer_message')->nullable();
             $table->timestamps();
             $table->unique(['tenant_id', 'gateway']);
         });

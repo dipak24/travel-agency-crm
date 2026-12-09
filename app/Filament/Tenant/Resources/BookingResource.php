@@ -233,8 +233,7 @@ class BookingResource extends Resource
                     ->options(fn (): array => static::packageOptions())
                     ->searchable()
                     ->hidden($isFixedGroup)
-                    ->required(fn (Get $get): bool => ! $isFixedGroup($get) && BookingFormState::bookingType($get('booking_type'))->requiresPackage())
-                    ->helperText('Choosing a package fills the details below and replaces the inclusion/exclusion lists.')
+                    ->helperText('Optional. Choosing a package fills the details below and replaces the inclusion/exclusion lists. If the trip isn\'t in your packages, leave this empty and type its name below.')
                     ->live()
                     ->afterStateUpdated(fn (Get $get, Set $set, $state) => static::fillFromPackage($get, $set, $state)),
                 TextInput::make('trip_name')->required()->maxLength(255),
@@ -604,7 +603,13 @@ class BookingResource extends Resource
 
         if ($package !== null) {
             static::applyPackage($get, $set, $package);
+
+            return;
         }
+
+        // The lists were copied from the package just removed; name, days and price stay editable.
+        $set(BookingFormState::INCLUSIONS, []);
+        $set(BookingFormState::EXCLUSIONS, []);
     }
 
     /**
@@ -705,7 +710,7 @@ class BookingResource extends Resource
             TextColumn::make('end_date')->label('Trip end')->date('M j, Y')->sortable()->placeholder('—')
                 ->state(fn (Booking $record): mixed => $record->end_date ?? $record->fixedDeparture?->end_date),
             TextColumn::make('pax_count')->label('Pax'),
-            TextColumn::make('total_amount')->label('Total')->money(fn (): string => auth('tenant')->user()->tenant->currency ?? 'USD', divideBy: 100),
+            TextColumn::make('total_amount')->label('Total')->currencyAmount(fn (): string => auth('tenant')->user()->tenant->currency ?? 'USD'),
             TextColumn::make('status')->badge()->sortable(),
         ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['customer', 'fixedDeparture']))

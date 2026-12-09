@@ -65,7 +65,7 @@ class PaymentsRelationManager extends RelationManager
             ->recordTitleAttribute('transaction_ref')
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->withoutGlobalScopes())
             ->columns([
-                TextColumn::make('amount')->money(fn (TenantPayment $record): string => $record->currency, divideBy: 100)->sortable(),
+                TextColumn::make('amount')->currencyAmount(fn (TenantPayment $record): string => $record->currency)->sortable(),
                 TextColumn::make('type')->badge(),
                 TextColumn::make('method')->badge()->color('gray'),
                 TextColumn::make('status')->badge()

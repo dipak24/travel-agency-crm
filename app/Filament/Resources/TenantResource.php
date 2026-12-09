@@ -61,7 +61,7 @@ class TenantResource extends Resource
                         TextInput::make('slug')->label('Agency subdomain')->required()->maxLength(63)
                             ->prefix(fn (): string => parse_url((string) config('app.url'), PHP_URL_SCHEME).'://')
                             ->suffix(fn (): string => '.'.config('agency.domain'))
-                            ->helperText('The agency\'s own address: staff sign in at /tenant and customers at /portal on it. Lowercase letters, numbers and hyphens only. Changing it breaks links staff and customers already have.')
+                            ->helperText('The business\'s own address: its team signs in at /tenant and its customers at /portal on it. Lowercase letters, numbers and hyphens only. Changing it breaks links they already have.')
                             ->rules(fn (?Tenant $record): array => [
                                 // A valid DNS label: what an agency subdomain has to be.
                                 'regex:/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/',
@@ -100,7 +100,7 @@ class TenantResource extends Resource
                     ->columns(2),
                 Section::make('Branding')
                     ->columnSpanFull()
-                    ->description('How this agency\'s own address looks — its staff panel and customer portal, including their login pages: the business name above, plus the logo, favicon and colours here. Only a platform admin can set this.')
+                    ->description('How this business\'s own address looks — its tenant dashboard and customer portal, including their login pages: the business name above, plus the logo, favicon and colours here. Only a platform admin can set this.')
                     ->schema([
                         ColorPicker::make('primary_color')->label('Primary color')
                             ->rules(['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'])
@@ -142,7 +142,7 @@ class TenantResource extends Resource
                     ->columns(2),
                 Section::make('Owner account')
                     ->columnSpanFull()
-                    ->description('The first staff account for this tenant, created with the "Tenant Owner" role. The owner is emailed a secure link to choose their own password.')
+                    ->description('The tenant\'s first account, created with the "Tenant Owner" role. The owner is emailed a secure link to choose their own password.')
                     ->schema([
                         TextInput::make('owner_name')->label('Owner name')->required()->maxLength(255),
                         TextInput::make('owner_email')->label('Owner email')->email()->required()->maxLength(255)
@@ -227,9 +227,9 @@ class TenantResource extends Resource
                         ->icon('heroicon-o-key')
                         ->visible(fn (Tenant $record): bool => ! $record->trashed()
                             && (bool) auth('super_admin')->user()?->can('update', $record))
-                        ->modalDescription('The staff member is emailed a secure, single-use link to choose their own password — a setup link if they have never set one.')
+                        ->modalDescription('The account holder is emailed a secure, single-use link to choose their own password — a setup link if they have never set one.')
                         ->form([
-                            Select::make('tenant_user_id')->label('Staff account')
+                            Select::make('tenant_user_id')->label('Tenant account')
                                 ->options(fn (Tenant $record): array => static::staffAccounts($record)
                                     ->mapWithKeys(fn (TenantUser $user): array => [$user->id => "{$user->name} ({$user->email})"])
                                     ->all())
@@ -251,7 +251,7 @@ class TenantResource extends Resource
                         ->visible(fn (Tenant $record): bool => ! $record->trashed()
                             && $record->status !== 'suspended'
                             && (bool) auth('super_admin')->user()?->can('update', $record))
-                        ->modalDescription('Opens this agency\'s staff panel signed in as the chosen staff member. The start and end are recorded in the audit log, and a banner stays on screen until you end it.')
+                        ->modalDescription('Opens this business\'s tenant dashboard signed in as the chosen account. The start and end are recorded in the audit log, and a banner stays on screen until you end it.')
                         ->form([
                             Select::make('tenant_user_id')->label('Sign in as')
                                 ->options(fn (Tenant $record): array => static::staffAccounts($record)
@@ -284,7 +284,18 @@ class TenantResource extends Resource
     public static function sendStaffAccessLink(TenantUser $user): void
     {
         static::deliverAccountLink(
-            fn (): bool => app(AccountSetupLinks::class)->sendStaffLink($user),
+            function () use ($user): bool {
+                $sent = app(AccountSetupLinks::class)->sendStaffLink($user);
+
+                if ($sent) {
+                    activity('platform')
+                        ->performedOn(Tenant::query()->findOrFail($user->tenant_id))
+                        ->event('account_link_sent')
+                        ->log("Password link sent to {$user->email}");
+                }
+
+                return $sent;
+            },
             'Link sent',
             "A secure link was emailed to {$user->email}.",
         );

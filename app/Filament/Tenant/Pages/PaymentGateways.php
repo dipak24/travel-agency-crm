@@ -51,10 +51,16 @@ class PaymentGateways extends Page
             ->get()
             ->keyBy('gateway');
 
+        $charges = fn (string $gateway): array => [
+            'bank_charge_percent' => $existing->get($gateway)?->bankChargeLabel() ?? '0',
+            'customer_message' => $existing->get($gateway)?->customer_message,
+        ];
+
         $this->paypalForm->fill(array_merge(
             ['mode' => 'sandbox', 'client_id' => null, 'client_secret' => null, 'webhook_id' => null],
             $existing->get('paypal')?->credentials ?? [],
             ['enabled' => (bool) $existing->get('paypal')?->enabled],
+            $charges('paypal'),
         ));
 
         $this->hblForm->fill(array_merge(
@@ -66,10 +72,12 @@ class PaymentGateways extends Page
             ],
             $existing->get('hbl')?->credentials ?? [],
             ['enabled' => (bool) $existing->get('hbl')?->enabled],
+            $charges('hbl'),
         ));
 
         $this->payLaterForm->fill([
             'enabled' => (bool) $existing->get('pay_later')?->enabled,
+            'customer_message' => $existing->get('pay_later')?->customer_message,
         ]);
     }
 
@@ -116,6 +124,7 @@ class PaymentGateways extends Page
                         TextInput::make('webhook_id')->label('Webhook ID')
                             ->helperText('From the webhook you configure in your PayPal app to point at this invoice\'s webhook URL.')
                             ->maxLength(255),
+                        ...$this->bankChargeFields(),
                     ])
                     ->columns(2),
             ])
@@ -165,6 +174,7 @@ class PaymentGateways extends Page
                             ->label('PACO signing public key')
                             ->rows(4)->columnSpanFull()
                             ->required(fn (Get $get): bool => (bool) $get('enabled')),
+                        ...$this->bankChargeFields(),
                     ])
                     ->columns(2),
             ])
@@ -187,10 +197,30 @@ class PaymentGateways extends Page
                     ])
                     ->schema([
                         Toggle::make('enabled')->label('Enabled'),
+                        $this->customerMessageField(),
                     ]),
             ])
             ->statePath('payLaterData')
             ->columns(1);
+    }
+
+    /**
+     * @return array<int, TextInput|Textarea>
+     */
+    private function bankChargeFields(): array
+    {
+        return [
+            TextInput::make('bank_charge_percent')->label('Bank charge')->numeric()->step(0.01)->minValue(0)->maxValue(20)
+                ->default(0)->required()->suffix('%')->columnSpanFull()
+                ->helperText('Added on top of every payment through this provider and paid by the customer, for example 4. Not refunded. 0 means no charge.'),
+            $this->customerMessageField(),
+        ];
+    }
+
+    private function customerMessageField(): Textarea
+    {
+        return Textarea::make('customer_message')->label('Message shown to customers')->rows(2)->maxLength(500)->columnSpanFull()
+            ->helperText('Shown on your public booking page and with this payment option.');
     }
 
     public function savePaypal(): void
@@ -219,11 +249,14 @@ class PaymentGateways extends Page
         $tenant = auth('tenant')->user()->tenant;
         $values = $form->getState();
         $enabled = (bool) ($values['enabled'] ?? false);
-        unset($values['enabled']);
+        $bankCharge = (float) ($values['bank_charge_percent'] ?? 0);
+        $message = $values['customer_message'] ?? null;
+        // Everything left is a secret, stored encrypted.
+        unset($values['enabled'], $values['bank_charge_percent'], $values['customer_message']);
 
         TenantPaymentGateway::query()->updateOrCreate(
             ['tenant_id' => $tenant->id, 'gateway' => $gateway],
-            ['enabled' => $enabled, 'credentials' => $values],
+            ['enabled' => $enabled, 'credentials' => $values, 'bank_charge_percent' => $bankCharge, 'customer_message' => $message],
         );
 
         Notification::make()->success()->title(app(PaymentGatewayResolver::class)->for($gateway)->label().' settings saved')->send();

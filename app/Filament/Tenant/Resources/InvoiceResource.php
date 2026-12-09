@@ -3,6 +3,7 @@
 namespace App\Filament\Tenant\Resources;
 
 use App\Filament\Forms\Components\MoneyInput;
+use App\Filament\Tenant\Actions\PaymentDetailsActions;
 use App\Filament\Tenant\Resources\InvoiceResource\Pages;
 use App\Filament\Tenant\Resources\InvoiceResource\RelationManagers\ItemsRelationManager;
 use App\Filament\Tenant\Resources\InvoiceResource\RelationManagers\PaymentsRelationManager;
@@ -13,6 +14,7 @@ use App\Notifications\InvoiceEmailed;
 use App\Notifications\InvoicePaymentLink;
 use App\Services\InvoicePaymentLinks;
 use App\Services\Mail\TenantMailer;
+use App\Services\ManualPaymentLinks;
 use App\Support\Money;
 use BackedEnum;
 use Closure;
@@ -140,7 +142,7 @@ class InvoiceResource extends Resource
                 ->formatStateUsing(fn (?string $state): string => $state === 'gift_voucher_purchase' ? 'Gift voucher' : 'Standard')
                 ->sortable(),
             TextColumn::make('created_at')->label('Date')->date()->sortable(),
-            TextColumn::make('total')->label('Amount')->money(fn (Invoice $record): string => $record->currency, divideBy: 100)->sortable(),
+            TextColumn::make('total')->label('Amount')->currencyAmount(fn (Invoice $record): string => $record->currency)->sortable(),
             TextColumn::make('mode')
                 ->label('Mode')
                 ->state(fn (Invoice $record): ?string => $record->latestPaymentMethod())
@@ -201,8 +203,14 @@ class InvoiceResource extends Resource
     {
         $links = fn (): InvoicePaymentLinks => app(InvoicePaymentLinks::class);
 
+        $hasPaymentDetails = fn (Invoice $record): bool => app(ManualPaymentLinks::class)->isAvailable($record->tenant_id, $record);
+
         return [
             static::copyPaymentLinkAction(),
+            PaymentDetailsActions::copyLink(fn (Invoice $record): Invoice => $record)
+                ->visible($hasPaymentDetails),
+            PaymentDetailsActions::email(fn (Invoice $record): Invoice => $record, fn (Invoice $record): ?Customer => $record->customer)
+                ->visible(fn (Invoice $record): bool => $record->customer?->email !== null && $hasPaymentDetails($record)),
             Action::make('downloadPdf')
                 ->label('Download PDF')
                 ->icon('heroicon-o-arrow-down-tray')

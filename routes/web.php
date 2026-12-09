@@ -3,6 +3,7 @@
 use App\Http\Controllers\CustomerEmailChangeController;
 use App\Http\Controllers\ImpersonationController;
 use App\Http\Controllers\Payments\CheckoutController;
+use App\Http\Controllers\Payments\PaymentDetailsController;
 use App\Http\Controllers\Payments\PostedReturnController;
 use App\Http\Controllers\Payments\PublicPaymentController;
 use App\Http\Controllers\Payments\WebhookController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\PublicSite\DepartureController;
 use App\Http\Controllers\PublicSite\DepartureWidgetController;
 use App\Http\Controllers\PublicSite\GiftVoucherController;
 use App\Http\Controllers\PublicSite\PackageBookingController;
+use App\Http\Controllers\ReviewLinksController;
 use App\Http\Controllers\UnsubscribeController;
 use App\Http\Middleware\EnsurePlatformAvailable;
 use App\Http\Middleware\ResolveAgencySubdomain;
@@ -27,6 +29,16 @@ Route::middleware([EnsurePlatformAvailable::class, ResolveAgencySubdomain::class
         Route::get('/{gateway}/{invoice}/start', [CheckoutController::class, 'start'])->name('checkout')->middleware('throttle:20,1');
         Route::get('/{gateway}/{invoice}/return', [CheckoutController::class, 'return'])->name('return');
     });
+
+Route::get('/payment-details/{tenant}/{invoice?}', PaymentDetailsController::class)
+    ->whereNumber(['tenant', 'invoice'])
+    ->name('public.payment-details')
+    ->middleware([EnsurePlatformAvailable::class, 'signed', 'throttle:30,1']);
+
+Route::get('/reviews/{booking}', ReviewLinksController::class)
+    ->whereNumber('booking')
+    ->name('public.reviews')
+    ->middleware([EnsurePlatformAvailable::class, 'signed', 'throttle:30,1']);
 
 Route::middleware(EnsurePlatformAvailable::class)->prefix('pay')->name('public.pay.')->group(function (): void {
     Route::get('/{invoice}', [PublicPaymentController::class, 'show'])->name('show')->middleware('signed');

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Contracts\PlatformAudited;
+use App\Contracts\PlatformBillingRecord;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
@@ -13,7 +15,7 @@ use Spatie\Activitylog\Models\Activity as SpatieActivity;
  * The activity log entry model (registered as `activitylog.activity_model`). Adds `tenant_id`,
  * which decides which portal's Audit Log an entry belongs to: taken from the logged record itself when it's
  * tenant-owned, else from the acting user, else from the ambient TenantContext. Stays null for
- * platform-level activity.
+ * platform-level activity, including changes to App\Contracts\PlatformAudited records.
  *
  * Entries older than RETENTION_MONTHS are pruned daily (`model:prune`, see routes/console.php),
  * except the most recent entry for each record, which is always kept.
@@ -30,6 +32,10 @@ class Activity extends SpatieActivity
     protected static function booted(): void
     {
         static::creating(function (Activity $activity): void {
+            if ($activity->tenant_id === null && static::belongsToPlatform($activity)) {
+                return;
+            }
+
             $activity->tenant_id ??= static::tenantIdFrom($activity, 'subject')
                 ?? static::tenantIdFrom($activity, 'causer')
                 ?? app(TenantContext::class)->id();
@@ -52,6 +58,19 @@ class Activity extends SpatieActivity
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /**
+     * Platform billing is always platform activity, even though it carries a tenant_id. Other
+     * platform records are too, unless a tenant's own staff member made the change.
+     */
+    private static function belongsToPlatform(Activity $activity): bool
+    {
+        $subject = $activity->relationLoaded('subject') ? $activity->getRelation('subject') : null;
+        $causer = $activity->relationLoaded('causer') ? $activity->getRelation('causer') : null;
+
+        return $subject instanceof PlatformBillingRecord
+            || ($subject instanceof PlatformAudited && ! $causer instanceof TenantUser);
     }
 
     /**

@@ -13,6 +13,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
@@ -150,10 +151,15 @@ class WebsiteSettings extends Page
                         ->helperText('Travellers join a fixed departure and take seats.'),
                     Toggle::make('booking_settings.gift_vouchers')->label('Gift voucher purchase'),
                     TextInput::make('booking_settings.deposit_percent')
-                        ->label('Deposit to book')
+                        ->label('Minimum to pay when booking')
                         ->numeric()->integer()->minValue(1)->maxValue(100)->required()
                         ->suffix('%')
-                        ->helperText('Charged when a traveller books online. 100% takes the full price; send the balance later with a payment link.'),
+                        ->helperText('The smallest share of the trip price a traveller can pay when booking online. Send the balance later with a payment link.'),
+                    TagsInput::make('booking_settings.payment_options')
+                        ->label('Payment options offered (%)')
+                        ->placeholder('Add a percentage')
+                        ->nestedRecursiveRules(['integer', 'min:1', 'max:100'])
+                        ->helperText('Travellers can choose any of these that is above the minimum. The minimum and 100% are always offered.'),
                     TextEntry::make('departures_widget')
                         ->label('Group departures widget')
                         ->state(fn (): string => PublicBookingLinks::widgetSnippet(auth('tenant')->user()->tenant))
@@ -208,6 +214,7 @@ class WebsiteSettings extends Page
                 'group_joining' => (bool) ($data['booking_settings']['group_joining'] ?? false),
                 'gift_vouchers' => (bool) ($data['booking_settings']['gift_vouchers'] ?? false),
                 'deposit_percent' => (int) ($data['booking_settings']['deposit_percent'] ?? PublicLeadPage::BOOKING_DEFAULTS['deposit_percent']),
+                'payment_options' => array_values(array_map('intval', $data['booking_settings']['payment_options'] ?? [])),
             ],
             'custom_domain' => filled($data['custom_domain']) ? $data['custom_domain'] : null,
         ]);

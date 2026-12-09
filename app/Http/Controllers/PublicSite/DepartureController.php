@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\FixedDeparture;
 use App\Models\Tenant;
 use App\Services\InvoicePaymentLinks;
+use App\Services\PaymentGateways\BankCharges;
 use App\Services\PublicBooking;
 use App\Services\PublicInquiry;
 use App\Support\PublicSite;
@@ -13,6 +14,7 @@ use App\Support\TenantContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Public group joining (no login): every upcoming fixed departure of the agency's published
@@ -43,7 +45,8 @@ class DepartureController extends Controller
         return view('public-site.departures.join', [
             'departure' => $departureModel,
             'package' => $departureModel->package,
-            'depositPercent' => PublicSite::depositPercent($this->tenant()),
+            'payPercentChoices' => PublicSite::payPercentChoices($this->tenant()),
+            'paymentNotes' => app(BankCharges::class)->bookingNotes($this->tenant()),
             'prefill' => PublicSite::prefill($request, $departureModel->publicSeatsRemaining()),
         ]);
     }
@@ -58,6 +61,7 @@ class DepartureController extends Controller
         $data = $request->validate([
             ...PackageBookingController::travellerRules(),
             'pax_count' => ['required', 'integer', 'min:1', 'max:'.$departureModel->publicSeatsRemaining()],
+            'pay_percent' => ['nullable', 'integer', Rule::in(PublicSite::payPercentChoices($this->tenant()))],
         ], ['pax_count.max' => 'Only :max seats are left on this departure.']);
 
         $invoice = app(PublicBooking::class)->book($departureModel->package, $departureModel, $data);

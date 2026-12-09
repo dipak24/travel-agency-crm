@@ -23,6 +23,10 @@ class TransactionalEmailTypes
 
     public const INVOICE_PAYMENT_LINK = 'invoice_payment_link';
 
+    public const MANUAL_PAYMENT_DETAILS = 'manual_payment_details';
+
+    public const REVIEW_REQUEST = 'review_request';
+
     public const GIFT_VOUCHER_PURCHASED = 'gift_voucher_purchased';
 
     public const REMINDER_DOCUMENTS = 'reminder_documents';
@@ -86,6 +90,20 @@ class TransactionalEmailTypes
                 'subject' => 'Payment requested — invoice {{ invoice_no }}',
                 'body' => '<p>Hello {{ customer_name }},</p><p>You have an outstanding balance of {{ balance_due }} on invoice {{ invoice_no }}.</p><p><a href="{{ action_url }}">Pay invoice</a></p><p>No account or login is required — this link is unique to you and will expire in 14 days.</p>',
                 'merge_tags' => ['customer_name', 'invoice_no', 'balance_due', 'action_url', 'tenant_name'],
+            ],
+            self::MANUAL_PAYMENT_DETAILS => [
+                'name' => 'Bank and manual payment details',
+                'description' => 'Sent when staff email the agency\'s manual payment details to a customer.',
+                'subject' => 'Payment details from {{ tenant_name }}',
+                'body' => '<p>Hello {{ customer_name }},</p><p>Here is how you can pay us by bank transfer, cheque or another manual method. {{ payment_summary }}</p><p><a href="{{ action_url }}">View payment details</a></p>',
+                'merge_tags' => ['customer_name', 'payment_summary', 'action_url', 'tenant_name'],
+            ],
+            self::REVIEW_REQUEST => [
+                'name' => 'Review request',
+                'description' => 'Sent after a completed trip, by staff or automatically (see Reviews), asking the customer to review it.',
+                'subject' => 'How was your trip with {{ tenant_name }}?',
+                'body' => '<p>Hello {{ customer_name }},</p><p>Thank you for travelling with us on "{{ trip_name }}". We would love to hear how it went.</p><p><a href="{{ action_url }}">Leave a review</a></p>',
+                'merge_tags' => ['customer_name', 'trip_name', 'action_url', 'tenant_name'],
             ],
             self::GIFT_VOUCHER_PURCHASED => [
                 'name' => 'Gift voucher purchased',

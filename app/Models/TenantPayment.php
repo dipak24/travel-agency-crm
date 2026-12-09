@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use App\Contracts\PlatformBillingRecord;
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\LogsPlatformActivity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-class TenantPayment extends Model
+class TenantPayment extends Model implements PlatformBillingRecord
 {
-    use BelongsToTenant;
+    use BelongsToTenant, LogsPlatformActivity;
 
     protected $fillable = [
         'tenant_id',

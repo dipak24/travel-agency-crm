@@ -127,8 +127,8 @@ test('the tenant invoice view shows the order summary breakdown and the "From" c
         ->assertSeeText('Jane Traveler')
         ->assertSeeText('jane@example.com')
         ->assertSeeText('Order summary')
-        ->assertSeeText('$1,000.00') // subtotal
-        ->assertSeeText('$900.00'); // total after the $100 discount
+        ->assertSeeText('USD 1,000.00') // subtotal
+        ->assertSeeText('USD 900.00'); // total after the $100 discount
 });
 
 test('the gift voucher purchase panel on the tenant invoice view shows the purchaser, not the recipient', function () {

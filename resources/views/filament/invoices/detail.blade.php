@@ -18,7 +18,7 @@
     ];
     $statusColor = $statusColors[$record->status] ?? 'info';
 
-    $money = fn (int $cents): string => \Illuminate\Support\Number::currency($cents / 100, $record->currency);
+    $money = fn (int $cents): string => \App\Support\Money::format($cents, $record->currency);
 
     $giftVoucherApplied = $record->giftVoucherAppliedAmount();
     $balanceDue = $record->balanceDue();
@@ -190,7 +190,7 @@
                     <tbody>
                         @foreach ($record->payments as $payment)
                             <tr>
-                                <td style="{{ $td }}">{{ $money($payment->amount) }}</td>
+                                <td style="{{ $td }}">{{ $money($payment->amount) }}@if ($payment->bank_charge_amount > 0)<div style="{{ $muted }}">+ {{ $money($payment->bank_charge_amount) }} bank charge</div>@endif</td>
                                 <td style="{{ $tdMuted }}">{{ Str::headline($payment->method) }}</td>
                                 <td style="{{ $tdMuted }}">{{ Str::headline($payment->type) }}</td>
                                 <td style="{{ $td }}">

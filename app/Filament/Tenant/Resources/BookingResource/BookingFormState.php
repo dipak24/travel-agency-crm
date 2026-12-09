@@ -170,6 +170,7 @@ class BookingFormState
             addons: $addons,
             manualAdjustment: Money::toCents($state['manual_adjustment'] ?? 0) ?? 0,
             manualAdjustmentReason: $state['manual_adjustment_reason'] ?? null,
+            currency: self::currency(),
         );
     }
 

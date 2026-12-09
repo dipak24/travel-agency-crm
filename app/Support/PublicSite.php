@@ -63,6 +63,14 @@ class PublicSite
     }
 
     /**
+     * @return list<int>
+     */
+    public static function payPercentChoices(Tenant $tenant): array
+    {
+        return (static::page($tenant) ?? new PublicLeadPage)->payPercentChoices();
+    }
+
+    /**
      * Form defaults a booking link can carry from the agency's marketing site, e.g.
      * `?start_date=2026-12-01&pax=2`. Anything unusable is dropped rather than reported, and `pax`
      * is clamped to what the trip allows.

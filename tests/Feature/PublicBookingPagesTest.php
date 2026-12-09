@@ -17,6 +17,7 @@ use App\Models\PublicLeadPage;
 use App\Models\Service;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
+use App\Models\TenantPaymentGateway;
 use App\Models\TenantSubscription;
 use App\Services\BookingInvoicing;
 use App\Services\PublicBooking;
@@ -369,4 +370,21 @@ test('gift vouchers need unique recipient emails', function () {
     ])->assertSessionHasErrors('recipients');
 
     expect(Invoice::query()->count())->toBe(0);
+});
+
+test('the traveller chooses how much to pay, from the minimum upwards', function () {
+    publishSite($this->tenant, ['deposit_percent' => 15, 'payment_options' => [10, 20, 100]]);
+    TenantPaymentGateway::query()->create(['gateway' => 'pay_later', 'enabled' => true, 'customer_message' => 'Pay at our office.']);
+    $form = travellerForm(['pax_count' => 1, 'start_date' => now()->addMonth()->toDateString()]);
+
+    $this->get(portalUrl($this->tenant, '/book/EBC-10'))->assertOk()
+        ->assertSee('value="15"', false)->assertSee('value="20"', false)->assertSee('value="100"', false)
+        ->assertDontSee('10% deposit')
+        ->assertSee('Pay at our office.');
+
+    $this->post(portalUrl($this->tenant, '/book/EBC-10'), [...$form, 'pay_percent' => 10])->assertSessionHasErrors('pay_percent');
+    expect(Booking::query()->count())->toBe(0);
+
+    $this->post(portalUrl($this->tenant, '/book/EBC-10'), [...$form, 'pay_percent' => 20])->assertRedirect();
+    expect(Invoice::query()->sole()->total)->toBe(20000);
 });

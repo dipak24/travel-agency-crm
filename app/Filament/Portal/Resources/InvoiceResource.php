@@ -64,7 +64,7 @@ class InvoiceResource extends Resource
                     ->formatStateUsing(fn (?string $state): string => $state === 'gift_voucher_purchase' ? 'Gift voucher' : 'Standard'),
                 TextColumn::make('booking.trip_name')->label('Booking')->placeholder('—'),
                 TextColumn::make('created_at')->label('Date')->date()->sortable(),
-                TextColumn::make('total')->label('Amount')->money(fn (Invoice $record): string => $record->currency, divideBy: 100)->sortable(),
+                TextColumn::make('total')->label('Amount')->currencyAmount(fn (Invoice $record): string => $record->currency)->sortable(),
                 TextColumn::make('mode')
                     ->label('Mode')
                     ->state(fn (Invoice $record): ?string => $record->latestPaymentMethod())

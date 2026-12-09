@@ -36,7 +36,7 @@ class FixedDeparturesRelationManager extends RelationManager
                 TextColumn::make('remaining')->label('Seats left')->state(fn (FixedDeparture $record): int => $record->remainingSlots()),
                 TextColumn::make('price')->label('Price per person')
                     ->state(fn (FixedDeparture $record): int => $record->perPersonPrice())
-                    ->money($currency, divideBy: 100),
+                    ->currencyAmount($currency),
                 TextColumn::make('status')->badge(),
             ])
             ->defaultSort('start_date')

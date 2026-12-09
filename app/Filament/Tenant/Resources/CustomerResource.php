@@ -83,7 +83,7 @@ class CustomerResource extends Resource
                                     ->schema([
                                         TextInput::make('name')->required()->maxLength(255),
                                         static::typeField(),
-                                        DatePicker::make('date_of_birth')->required()->maxDate(today()),
+                                        DatePicker::make('date_of_birth')->maxDate(today()),
                                         CountrySelect::make('nationality_id', nationality: true)->label('Nationality')->required(),
                                         CountrySelect::make('country_of_residence_id')->label('Country of residence'),
                                         TextInput::make('preferred_language')->maxLength(255),
@@ -101,7 +101,7 @@ class CustomerResource extends Resource
                                             ->helperText(fn (?Customer $record): ?string => $record?->isEmailVerified()
                                                 ? 'Verified emails can only be changed with the "Change email" action, which asks the customer to confirm the new address.'
                                                 : null),
-                                        static::mobileField()->required(),
+                                        static::mobileField(),
                                         Toggle::make('whatsapp_same_as_mobile')->label('WhatsApp same as mobile')->live()->inline(false),
                                         TextInput::make('whatsapp_number')->label('WhatsApp number')->tel()->maxLength(255)
                                             ->hidden(fn (Get $get): bool => (bool) $get('whatsapp_same_as_mobile')),
@@ -284,7 +284,7 @@ class CustomerResource extends Resource
                                                     ->placeholder('—'),
                                                 TextEntry::make('pax_count'),
                                                 TextEntry::make('total_amount')
-                                                    ->money(fn (): string => auth('tenant')->user()->tenant->currency ?? 'USD', divideBy: 100),
+                                                    ->currencyAmount(fn (): string => auth('tenant')->user()->tenant->currency ?? 'USD'),
                                                 TextEntry::make('status')
                                                     ->badge()
                                                     ->formatStateUsing(fn (string $state): string => str($state)->title())

@@ -7,6 +7,8 @@ use App\Filament\Tenant\Resources\PaymentResource\Pages;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Services\PaymentGateways\PaymentGatewayResolver;
+use App\Support\Currencies;
+use App\Support\DisplayCurrency;
 use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -55,11 +57,13 @@ class PaymentResource extends Resource
                     }
                 }),
             MoneyInput::make('amount')->label('Amount')->minValue(0)->required(),
-            TextInput::make('currency')->maxLength(3)->required()->default('USD'),
+            Select::make('currency')->options(fn (?Payment $record): array => Currencies::options($record?->currency ?? DisplayCurrency::current()))->required()->live()->default(fn (): string => DisplayCurrency::current()),
             Select::make('method')->options([
                 'bank_transfer' => 'Bank transfer',
                 'card' => 'Card',
                 'cash' => 'Cash',
+                'cheque' => 'Cheque',
+                'mobile_wallet' => 'Mobile wallet',
                 'paypal' => 'PayPal',
                 'gift_voucher' => 'Gift voucher',
                 'other' => 'Other',
@@ -82,7 +86,7 @@ class PaymentResource extends Resource
             ->columns([
                 TextColumn::make('invoice.invoice_no')->label('Invoice')->searchable()->sortable(),
                 TextColumn::make('invoice.customer.name')->label('Customer')->searchable(),
-                TextColumn::make('amount')->money(fn (Payment $record): string => $record->currency, divideBy: 100)->sortable(),
+                TextColumn::make('amount')->currencyAmount(fn (Payment $record): string => $record->currency)->sortable(),
                 TextColumn::make('type')->badge(),
                 TextColumn::make('method')->badge()->color('gray'),
                 TextColumn::make('status')->badge()

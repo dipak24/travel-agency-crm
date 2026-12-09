@@ -16,6 +16,7 @@ class Payment extends Model
         'tenant_id',
         'invoice_id',
         'amount',
+        'bank_charge_amount',
         'currency',
         'method',
         'type',
@@ -72,6 +73,7 @@ class Payment extends Model
     {
         return [
             'amount' => 'integer',
+            'bank_charge_amount' => 'integer',
             'paid_at' => 'datetime',
             'reconciled_at' => 'datetime',
         ];

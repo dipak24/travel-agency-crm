@@ -17,7 +17,7 @@ class PaymentsRelationManager extends RelationManager
             ->recordTitleAttribute('transaction_ref')
             ->columns([
                 TextColumn::make('invoice.invoice_no')->label('Invoice'),
-                TextColumn::make('amount')->money(fn (Payment $record): string => $record->currency, divideBy: 100)->sortable(),
+                TextColumn::make('amount')->currencyAmount(fn (Payment $record): string => $record->currency)->sortable(),
                 TextColumn::make('type')->badge(),
                 TextColumn::make('method')->badge()->color('gray'),
                 TextColumn::make('status')->badge()

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Payments\Concerns;
 
 use App\Models\Invoice;
+use App\Services\PaymentGateways\BankCharges;
 use App\Services\PaymentGateways\PaymentGatewayResolver;
 use Filament\Notifications\Notification;
 use Illuminate\Http\RedirectResponse;
@@ -33,7 +34,8 @@ trait HandlesGatewayCheckout
         }
 
         try {
-            $url = $gatewayInstance->startCheckout($invoice, $amount, $returnUrl);
+            $bankCharge = app(BankCharges::class)->quote($invoice->tenant_id, $gateway, $amount)['charge'];
+            $url = $gatewayInstance->startCheckout($invoice, $amount, $returnUrl, $bankCharge);
         } catch (RuntimeException $e) {
             Log::error('Payment checkout failed to start.', ['gateway' => $gateway, 'invoice_id' => $invoice->id, 'message' => $e->getMessage()]);
 

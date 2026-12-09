@@ -22,6 +22,13 @@ class Booking extends Model
 
     protected static function booted(): void
     {
+        // The review request delay counts from the moment the trip was marked completed.
+        static::saving(function (self $booking): void {
+            if ($booking->isDirty('status')) {
+                $booking->completed_at = $booking->status === 'completed' ? now() : null;
+            }
+        });
+
         static::updated(function (self $booking): void {
             if ($booking->wasChanged('status')) {
                 if ($customer = $booking->customer) {
@@ -45,6 +52,8 @@ class Booking extends Model
         return [
             'start_date' => 'date',
             'end_date' => 'date',
+            'completed_at' => 'datetime',
+            'review_requested_at' => 'datetime',
             'pax_count' => 'integer',
             'total_amount' => 'integer',
             'booking_type' => BookingType::class,

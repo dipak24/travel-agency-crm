@@ -15,7 +15,7 @@ use LogicException;
  * afterwards:
  *
  * - Fixed group: must join a departure; package and dates come from it; seats are reserved.
- * - Private group: needs a package; own dates; at least 2 travellers.
+ * - Private group: package optional (custom trip); own dates; at least 2 travellers.
  * - Individual: package optional (custom trip); own dates.
  *
  * The end date is always start date + duration − 1, worked out here rather than trusted from input.

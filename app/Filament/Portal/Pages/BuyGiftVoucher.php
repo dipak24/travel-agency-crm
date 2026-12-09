@@ -6,6 +6,7 @@ use App\Filament\Concerns\RequiresPlanFeature;
 use App\Filament\Forms\Components\MoneyInput;
 use App\Models\Invoice;
 use App\Services\GiftVoucherPurchase;
+use App\Services\PaymentGateways\BankCharges;
 use App\Services\PaymentGateways\PaymentGatewayResolver;
 use App\Support\Money;
 use App\Support\PlanFeatures;
@@ -256,7 +257,11 @@ class BuyGiftVoucher extends Page
         $transientInvoice = new Invoice(['tenant_id' => $customer->tenant_id, 'currency' => $this->tenantCurrency()]);
 
         return collect(app(PaymentGatewayResolver::class)->enabledFor($transientInvoice))
-            ->mapWithKeys(fn ($gateway): array => [$gateway->key() => $gateway->label()])
+            ->mapWithKeys(function ($gateway) use ($customer): array {
+                $percent = app(BankCharges::class)->quote($customer->tenant_id, $gateway->key(), 0)['percent'];
+
+                return [$gateway->key() => $gateway->label().((float) $percent > 0 ? " (+{$percent}% bank charge)" : '')];
+            })
             ->all();
     }
 

@@ -32,6 +32,7 @@ use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use App\Models\TenantInvoice;
 use App\Models\TenantPayment;
+use App\Models\TenantPaymentMethod;
 use App\Models\TenantUser;
 use App\Notifications\PasswordResetRequested;
 use App\Policies\ActivityPolicy;
@@ -54,12 +55,17 @@ use App\Policies\SubscriptionPlanPolicy;
 use App\Policies\SuperAdminPolicy;
 use App\Policies\TenantCatalogPolicy;
 use App\Policies\TenantInvoicePolicy;
+use App\Policies\TenantPaymentMethodPolicy;
 use App\Policies\TenantPaymentPolicy;
 use App\Policies\TenantPolicy;
 use App\Policies\TenantUserPolicy;
 use App\Support\AgencySubdomain;
+use App\Support\Money;
 use App\Support\TenantContext;
+use Closure;
 use Filament\Auth\Notifications\ResetPassword as FilamentResetPasswordNotification;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Tables\Columns\TextColumn;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -118,6 +124,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(PromoCode::class, TenantCatalogPolicy::class);
         Gate::policy(GiftVoucher::class, TenantCatalogPolicy::class);
         Gate::policy(Payment::class, PaymentPolicy::class);
+        Gate::policy(TenantPaymentMethod::class, TenantPaymentMethodPolicy::class);
         Gate::policy(SubscriptionPlan::class, SubscriptionPlanPolicy::class);
         Gate::policy(TenantInvoice::class, TenantInvoicePolicy::class);
         Gate::policy(TenantPayment::class, TenantPaymentPolicy::class);
@@ -127,6 +134,17 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(PlatformEmailTemplate::class, PlatformEmailTemplatePolicy::class);
         Gate::policy(SaasLead::class, PlatformMarketingPolicy::class);
         Gate::policy(BookingWaitlist::class, BookingWaitlistPolicy::class);
+
+        // Money columns/entries (stored in cents) show the currency code, e.g. "AUD 100.00" —
+        // Filament's own ->money() prints symbols that don't say which dollar or rupee it is.
+        TextColumn::macro('currencyAmount', function (string|Closure $currency): TextColumn {
+            /** @var TextColumn $this */
+            return $this->formatStateUsing(fn (TextColumn $column, mixed $state): string => Money::format($state, (string) $column->evaluate($currency)));
+        });
+        TextEntry::macro('currencyAmount', function (string|Closure $currency): TextEntry {
+            /** @var TextEntry $this */
+            return $this->formatStateUsing(fn (TextEntry $component, mixed $state): string => Money::format($state, (string) $component->evaluate($currency)));
+        });
 
         // Public API (routes/api.php) — unauthenticated, so limits are per client IP. Submissions
         // (inquiries, waitlist joins) create CRM records and get a much tighter budget than reads.
@@ -148,6 +166,14 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Event::listen(Login::class, function (Login $event): void {
+            if ($event->user instanceof SuperAdmin) {
+                activity('platform')
+                    ->causedBy($event->user)
+                    ->performedOn($event->user)
+                    ->event('login')
+                    ->log("{$event->user->name} signed in to the admin panel");
+            }
+
             if ($event->user instanceof Customer) {
                 $event->user->forceFill(['last_login_at' => now()])->saveQuietly();
             }

@@ -32,7 +32,7 @@ use LogicException;
 class PublicBooking
 {
     /**
-     * @param  array{name: string, email: string, phone?: ?string, pax_count: int|string, start_date?: ?string, arrival_date?: ?string, country_id?: int|string|null, city?: ?string, address?: ?string, emergency_contact_name?: ?string, emergency_contact_phone?: ?string, extras?: array<int, int|string>, addons?: array<int, int|string>, notes?: ?string, promo_code?: ?string, gift_voucher?: ?string}  $data
+     * @param  array{name: string, email: string, phone?: ?string, pax_count: int|string, start_date?: ?string, arrival_date?: ?string, country_id?: int|string|null, city?: ?string, address?: ?string, emergency_contact_name?: ?string, emergency_contact_phone?: ?string, extras?: array<int, int|string>, addons?: array<int, int|string>, notes?: ?string, promo_code?: ?string, gift_voucher?: ?string, pay_percent?: int|string|null}  $data
      *
      * @throws ValidationException when the dates, traveller count, seats, promo code or gift voucher don't work for this trip.
      */
@@ -90,7 +90,7 @@ class PublicBooking
                 $this->applyPromo($booking, $promo);
             }
 
-            $invoice = app(BookingInvoicing::class)->createDeposit($booking, PublicSite::depositPercent($booking->tenant));
+            $invoice = app(BookingInvoicing::class)->createDeposit($booking, (int) ($data['pay_percent'] ?? PublicSite::depositPercent($booking->tenant)));
 
             if (filled($data['gift_voucher'] ?? null)) {
                 $this->redeemVoucher($invoice, (string) $data['gift_voucher']);

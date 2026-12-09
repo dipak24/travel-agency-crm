@@ -93,14 +93,31 @@ test('a customer created by staff starts pending and unverified and is emailed a
     Notification::assertSentTo($customer, CustomerAccountLink::class, fn (CustomerAccountLink $notification): bool => $notification->isInvite);
 });
 
-test('the full customer form requires mobile, date of birth and nationality', function () {
+test('the full customer form requires nationality but not mobile or date of birth', function () {
     $owner = customerAccountOwner();
 
     $test = Livewire::actingAs($owner, 'tenant')->test(CreateCustomer::class);
 
     fillCustomerForm($test, ['name' => 'No Details', 'email' => 'nodetails@example.test'])
         ->call('create')
-        ->assertHasFormErrors(['phone' => 'required', 'date_of_birth' => 'required', 'nationality_id' => 'required']);
+        ->assertHasFormErrors(['nationality_id' => 'required'])
+        ->assertHasNoFormErrors(['phone', 'date_of_birth']);
+});
+
+test('clearing the mobile number stores null so other customers can also have none', function () {
+    $owner = customerAccountOwner();
+    $nationality = Country::query()->firstOrFail();
+    [$first, $second] = Customer::factory()->count(2)->create(['nationality_id' => $nationality->id]);
+
+    foreach ([$first, $second] as $customer) {
+        fillCustomerForm(Livewire::actingAs($owner, 'tenant')->test(EditCustomer::class, ['record' => $customer->getKey()]), ['phone' => '', 'date_of_birth' => ''])
+            ->call('save')
+            ->assertHasNoFormErrors();
+    }
+
+    expect($first->fresh()->phone)->toBeNull()
+        ->and($second->fresh()->phone)->toBeNull()
+        ->and($second->fresh()->date_of_birth)->toBeNull();
 });
 
 test('the customer form no longer lets staff set a portal password', function () {

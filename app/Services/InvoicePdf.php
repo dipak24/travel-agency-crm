@@ -140,7 +140,8 @@ class InvoicePdf
                 'date' => $payment->paid_at ?? $payment->created_at,
                 'gateway' => in_array($method, $resolver->keys(), true) ? $resolver->for($method)->label() : Str::headline($method ?: 'Manual'),
                 'reference' => $payment->transaction_ref ?: '—',
-                'amount' => ($payment->type === 'refund' ? '-' : '').Money::format($payment->amount, $currency),
+                'amount' => ($payment->type === 'refund' ? '-' : '').Money::format($payment->amount, $currency)
+                    .($payment instanceof Payment && $payment->bank_charge_amount > 0 ? ' (+ '.Money::format($payment->bank_charge_amount, $currency).' bank charge)' : ''),
             ];
         }
 

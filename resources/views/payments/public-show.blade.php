@@ -140,8 +140,11 @@
                                 class="gateway-button"
                                 href="{{ URL::temporarySignedRoute('public.pay.start', now()->addMinutes(30), ['gateway' => $gateway->key(), 'invoice' => $invoice->id]) }}"
                             >
-                                Pay {{ $money($balanceDue) }} via {{ $gateway->label() }}
+                                {{ app(\App\Services\PaymentGateways\BankCharges::class)->payLabel($invoice, $gateway, $balanceDue) }}
                             </a>
+                            @if ($note = app(\App\Services\PaymentGateways\BankCharges::class)->quote($invoice->tenant_id, $gateway->key(), $balanceDue)['message'])
+                                <p class="muted" style="margin: 4px 0 0;">{{ $note }}</p>
+                            @endif
                         @endforeach
                     </div>
                     <p class="muted" style="margin: 10px 0 0;">Paid to <strong>{{ $tenant?->name }}</strong>. You'll be taken to a secure payment page — no account or login needed.</p>
@@ -246,6 +249,9 @@
                             {{ $payment->type === 'refund' ? 'Refund' : 'Paid' }}
                             {{ $payment->paid_at?->format('j M Y') }}
                             · {{ Str::headline((string) $payment->method) }}
+                            @if ($payment->bank_charge_amount > 0)
+                                · plus {{ $money($payment->bank_charge_amount) }} bank charge
+                            @endif
                         </td>
                         <td class="num muted">{{ $payment->type === 'refund' ? '+' : '−' }} {{ $money($payment->amount) }}</td>
                     </tr>

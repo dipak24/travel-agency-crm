@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Contracts\PlatformBillingRecord;
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\LogsPlatformActivity;
 use App\Models\Concerns\TracksInvoicePayments;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,9 +12,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
-class TenantInvoice extends Model
+class TenantInvoice extends Model implements PlatformBillingRecord
 {
-    use BelongsToTenant, SoftDeletes, TracksInvoicePayments;
+    use BelongsToTenant, LogsPlatformActivity, SoftDeletes, TracksInvoicePayments;
 
     protected $fillable = [
         'tenant_id',

@@ -6,6 +6,7 @@ use App\Enums\DiscountType;
 use App\Filament\Tenant\Resources\GroupDiscountTierResource\Pages;
 use App\Models\GroupDiscountTier;
 use App\Models\Package;
+use App\Support\DisplayCurrency;
 use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\ActionGroup;
@@ -55,6 +56,7 @@ class GroupDiscountTierResource extends Resource
             Select::make('discount_type')->options(DiscountType::class)->required()->live(),
             TextInput::make('discount_value')
                 ->label(fn (Get $get): string => static::isPercentage($get('discount_type')) ? 'Discount (%)' : 'Discount per person')
+                ->prefix(fn (Get $get): ?string => static::isFixed($get('discount_type')) ? DisplayCurrency::current() : null)
                 ->suffix(fn (Get $get): ?string => static::isPercentage($get('discount_type')) ? '%' : null)
                 ->numeric()
                 ->minValue(0)

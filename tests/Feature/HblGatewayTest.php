@@ -484,3 +484,19 @@ test('the HBL UAT seeder does nothing until every credential is configured', fun
 
     expect(TenantPaymentGateway::query()->withoutGlobalScopes()->where('gateway', 'hbl')->exists())->toBeFalse();
 });
+
+test('HBL reports the card total, and only the amount without the bank charge is credited', function () {
+    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    app(TenantContext::class)->set($tenant);
+    $setup = hblSetup($tenant);
+    $invoice = hblInvoiceFor(Customer::factory()->create());
+    $attempt = hblPendingAttempt($invoice, 'ORDER-FEE');
+    $attempt->update(['bank_charge_amount' => 2000]);
+    hblFakeInquiry($setup, $invoice, 'ORDER-FEE', 'S', '000000052000');
+
+    app(HblGateway::class)->syncOrder($invoice, 'ORDER-FEE');
+
+    expect($attempt->refresh()->status)->toBe('completed')
+        ->and($attempt->amount)->toBe(50000)
+        ->and($attempt->bank_charge_amount)->toBe(2000);
+});

@@ -91,8 +91,9 @@ class HblGateway implements PaymentGateway
         return true;
     }
 
-    public function startCheckout(Invoice $invoice, int $amount, string $returnUrl): string
+    public function startCheckout(Invoice $invoice, int $amount, string $returnUrl, int $bankCharge = 0): string
     {
+        $charged = $amount + $bankCharge;
         $credentials = $this->credentialsFor($invoice);
         $orderNo = $this->generateOrderNo();
 
@@ -107,7 +108,7 @@ class HblGateway implements PaymentGateway
             'installmentPaymentDetails' => ['ippFlag' => 'N', 'installmentPeriod' => 0, 'interestType' => null],
             'mcpFlag' => 'N',
             'request3dsFlag' => 'N',
-            'transactionAmount' => $this->amountPayload($amount, $invoice->currency),
+            'transactionAmount' => $this->amountPayload($charged, $invoice->currency),
             'notificationURLs' => [
                 'confirmationURL' => $this->decorateReturnUrl($returnUrl, $orderNo, 'success'),
                 'failedURL' => $this->decorateReturnUrl($returnUrl, $orderNo, 'failed'),
@@ -124,7 +125,7 @@ class HblGateway implements PaymentGateway
                 'purchaseItemType' => 'invoice',
                 'referenceNo' => (string) $invoice->id,
                 'purchaseItemDescription' => $this->productDescription($invoice),
-                'purchaseItemPrice' => $this->amountPayload($amount, $invoice->currency),
+                'purchaseItemPrice' => $this->amountPayload($charged, $invoice->currency),
             ]],
         ];
 
@@ -138,7 +139,7 @@ class HblGateway implements PaymentGateway
             throw new RuntimeException("HBL could not start the payment ({$reason}).");
         }
 
-        $this->recordAttempt($invoice, $orderNo, $amount, $invoice->currency);
+        $this->recordAttempt($invoice, $orderNo, $amount, $invoice->currency, $bankCharge);
 
         return $paymentPageUrl;
     }
@@ -239,8 +240,9 @@ class HblGateway implements PaymentGateway
         }
 
         if ($payment->status !== $status) {
+            // PACO reports what the card was charged, bank charge included.
             $this->updateAttempt($invoice, $payment, $status, $status === 'completed' ? array_filter([
-                'amount' => $amount,
+                'amount' => $amount === null ? null : max(0, $amount - $payment->bank_charge_amount),
                 'currency' => $currency,
             ]) : []);
 
@@ -332,13 +334,14 @@ class HblGateway implements PaymentGateway
             ->first();
     }
 
-    private function recordAttempt(Invoice $invoice, string $orderNo, int $amount, string $currency): Payment
+    private function recordAttempt(Invoice $invoice, string $orderNo, int $amount, string $currency, int $bankCharge = 0): Payment
     {
         return app(TenantContext::class)->wrap($invoice->tenant()->firstOrFail(), fn (): Payment => Payment::query()->withoutGlobalScopes()->firstOrCreate(
             ['tenant_id' => $invoice->tenant_id, 'transaction_ref' => $orderNo],
             [
                 'invoice_id' => $invoice->id,
                 'amount' => $amount,
+                'bank_charge_amount' => $bankCharge,
                 'currency' => $currency,
                 'method' => 'hbl',
                 'type' => 'installment',

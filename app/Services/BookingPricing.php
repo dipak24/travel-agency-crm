@@ -52,6 +52,7 @@ class BookingPricing
         array $addons = [],
         int $manualAdjustment = 0,
         ?string $manualAdjustmentReason = null,
+        string $currency = '',
     ): BookingQuote {
         $bookingType = $bookingType instanceof BookingType ? $bookingType : (BookingType::tryFrom((string) $bookingType) ?? BookingType::Individual);
         $pax = max(1, $pax);
@@ -63,8 +64,8 @@ class BookingPricing
         $baseAmount = $perPersonPrice * $pax;
         $lines[] = [
             'kind' => 'base',
-            'label' => 'Package price',
-            'detail' => Money::format($perPersonPrice).' × '.$pax.' '.($pax === 1 ? 'person' : 'people'),
+            'label' => $packageId === null ? 'Trip price' : 'Package price',
+            'detail' => Money::format($perPersonPrice, $currency).' × '.$pax.' '.($pax === 1 ? 'person' : 'people'),
             'amount' => $baseAmount,
         ];
 
@@ -76,7 +77,7 @@ class BookingPricing
             $lines[] = [
                 'kind' => 'discount',
                 'label' => 'Group discount',
-                'detail' => $this->describeTier($tier),
+                'detail' => $this->describeTier($tier, $currency),
                 'amount' => -$groupDiscountAmount,
             ];
         }
@@ -97,7 +98,7 @@ class BookingPricing
             $lines[] = [
                 'kind' => 'inclusion',
                 'label' => ($delta > 0 ? 'Added: ' : 'Removed: ').$item['title'],
-                'detail' => Money::format($item['unit_price']).' × '.$units.' '.$unit->shortLabel(),
+                'detail' => Money::format($item['unit_price'], $currency).' × '.$units.' '.$unit->shortLabel(),
                 'amount' => $delta,
             ];
         }
@@ -209,6 +210,7 @@ class BookingPricing
             addons: $addons,
             manualAdjustment: (int) $booking->manual_adjustment,
             manualAdjustmentReason: $booking->manual_adjustment_reason,
+            currency: $booking->tenant?->currency ?? '',
         );
     }
 
@@ -272,13 +274,13 @@ class BookingPricing
         return [$tier, min($amount, $baseAmount)];
     }
 
-    private function describeTier(GroupDiscountTier $tier): string
+    private function describeTier(GroupDiscountTier $tier, string $currency): string
     {
         $range = $tier->max_pax ? "{$tier->min_pax}–{$tier->max_pax} pax" : "{$tier->min_pax}+ pax";
 
         $value = $tier->discount_type === DiscountType::Percentage->value
             ? "{$tier->discount_value}%"
-            : Money::format($tier->discount_value).' per person';
+            : Money::format($tier->discount_value, $currency).' per person';
 
         return "{$range}, {$value}";
     }

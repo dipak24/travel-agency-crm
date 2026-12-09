@@ -30,7 +30,7 @@ class BookingsRelationManager extends RelationManager
                 TextColumn::make('travelers_count')->label('Traveller details')
                     ->formatStateUsing(fn (Booking $record, $state): string => "{$state} / {$record->pax_count}"),
                 TextColumn::make('total_amount')->label('Total')
-                    ->money(fn (): string => auth('tenant')->user()->tenant->currency ?? 'USD', divideBy: 100),
+                    ->currencyAmount(fn (): string => auth('tenant')->user()->tenant->currency ?? 'USD'),
                 TextColumn::make('status')->badge(),
             ])
             ->recordActions([

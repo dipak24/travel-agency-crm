@@ -59,17 +59,17 @@ class PayPalGateway implements PaymentGateway
         return ['client_id', 'client_secret'];
     }
 
-    public function startCheckout(Invoice $invoice, int $amount, string $returnUrl): string
+    public function startCheckout(Invoice $invoice, int $amount, string $returnUrl, int $bankCharge = 0): string
     {
         $credentials = $this->credentialsFor($invoice);
 
         $order = $this->api($credentials)->post('/v2/checkout/orders', [
             'intent' => 'CAPTURE',
             'purchase_units' => [[
-                'custom_id' => (string) $invoice->id,
+                'custom_id' => $bankCharge > 0 ? "{$invoice->id}:{$bankCharge}" : (string) $invoice->id,
                 'amount' => [
                     'currency_code' => $invoice->currency,
-                    'value' => $this->toMajorUnits($amount),
+                    'value' => $this->toMajorUnits($amount + $bankCharge),
                 ],
             ]],
             'application_context' => [
@@ -114,6 +114,7 @@ class PayPalGateway implements PaymentGateway
             $captureUnit['id'],
             (int) round(((float) $captureUnit['amount']['value']) * 100),
             $captureUnit['amount']['currency_code'],
+            $this->bankChargeFrom($captureUnit['custom_id'] ?? $capture['purchase_units'][0]['custom_id'] ?? null),
         );
 
         return new PaymentReturnResult('completed', $payment);
@@ -135,7 +136,7 @@ class PayPalGateway implements PaymentGateway
 
         $resource = $event['resource'] ?? [];
 
-        if ((string) ($resource['custom_id'] ?? '') !== (string) $invoice->id) {
+        if (explode(':', (string) ($resource['custom_id'] ?? ''))[0] !== (string) $invoice->id) {
             Log::warning('PayPal webhook custom_id did not match the route invoice.', [
                 'invoice_id' => $invoice->id,
                 'custom_id' => $resource['custom_id'] ?? null,
@@ -149,6 +150,7 @@ class PayPalGateway implements PaymentGateway
             $resource['id'],
             (int) round(((float) $resource['amount']['value']) * 100),
             $resource['amount']['currency_code'],
+            $this->bankChargeFrom($resource['custom_id'] ?? null),
         ));
     }
 
@@ -177,13 +179,22 @@ class PayPalGateway implements PaymentGateway
         ]);
     }
 
-    private function recordPayment(Invoice $invoice, string $captureId, int $amount, string $currency): Payment
+    private function bankChargeFrom(?string $customId): int
+    {
+        return (int) (explode(':', (string) $customId)[1] ?? 0);
+    }
+
+    /**
+     * $charged is what PayPal took, bank charge included.
+     */
+    private function recordPayment(Invoice $invoice, string $captureId, int $charged, string $currency, int $bankCharge): Payment
     {
         return Payment::withoutGlobalScopes()->firstOrCreate(
             ['tenant_id' => $invoice->tenant_id, 'transaction_ref' => $captureId],
             [
                 'invoice_id' => $invoice->id,
-                'amount' => $amount,
+                'amount' => max(0, $charged - $bankCharge),
+                'bank_charge_amount' => $bankCharge,
                 'currency' => $currency,
                 'method' => 'paypal',
                 'type' => 'installment',

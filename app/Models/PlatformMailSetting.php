@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Contracts\PlatformAudited;
+use App\Models\Concerns\LogsPlatformActivity;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -10,8 +12,10 @@ use Illuminate\Database\Eloquent\Model;
  * SMTP settings via TenantMailSetting. Entirely separate storage from the per-tenant table,
  * even though App\Services\Mail\TenantMailer falls back to this one when a tenant has none.
  */
-class PlatformMailSetting extends Model
+class PlatformMailSetting extends Model implements PlatformAudited
 {
+    use LogsPlatformActivity;
+
     protected $fillable = [
         'enabled',
         'from_name',

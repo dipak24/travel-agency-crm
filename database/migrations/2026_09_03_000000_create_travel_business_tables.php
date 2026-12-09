@@ -43,6 +43,8 @@ return new class extends Migration
             $table->string('booking_type')->default('individual');
             $table->unsignedSmallInteger('duration_days')->nullable();
             $table->string('status')->default('pending');
+            $table->timestamp('completed_at')->nullable();
+            $table->timestamp('review_requested_at')->nullable();
             $table->unsignedInteger('per_person_price')->default(0);
             $table->unsignedBigInteger('base_amount')->default(0);
             $table->foreignId('group_discount_tier_id')->nullable()->constrained()->nullOnDelete();
@@ -308,6 +310,7 @@ return new class extends Migration
             $table->foreignId('tenant_id')->constrained()->cascadeOnDelete();
             $table->foreignId('invoice_id')->constrained()->restrictOnDelete();
             $table->unsignedBigInteger('amount')->default(0);
+            $table->unsignedBigInteger('bank_charge_amount')->default(0);
             $table->string('currency', 3)->default('USD');
             $table->string('method');
             $table->string('type')->default('installment');

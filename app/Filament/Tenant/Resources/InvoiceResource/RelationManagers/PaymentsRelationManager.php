@@ -6,6 +6,7 @@ use App\Filament\Forms\Components\MoneyInput;
 use App\Models\Payment;
 use App\Services\PaymentGateways\HblGateway;
 use App\Services\PaymentGateways\PaymentGatewayResolver;
+use App\Support\Currencies;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -32,12 +33,14 @@ class PaymentsRelationManager extends RelationManager
                 ->label('Amount')
                 ->minValue(0)->required()
                 ->default(fn (): int => $this->getOwnerRecord()->balanceDue()),
-            TextInput::make('currency')->maxLength(3)->required()
+            Select::make('currency')->options(fn (): array => Currencies::options($this->getOwnerRecord()->currency))->required()->live()
                 ->default(fn (): string => $this->getOwnerRecord()->currency),
             Select::make('method')->options([
                 'bank_transfer' => 'Bank transfer',
                 'card' => 'Card',
                 'cash' => 'Cash',
+                'cheque' => 'Cheque',
+                'mobile_wallet' => 'Mobile wallet',
                 'paypal' => 'PayPal',
                 'gift_voucher' => 'Gift voucher',
                 'other' => 'Other',
@@ -59,7 +62,8 @@ class PaymentsRelationManager extends RelationManager
         return $table
             ->recordTitleAttribute('transaction_ref')
             ->columns([
-                TextColumn::make('amount')->money(fn (Payment $record): string => $record->currency, divideBy: 100)->sortable(),
+                TextColumn::make('amount')->currencyAmount(fn (Payment $record): string => $record->currency)->sortable(),
+                TextColumn::make('bank_charge_amount')->label('Bank charge')->currencyAmount(fn (Payment $record): string => $record->currency)->toggleable(),
                 TextColumn::make('type')->badge(),
                 TextColumn::make('method')->badge()->color('gray'),
                 TextColumn::make('status')->badge()

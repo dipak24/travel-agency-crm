@@ -2,7 +2,7 @@
     The whole booking page body, shared by "book on your own dates" and the group-joining page:
     trip details and personal information on the left, a sticky booking summary on the right with
     the live price, promo code, gift voucher and the Book Now button.
-    Expects: $action, $package, $departure (nullable), $depositPercent, $maxPax, $minPax, $currency,
+    Expects: $action, $package, $departure (nullable), $payPercentChoices (the first is the minimum), $paymentNotes, $maxPax, $minPax, $currency,
     $prefill (array{start_date: ?string, pax: ?int} from the booking link's query string).
 --}}
 @php
@@ -164,16 +164,46 @@
         <aside class="sticky">
             <div class="card summary-card">
                 <h2>Booking summary</h2>
+                @php($selectedPercent = (int) old('pay_percent', $payPercentChoices[0]))
+
+                @if (count($payPercentChoices) > 1)
+                    <fieldset style="border: 0; margin: 0 0 10px; padding: 0;">
+                        <legend style="font-weight: 600; padding: 0;">How much would you like to pay now?</legend>
+                        @foreach ($payPercentChoices as $choice)
+                            <label class="check">
+                                <input type="radio" name="pay_percent" value="{{ $choice }}" @checked($selectedPercent === $choice)>
+                                <span class="grow">{{ $choice === 100 ? 'Full amount (100%)' : "{$choice}% deposit" }}</span>
+                            </label>
+                        @endforeach
+                    </fieldset>
+                    @error('pay_percent') <div class="error">Choose one of the payment options.</div> @enderror
+                @else
+                    <input type="hidden" name="pay_percent" value="{{ $payPercentChoices[0] }}">
+                @endif
 
                 <table class="summary">
                     <tr><td>Price per person</td><td class="num">{{ Money::format($estimator['price'], $currency) }}</td></tr>
                     <tr><td>Travellers</td><td class="num" id="summary-pax"></td></tr>
                     <tbody id="estimate-lines"></tbody>
                     <tr class="total"><td>Total price</td><td class="num" id="estimate-total"></td></tr>
-                    <tr class="deposit"><td>{{ $depositPercent < 100 ? "Deposit to confirm ({$depositPercent}%)" : 'Pay now' }}</td><td class="num" id="estimate-deposit"></td></tr>
+                    <tr class="deposit"><td id="deposit-label">Pay now</td><td class="num" id="estimate-deposit"></td></tr>
                     <tr id="voucher-line" hidden><td>Gift voucher credit</td><td class="num saved" id="estimate-voucher"></td></tr>
                     <tr id="due-line" class="total" hidden><td>Due now</td><td class="num" id="estimate-due"></td></tr>
                 </table>
+
+                @foreach ($paymentNotes as $note)
+                    <div class="payment-note" data-percent="{{ $note['percent'] }}" style="margin: 8px 0;">
+                        @if ($note['percent'] > 0)
+                            <table class="summary">
+                                <tr><td>{{ $note['label'] }} bank charge ({{ $note['percentLabel'] }}%)</td><td class="num note-charge"></td></tr>
+                                <tr class="total"><td>Payable if you pay by {{ $note['label'] }}</td><td class="num note-total"></td></tr>
+                            </table>
+                        @endif
+                        @if ($note['message'])
+                            <div class="muted">@if ($note['percent'] <= 0)<strong>{{ $note['label'] }}:</strong> @endif{{ $note['message'] }}</div>
+                        @endif
+                    </div>
+                @endforeach
 
                 <div class="code-box">
                     <label for="promo_code">Promo code</label>
@@ -202,9 +232,7 @@
                 <button type="submit" class="btn block" id="booking-submit" style="margin-top: 12px;" disabled>Book now</button>
                 <div class="muted" id="booking-hint" style="margin-top: 6px;">Fill in the required fields (<span class="req">*</span>) and accept the terms to book.</div>
                 <p class="muted" style="margin-bottom: 0;">
-                    @if ($depositPercent < 100)
-                        You pay a {{ $depositPercent }}% deposit now; we'll send a secure link for the balance before your trip.
-                    @endif
+                    <span id="deposit-note" hidden></span>
                     The final price is confirmed on the payment page.
                 </p>
             </div>
@@ -215,10 +243,9 @@
 <script>
     (() => {
         const data = @json($estimator);
-        const deposit = {{ $depositPercent }};
         const checkUrl = @json(route('public.book.check-code', $package->package_code));
         const form = document.getElementById('booking-form');
-        const fmt = new Intl.NumberFormat(undefined, { style: 'currency', currency: @json($currency) });
+        const fmt = new Intl.NumberFormat(undefined, { style: 'currency', currency: @json($currency), currencyDisplay: 'code' });
         const money = (cents) => fmt.format(cents / 100);
         const units = (unit, pax, days) => ({ per_trip: 1, per_day: days, per_person: pax, per_person_per_day: pax * days })[unit] ?? pax;
         const applied = { promo: null, voucher: null };
@@ -268,14 +295,28 @@
             setText('summary-pax', pax);
             setText('estimate-total', money(total));
 
+            const deposit = parseInt(form.pay_percent.value, 10);
             const payNow = deposit >= 100 ? total : Math.round(total * deposit / 100);
             setText('estimate-deposit', money(payNow));
+            setText('deposit-label', deposit >= 100 ? 'Pay now' : `Deposit to confirm (${deposit}%)`);
+            const depositNote = document.getElementById('deposit-note');
+            depositNote.hidden = deposit >= 100;
+            depositNote.textContent = `You pay a ${deposit}% deposit now; we'll send a secure link for the balance before your trip.`;
 
             const credit = applied.voucher ? Math.min(applied.voucher.balance, payNow) : 0;
             document.getElementById('voucher-line').hidden = credit <= 0;
             document.getElementById('due-line').hidden = credit <= 0;
             setText('estimate-voucher', `− ${money(credit)}`);
             setText('estimate-due', money(payNow - credit));
+
+            // The bank charge is worked out on what is actually paid now.
+            for (const note of document.querySelectorAll('.payment-note')) {
+                const percent = parseFloat(note.dataset.percent);
+                if (percent <= 0) continue;
+                const charge = Math.round((payNow - credit) * percent / 100);
+                note.querySelector('.note-charge').textContent = money(charge);
+                note.querySelector('.note-total').textContent = money(payNow - credit + charge);
+            }
         };
 
         const showMessage = (kind, text, ok) => {
