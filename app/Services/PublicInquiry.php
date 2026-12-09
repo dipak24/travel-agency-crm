@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\BookingWaitlist;
+use App\Models\Country;
 use App\Models\Customer;
 use App\Models\FixedDeparture;
 use App\Models\Lead;
@@ -23,7 +24,7 @@ class PublicInquiry
     public const ORIGIN = 'public_website';
 
     /**
-     * @param  array{name: string, email: string, phone?: ?string, package_slug?: ?string, destination?: ?string, trip_type?: ?string, pax_count?: ?int, budget_range?: ?string, travel_date?: ?string, message?: ?string}  $data
+     * @param  array{name: string, email: string, phone?: ?string, package_slug?: ?string, source?: ?string, destination?: ?string, trip_type?: ?string, pax_count?: ?int, budget_range?: ?string, travel_date?: ?string, message?: ?string, country?: ?string, custom_fields?: ?array<int, array{question?: ?string, answer?: ?string}>}  $data
      */
     public function submitInquiry(array $data): Lead
     {
@@ -32,23 +33,36 @@ class PublicInquiry
                 ? null
                 : $this->publicPackages()->where('slug', $data['package_slug'])->first();
 
-            if (! empty($data['package_slug']) && $package === null) {
-                throw ValidationException::withMessages(['package_slug' => 'The selected package is not available.']);
-            }
+            $requestedPackage = $package === null && ! empty($data['package_slug']) ? $data['package_slug'] : null;
+
+            $country = empty($data['country'])
+                ? null
+                : Country::query()->where('iso2', strtoupper($data['country']))->first();
+
+            $customFields = collect($data['custom_fields'] ?? [])
+                ->map(fn (array $field): array => ['question' => $field['question'] ?? null, 'answer' => $field['answer'] ?? null])
+                ->reject(fn (array $field): bool => blank($field['question']) && blank($field['answer']))
+                ->values()
+                ->all();
 
             return Lead::query()->create([
-                'customer_id' => $this->resolveCustomer($data)->id,
+                'customer_id' => $this->resolveCustomer($data, $country)->id,
                 'origin' => self::ORIGIN,
-                'source' => 'Inquiry form',
-                'destination' => $data['destination'] ?? $package?->name,
+                'source' => $data['source'] ?? 'Inquiry form',
+                'destination' => $data['destination'] ?? $package?->name ?? $requestedPackage,
                 'trip_type' => $data['trip_type'] ?? null,
                 'pax_count' => $data['pax_count'] ?? 1,
                 'budget_range' => $data['budget_range'] ?? null,
                 'status' => 'new',
                 'notes' => $this->notes($data, array_filter([
-                    'Package' => $package ? "{$package->name} ({$package->package_code})" : null,
+                    'Package' => $package ? "{$package->name} ({$package->package_code})" : $requestedPackage,
                     'Preferred travel date' => $data['travel_date'] ?? null,
+                    'Country' => $country?->name,
+                    ...collect($customFields)->mapWithKeys(fn (array $field, int $index): array => [
+                        ($field['question'] ?? 'Additional info '.($index + 1)) => $field['answer'] ?? '—',
+                    ])->all(),
                 ])),
+                'custom_fields' => $customFields === [] ? null : $customFields,
             ]);
         });
     }
@@ -139,9 +153,11 @@ class PublicInquiry
     }
 
     /**
+     * A new customer takes the submitted country of residence; an existing one is left untouched.
+     *
      * @param  array{name: string, email: string, phone?: ?string}  $data
      */
-    public function resolveCustomer(array $data): Customer
+    public function resolveCustomer(array $data, ?Country $country = null): Customer
     {
         $email = Str::lower(trim($data['email']));
 
@@ -159,6 +175,7 @@ class PublicInquiry
             'email' => $email,
             'phone' => $phoneIsTaken ? null : $phone,
             'type' => 'individual',
+            'country_of_residence_id' => $country?->id,
         ]);
     }
 

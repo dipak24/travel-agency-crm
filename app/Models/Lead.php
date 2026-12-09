@@ -13,7 +13,7 @@ class Lead extends Model
     protected $fillable = [
         'tenant_id', 'customer_id', 'source', 'origin', 'destination', 'trip_type',
         'pax_count', 'budget_range', 'status', 'assigned_staff_id',
-        'follow_up_date', 'notes',
+        'follow_up_date', 'notes', 'custom_fields',
     ];
 
     protected function casts(): array
@@ -21,6 +21,7 @@ class Lead extends Model
         return [
             'pax_count' => 'integer',
             'follow_up_date' => 'date',
+            'custom_fields' => 'array',
         ];
     }
 

@@ -16,14 +16,23 @@ class InquiryController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
+        if (is_string($request->input('country'))) {
+            $request->merge(['country' => strtoupper($request->input('country'))]);
+        }
+
         $data = $request->validate([
             ...self::contactRules(),
             'package_slug' => ['nullable', 'string', 'max:255'],
             'destination' => ['nullable', 'string', 'max:255'],
+            'source' => ['nullable', 'string', 'max:255'],
             'trip_type' => ['nullable', 'string', 'max:255'],
             'pax_count' => ['nullable', 'integer', 'min:1', 'max:100'],
             'budget_range' => ['nullable', 'string', 'max:255'],
             'travel_date' => ['nullable', 'date', 'after_or_equal:today'],
+            'country' => ['nullable', 'string', 'size:2', 'exists:countries,iso2'],
+            'custom_fields' => ['nullable', 'array', 'max:20'],
+            'custom_fields.*.question' => ['nullable', 'string', 'max:255'],
+            'custom_fields.*.answer' => ['nullable', 'string', 'max:2000'],
         ]);
 
         $this->publicInquiry->submitInquiry($data);

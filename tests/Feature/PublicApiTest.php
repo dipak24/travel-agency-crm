@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\BookingWaitlist;
+use App\Models\Country;
 use App\Models\Customer;
 use App\Models\FixedDeparture;
 use App\Models\IncludeExclude;
@@ -168,6 +169,49 @@ test('an inquiry creates a public website lead and a new customer', function () 
         ->and($customer->email)->toBe('asha@example.com');
 });
 
+test('an inquiry stores the country and custom question answers', function () {
+    publicApiTenant('himalaya');
+    $country = Country::factory()->create(['name' => 'Australia', 'iso2' => 'AU']);
+
+    $this->postJson('/api/v1/inquiries?tenant=himalaya', [
+        ...publicApiContact(),
+        'country' => 'au',
+        'custom_fields' => [
+            ['question' => 'Is this your first visit?', 'answer' => 'Yes'],
+            ['question' => 'Any dietary or medical restrictions?', 'answer' => null],
+        ],
+    ])->assertCreated();
+
+    $lead = Lead::withoutGlobalScopes()->sole();
+
+    expect($lead->custom_fields)->toBe([
+        ['question' => 'Is this your first visit?', 'answer' => 'Yes'],
+        ['question' => 'Any dietary or medical restrictions?', 'answer' => null],
+    ])
+        ->and($lead->notes)->toContain('Country: Australia')
+        ->and($lead->notes)->toContain('Is this your first visit?: Yes')
+        ->and(Customer::withoutGlobalScopes()->sole()->country_of_residence_id)->toBe($country->id);
+});
+
+test('an inquiry rejects an unknown country', function () {
+    publicApiTenant('himalaya');
+
+    $this->postJson('/api/v1/inquiries?tenant=himalaya', [...publicApiContact(), 'country' => 'ZZ'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['country']);
+});
+
+test('an inquiry accepts custom fields without a question and drops empty ones', function () {
+    publicApiTenant('himalaya');
+
+    $this->postJson('/api/v1/inquiries?tenant=himalaya', [
+        ...publicApiContact(),
+        'custom_fields' => [['answer' => 'WhatsApp'], ['question' => null, 'answer' => null]],
+    ])->assertCreated();
+
+    expect(Lead::withoutGlobalScopes()->sole()->custom_fields)->toBe([['question' => null, 'answer' => 'WhatsApp']]);
+});
+
 test('an inquiry from a known email reuses the customer without overwriting their details', function () {
     $tenant = publicApiTenant('himalaya');
     $customer = app(TenantContext::class)->wrap($tenant, fn (): Customer => Customer::factory()->create([
@@ -187,7 +231,7 @@ test('an inquiry from a known email reuses the customer without overwriting thei
         ->and($customer->fresh()->only(['name', 'phone']))->toBe(['name' => 'Asha Gurung', 'phone' => '+9771111111']);
 });
 
-test('an inquiry requires contact details and a public package', function () {
+test('an inquiry requires contact details', function () {
     publicApiTenant('himalaya');
 
     $this->postJson('/api/v1/inquiries?tenant=himalaya', [])
@@ -197,11 +241,20 @@ test('an inquiry requires contact details and a public package', function () {
             'email' => 'The email field is required.',
         ]);
 
-    $this->postJson('/api/v1/inquiries?tenant=himalaya', [...publicApiContact(), 'package_slug' => 'nope'])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['package_slug' => 'The selected package is not available.']);
-
     expect(Lead::withoutGlobalScopes()->count())->toBe(0);
+});
+
+test('an inquiry keeps an unmatched package slug as free text', function () {
+    publicApiTenant('himalaya');
+
+    $this->postJson('/api/v1/inquiries?tenant=himalaya', [...publicApiContact(), 'package_slug' => 'Custom Mustang tour', 'source' => 'Facebook'])
+        ->assertCreated();
+
+    $lead = Lead::withoutGlobalScopes()->sole();
+
+    expect($lead->destination)->toBe('Custom Mustang tour')
+        ->and($lead->source)->toBe('Facebook')
+        ->and($lead->notes)->toContain('Package: Custom Mustang tour');
 });
 
 test('visitors can join the waitlist of a full departure in order, once each', function () {

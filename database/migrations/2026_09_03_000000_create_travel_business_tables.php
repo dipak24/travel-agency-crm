@@ -22,6 +22,7 @@ return new class extends Migration
             $table->foreignId('assigned_staff_id')->nullable()->constrained('tenant_users')->nullOnDelete();
             $table->date('follow_up_date')->nullable();
             $table->text('notes')->nullable();
+            $table->jsonb('custom_fields')->nullable();
             $table->timestamps();
             $table->index(['tenant_id', 'status', 'follow_up_date']);
         });
