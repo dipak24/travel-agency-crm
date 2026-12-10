@@ -1,46 +1,73 @@
-Tenant Portal
+# Customer module:
 
-1. HBL bank each transaction should be taken 4 % so bank charge setup options in
-   each payment provider setup and by default 0, admin can override it. showin
-   the message fields. this message must be shown in customer facing booking
-   page.
-2. In the boooking page (customer can choose 10%, 20% , 100% optional or min
-   tenent setup percent) can pay.
-3. Add new featues for tenant payment optoins for manual payment: (If the
-   customer want to payment from direct bank transfer in this case tenatnt send
-   to the customer their bank details so plz give the option for this as well.
-   plz reseach other valid otion as well and tenat add setup ) manage multiple
-   bank transfer details etc, check deposit other optons as well Note: But this
-   options don't showin in booking page it will be a different page so tenant
-   admin can manully or send this link and customer can see.
-4. Think about the after booking complet review process we don't direcly collect
-   the feedback in our db but we want to review in google my busienss,
-   tripadvisor, trust poilet etc so admin can setup in their feedback receiving
-   otions (add link, QR etc) admin can manually sent a this link to customer or
-   system automitically send to them after their tip completiong: (2 hr after
-   completions, 5 hr 24 hr 48 hr etc ).
-5. customer: please make DOB and mobile number is optional in customer profile.
-6. All amount fields must be showin price type like NPR, USD , AUD etc all input
-   fields and customer facing
-7. in booking module, (Create, edit) please make choose package as optionl in
-   private and indivisual booking type. if package exits admin can choose other
-   wise allow to enter free text fileds because and map it, because all package
-   is not exits in our system base on the client looked it.
+- change label or var name db table name: name to Full lanme
+- Base on Nationality mobile number dial code need to auto selected: (Please
+  format dial code format) mobileNumber { dialCode: 977, mobileNumber:
+  9860472487 isVerified: boolean (default false) }
 
-Admin Portal
+Note: Please apply this all mobile fiels : I need these fields but format should
+be best coding apprach for postgress, standard format.
 
-- Admin audit log is not working
-- For tenant setup i think don't need every tenant has require the , domain
-  setup they are not login our system, tenant dashboard.they are just pay our
-  other services like (hosting fee, domain fee, site maintenance fee ) and other
-  kinds of services so, for now invoice generation time we must need to choose
-  the tenant, but during the tenant creation time we we need to choose the
-  tenant type one is required for tenant dashboard and customr portal services
-  one is not so base on the type we need to show the only required fields. plz
-  research properly and give me the options.
-- Base on the tenant type we need to platform setting , logo , fav icon feils
-  are shown and display as well as , domain configuration option as well.
+Emergency Fields:
 
-// Naming convensaction Admin -> tenant passworkd reset link called it staff
-acount but not staff account this is tenant acount, and tenant is a business, so
-we need to rename this kinds of name
+- Name To Full name
+- mobile number: same global format, default primarary contact perse but admin
+  can change.
+
+Special Dates:
+
+- Validate Date, and reminder before date foratm, like: date If admin choose
+  wedding anivisery date should be past it is only valid for day and month: same
+  like think other as well
+- Label to proper name ( describe so that layman easily understand)
+- Days before: validate only positive number not notify like, 2 days, 7 Days, 10
+  days, 15 days. keep limited options.
+
+Notes feidls: Validate max character lenght to allow enter: 500 char
+
+Note: please all validations rules apply in both frontend and backend logics.
+and if you need to modify db fields please update in same table with proper
+nameing convencation and don't take legacy fields.
+
+# =================================== Leads Module
+
+APP_NAME="Travel SaaS" APP_ENV=local
+APP_KEY=base64:2NvrKgdyLrBM8zEn0TkxHrw7kjkx3J7oX1gkEp/D3E4= APP_DEBUG=true
+APP_URL=http://localhost:8000
+
+APP_LOCALE=en APP_FALLBACK_LOCALE=en APP_FAKER_LOCALE=en_US
+
+APP_MAINTENANCE_DRIVER=file
+
+# APP_MAINTENANCE_STORE=database
+
+# PHP_CLI_SERVER_WORKERS=4
+
+BCRYPT_ROUNDS=12
+
+LOG_CHANNEL=stack LOG_STACK=single LOG_DEPRECATIONS_CHANNEL=null LOG_LEVEL=debug
+
+DB_CONNECTION=pgsql DB_HOST=pgsql DB_PORT=5432 DB_DATABASE=travel_agency_crm
+DB_USERNAME=travel_saas DB_PASSWORD=travel_saas_password
+
+SESSION_DRIVER=database SESSION_LIFETIME=120 SESSION_ENCRYPT=false
+SESSION_PATH=/ SESSION_DOMAIN=null
+
+BROADCAST_CONNECTION=log FILESYSTEM_DISK=local QUEUE_CONNECTION=database
+
+CACHE_STORE=database
+
+# CACHE_PREFIX=
+
+MEMCACHED_HOST=127.0.0.1
+
+REDIS_CLIENT=phpredis REDIS_HOST=127.0.0.1 REDIS_PASSWORD=null REDIS_PORT=6379
+
+MAIL_MAILER=log MAIL_SCHEME=null MAIL_HOST=127.0.0.1 MAIL_PORT=2525
+MAIL_USERNAME=null MAIL_PASSWORD=null MAIL_FROM_ADDRESS="hello@example.com"
+MAIL_FROM_NAME="${APP_NAME}"
+
+AWS_ACCESS_KEY_ID= AWS_SECRET_ACCESS_KEY= AWS_DEFAULT_REGION=us-east-1
+AWS_BUCKET= AWS_USE_PATH_STYLE_ENDPOINT=false
+
+VITE_APP_NAME="${APP_NAME}"
