@@ -2,6 +2,7 @@
 
 use App\Enums\CustomerSpecialDateType;
 use App\Enums\CustomerStatus;
+use App\Enums\ReminderLeadTime;
 use App\Filament\Portal\Pages\Auth\ResetPassword as PortalResetPassword;
 use App\Filament\Tenant\Resources\CustomerResource;
 use App\Filament\Tenant\Resources\CustomerResource\Pages\CreateCustomer;
@@ -71,10 +72,11 @@ test('a customer created by staff starts pending and unverified and is emailed a
     $test = Livewire::actingAs($owner, 'tenant')->test(CreateCustomer::class);
 
     fillCustomerForm($test, [
-        'name' => 'Pema Sherpa',
+        'full_name' => 'Pema Sherpa',
         'email' => 'pema@example.test',
         'type' => 'individual',
-        'phone' => '+977 9841000000',
+        'mobile_dial_code' => '+977',
+        'mobile_number' => '984 100-0000',
         'whatsapp_same_as_mobile' => true,
         'date_of_birth' => '1990-05-01',
         'nationality_id' => $nepal,
@@ -87,7 +89,7 @@ test('a customer created by staff starts pending and unverified and is emailed a
     expect($customer->status)->toBe(CustomerStatus::Pending)
         ->and($customer->email_verified_at)->toBeNull()
         ->and($customer->password)->toBeNull()
-        ->and($customer->whatsapp_number)->toBe('+977 9841000000')
+        ->and($customer->formattedPhone('whatsapp'))->toBe('+977 9841000000')
         ->and($customer->nationality->iso2)->toBe('NP');
 
     Notification::assertSentTo($customer, CustomerAccountLink::class, fn (CustomerAccountLink $notification): bool => $notification->isInvite);
@@ -98,10 +100,10 @@ test('the full customer form requires nationality but not mobile or date of birt
 
     $test = Livewire::actingAs($owner, 'tenant')->test(CreateCustomer::class);
 
-    fillCustomerForm($test, ['name' => 'No Details', 'email' => 'nodetails@example.test'])
+    fillCustomerForm($test, ['full_name' => 'No Details', 'email' => 'nodetails@example.test'])
         ->call('create')
         ->assertHasFormErrors(['nationality_id' => 'required'])
-        ->assertHasNoFormErrors(['phone', 'date_of_birth']);
+        ->assertHasNoFormErrors(['mobile_number', 'date_of_birth']);
 });
 
 test('clearing the mobile number stores null so other customers can also have none', function () {
@@ -110,13 +112,13 @@ test('clearing the mobile number stores null so other customers can also have no
     [$first, $second] = Customer::factory()->count(2)->create(['nationality_id' => $nationality->id]);
 
     foreach ([$first, $second] as $customer) {
-        fillCustomerForm(Livewire::actingAs($owner, 'tenant')->test(EditCustomer::class, ['record' => $customer->getKey()]), ['phone' => '', 'date_of_birth' => ''])
+        fillCustomerForm(Livewire::actingAs($owner, 'tenant')->test(EditCustomer::class, ['record' => $customer->getKey()]), ['mobile_number' => '', 'date_of_birth' => ''])
             ->call('save')
             ->assertHasNoFormErrors();
     }
 
-    expect($first->fresh()->phone)->toBeNull()
-        ->and($second->fresh()->phone)->toBeNull()
+    expect($first->fresh()->mobile_number)->toBeNull()
+        ->and($second->fresh()->mobile_number)->toBeNull()
         ->and($second->fresh()->date_of_birth)->toBeNull();
 });
 
@@ -137,7 +139,7 @@ test('special dates are saved with the customer', function () {
         'date_of_birth' => '1985-02-02',
         'nationality_id' => Country::query()->where('iso2', 'GB')->value('id'),
         'specialDates' => [
-            'first' => ['type' => CustomerSpecialDateType::WeddingAnniversary->value, 'label' => null, 'date' => '2015-06-20', 'remind' => true, 'remind_days_before' => 3],
+            'first' => ['type' => CustomerSpecialDateType::WeddingAnniversary->value, 'label' => null, 'date' => '2015-06-20', 'remind' => true, 'remind_days_before' => 7],
         ],
     ])
         ->call('save')
@@ -147,7 +149,7 @@ test('special dates are saved with the customer', function () {
 
     expect($specialDate->type)->toBe(CustomerSpecialDateType::WeddingAnniversary)
         ->and($specialDate->date->toDateString())->toBe('2015-06-20')
-        ->and($specialDate->remind_days_before)->toBe(3)
+        ->and($specialDate->remind_days_before)->toBe(ReminderLeadTime::SevenDays)
         ->and($specialDate->tenant_id)->toBe($customer->tenant_id);
 });
 
@@ -253,8 +255,8 @@ test('logging in records the customer last login time', function () {
 test('the customer list searches name, email and partial mobile, and filters by status, verification and nationality', function () {
     $owner = customerAccountOwner();
     $nepal = Country::query()->where('iso2', 'NP')->value('id');
-    $john = Customer::factory()->create(['name' => 'John Walker', 'email' => 'jw@example.test', 'phone' => '+1 202 555 0101']);
-    $mobile = Customer::factory()->pending()->create(['name' => 'Asha Rai', 'phone' => '+977 9841234567', 'nationality_id' => $nepal]);
+    $john = Customer::factory()->create(['full_name' => 'John Walker', 'email' => 'jw@example.test', 'mobile_dial_code' => '+1', 'mobile_number' => '2025550101']);
+    $mobile = Customer::factory()->pending()->create(['full_name' => 'Asha Rai', 'mobile_dial_code' => '+977', 'mobile_number' => '9841234567', 'nationality_id' => $nepal]);
 
     $list = Livewire::actingAs($owner, 'tenant')->test(ListCustomers::class);
 
@@ -270,7 +272,7 @@ test('the customer list searches name, email and partial mobile, and filters by 
 
 test('clicking a customer row opens the view page, which other tenants cannot open', function () {
     $owner = customerAccountOwner();
-    $customer = Customer::factory()->create(['name' => 'Viewable Customer']);
+    $customer = Customer::factory()->create(['full_name' => 'Viewable Customer']);
 
     $table = Livewire::actingAs($owner, 'tenant')->test(ListCustomers::class)->instance()->getTable();
 
@@ -293,7 +295,7 @@ test('clicking a customer row opens the view page, which other tenants cannot op
 
 test('the view page groups the customer into side tabs and lists only their own bookings', function () {
     $owner = customerAccountOwner();
-    $customer = Customer::factory()->create(['name' => 'Tabbed Customer']);
+    $customer = Customer::factory()->create(['full_name' => 'Tabbed Customer']);
     $otherCustomer = Customer::factory()->create();
 
     Booking::query()->create(['customer_id' => $customer->id, 'trip_name' => 'Everest Base Camp', 'start_date' => '2026-10-01', 'end_date' => '2026-10-14', 'status' => 'confirmed', 'total_amount' => 150000]);
@@ -313,7 +315,7 @@ test('the edit page keeps every customer field reachable through its side tabs',
 
     Livewire::actingAs($owner, 'tenant')->test(EditCustomer::class, ['record' => $customer->getKey()])
         ->assertFormFieldExists('date_of_birth')
-        ->assertFormFieldExists('emergency_contact_phone')
+        ->assertFormFieldExists('emergencyContacts')
         ->assertFormFieldExists('travel_interests')
         ->assertFormFieldExists('specialDates')
         ->assertFormFieldExists('notes');

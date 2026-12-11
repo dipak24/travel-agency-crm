@@ -35,6 +35,8 @@ class TransactionalEmailTypes
 
     public const REMINDER_BALANCE_DUE = 'reminder_balance_due';
 
+    public const SPECIAL_DATE_REMINDER = 'special_date_reminder';
+
     public const WAITLIST_SEAT_AVAILABLE = 'waitlist_seat_available';
 
     public const CUSTOMER_PASSWORD_RESET = 'customer_password_reset';
@@ -132,6 +134,13 @@ class TransactionalEmailTypes
                 'subject' => 'Payment reminder for "{{ trip_name }}"',
                 'body' => '<p>Hello {{ customer_name }},</p><p>Your trip "{{ trip_name }}" starts on {{ start_date }} ({{ days_until }} days away). You have an outstanding balance of {{ balance_due }}.</p><p><a href="{{ portal_url }}">Pay from your travel portal</a></p>',
                 'merge_tags' => ['customer_name', 'trip_name', 'start_date', 'days_until', 'balance_due', 'portal_url', 'tenant_name'],
+            ],
+            self::SPECIAL_DATE_REMINDER => [
+                'name' => 'Staff reminder: customer special date',
+                'description' => 'Sent to staff before a customer\'s special date, when "Remind our team" is on.',
+                'subject' => '{{ occasion }} coming up for {{ customer_name }}',
+                'body' => '<p>Hello {{ user_name }},</p><p>{{ customer_name }} has a special date on {{ occasion_date }} ({{ days_until }} days away): <strong>{{ occasion }}</strong>.</p><p><a href="{{ customer_url }}">Open the customer</a></p>',
+                'merge_tags' => ['user_name', 'customer_name', 'occasion', 'occasion_date', 'days_until', 'customer_url', 'tenant_name'],
             ],
             self::WAITLIST_SEAT_AVAILABLE => [
                 'name' => 'Waitlist: seats available',

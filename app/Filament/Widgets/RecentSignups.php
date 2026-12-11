@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Filament\Concerns\ChecksPlatformPermission;
 use App\Models\Tenant;
+use App\Support\StatusColor;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
@@ -30,11 +31,7 @@ class RecentSignups extends BaseWidget
             ->query(Tenant::query()->latest()->limit(10))
             ->columns([
                 TextColumn::make('name')->searchable(),
-                TextColumn::make('status')->badge()->color(fn (string $state): string => match ($state) {
-                    'active' => 'success',
-                    'suspended' => 'danger',
-                    default => 'warning',
-                }),
+                TextColumn::make('status')->badge()->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('currency'),
                 TextColumn::make('created_at')->label('Signed up')->dateTime()->sortable(),
                 TextColumn::make('trial_ends_at')->label('Trial ends')->date()->placeholder('—'),

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\PublicSite;
 use App\Http\Controllers\Controller;
 use App\Models\Package;
 use App\Models\Tenant;
+use App\Rules\PhoneRules;
 use App\Services\InvoicePaymentLinks;
 use App\Services\PaymentGateways\BankCharges;
 use App\Services\PublicBooking;
@@ -104,19 +105,19 @@ class PackageBookingController extends Controller
      * Rules shared by package booking and group joining. `website` is a honeypot: the field is
      * hidden from people, so only bots fill it in.
      *
-     * @return array<string, array<int, string>>
+     * @return array<string, array<int, mixed>>
      */
     public static function travellerRules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'full_name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
-            'phone' => ['required', 'string', 'max:30'],
+            ...PhoneRules::for('mobile', required: true),
             'country_id' => ['required', 'integer', 'exists:countries,id'],
             'city' => ['nullable', 'string', 'max:120'],
             'address' => ['nullable', 'string', 'max:255'],
-            'emergency_contact_name' => ['nullable', 'string', 'max:255'],
-            'emergency_contact_phone' => ['nullable', 'string', 'max:30'],
+            'emergency_contact_full_name' => ['nullable', 'required_with:emergency_contact_mobile_number', 'string', 'max:255'],
+            ...PhoneRules::for('emergency_contact_mobile', conditions: ['required_with:emergency_contact_full_name']),
             'arrival_date' => ['nullable', 'date', 'after_or_equal:today'],
             'promo_code' => ['nullable', 'string', 'max:50'],
             'gift_voucher' => ['nullable', 'string', 'max:50'],

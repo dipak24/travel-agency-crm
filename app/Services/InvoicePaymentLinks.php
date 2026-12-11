@@ -68,7 +68,7 @@ class InvoicePaymentLinks
     public function shareMessage(Invoice $invoice, string $url, int $days): string
     {
         $invoice->loadMissing(['tenant', 'customer', 'booking']);
-        $name = $invoice->customer?->name ? " {$invoice->customer->name}" : '';
+        $name = $invoice->customer?->full_name ? " {$invoice->customer->full_name}" : '';
         $trip = $invoice->booking?->trip_name ? " for {$invoice->booking->trip_name}" : '';
 
         return "Hi{$name}, please use this secure link to pay invoice {$invoice->invoice_no}{$trip} "

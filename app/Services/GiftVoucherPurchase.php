@@ -7,6 +7,7 @@ use App\Models\GiftVoucher;
 use App\Models\Invoice;
 use App\Notifications\GiftVoucherPurchased;
 use App\Services\Mail\TenantMailer;
+use App\Support\PhoneNumber;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -22,8 +23,8 @@ use LogicException;
 class GiftVoucherPurchase
 {
     /**
-     * @param  array{first_name: string, last_name: string, email: string, phone: string}  $purchaser
-     * @param  array<int, array{first_name: string, last_name: string, email: string, phone: string}>  $recipients
+     * @param  array{first_name: string, last_name: string, email: string, mobile_dial_code: string, mobile_number: string}  $purchaser
+     * @param  array<int, array{first_name: string, last_name: string, email: string, mobile_dial_code: string, mobile_number: string}>  $recipients
      */
     public function createInvoice(Customer $customer, array $purchaser, int $amountPerVoucher, string $currency, array $recipients): Invoice
     {
@@ -41,7 +42,9 @@ class GiftVoucherPurchase
             throw new LogicException('Each recipient must have a unique email address.');
         }
 
-        $phones = collect($recipients)->map(fn (array $r): string => trim($r['phone']))->filter();
+        $phones = collect($recipients)
+            ->map(fn (array $r): ?string => PhoneNumber::from($r['mobile_dial_code'], $r['mobile_number'])?->e164())
+            ->filter();
 
         if ($phones->duplicates()->isNotEmpty()) {
             throw new LogicException('Each recipient must have a unique mobile number.');
@@ -61,7 +64,8 @@ class GiftVoucherPurchase
                 'purchaser_first_name' => $purchaser['first_name'],
                 'purchaser_last_name' => $purchaser['last_name'],
                 'purchaser_email' => $purchaser['email'],
-                'purchaser_phone' => $purchaser['phone'],
+                'purchaser_mobile_dial_code' => $purchaser['mobile_dial_code'],
+                'purchaser_mobile_number' => $purchaser['mobile_number'],
             ]);
 
             foreach ($recipients as $recipient) {
@@ -75,7 +79,8 @@ class GiftVoucherPurchase
                     'recipient_first_name' => $recipient['first_name'],
                     'recipient_last_name' => $recipient['last_name'],
                     'recipient_email' => $recipient['email'],
-                    'recipient_phone' => $recipient['phone'],
+                    'recipient_mobile_dial_code' => $recipient['mobile_dial_code'],
+                    'recipient_mobile_number' => $recipient['mobile_number'],
                 ]);
             }
 
@@ -106,7 +111,8 @@ class GiftVoucherPurchase
                 'recipient_first_name' => $item->recipient_first_name,
                 'recipient_last_name' => $item->recipient_last_name,
                 'recipient_email' => $item->recipient_email,
-                'recipient_phone' => $item->recipient_phone,
+                'recipient_mobile_dial_code' => $item->recipient_mobile_dial_code,
+                'recipient_mobile_number' => $item->recipient_mobile_number,
                 'status' => 'unredeemed',
             ]);
 

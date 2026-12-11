@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Support\StatusColor;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -49,13 +50,7 @@ class Payment extends Model
 
     public static function statusColor(?string $status): string
     {
-        return match ($status) {
-            'completed' => 'success',
-            'failed', 'declined' => 'danger',
-            'refunded' => 'warning',
-            'cancelled', 'expired', 'voided' => 'gray',
-            default => 'info',
-        };
+        return StatusColor::for($status);
     }
 
     protected static function booted(): void

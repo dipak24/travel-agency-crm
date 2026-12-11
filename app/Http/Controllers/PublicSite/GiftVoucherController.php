@@ -4,6 +4,7 @@ namespace App\Http\Controllers\PublicSite;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
+use App\Rules\PhoneRules;
 use App\Services\GiftVoucherPurchase;
 use App\Services\InvoicePaymentLinks;
 use App\Services\PublicInquiry;
@@ -49,28 +50,32 @@ class GiftVoucherController extends Controller
             'purchaser.first_name' => ['required', 'string', 'max:255'],
             'purchaser.last_name' => ['required', 'string', 'max:255'],
             'purchaser.email' => ['required', 'email', 'max:255'],
-            'purchaser.phone' => ['required', 'string', 'max:30'],
+            ...PhoneRules::for('purchaser.mobile', required: true),
             'for_myself' => ['nullable', 'boolean'],
             'recipients' => ['exclude_if:for_myself,1', 'required', 'array', 'min:1', 'max:'.self::MAX_RECIPIENTS],
             'recipients.*.first_name' => ['exclude_if:for_myself,1', 'required', 'string', 'max:255'],
             'recipients.*.last_name' => ['exclude_if:for_myself,1', 'required', 'string', 'max:255'],
             'recipients.*.email' => ['exclude_if:for_myself,1', 'required', 'email', 'max:255'],
-            'recipients.*.phone' => ['exclude_if:for_myself,1', 'required', 'string', 'max:30'],
+            ...PhoneRules::for('recipients.*.mobile', required: true, conditions: ['exclude_if:for_myself,1']),
             'terms' => ['accepted'],
         ], [], [
             'recipients.*.first_name' => 'recipient first name',
             'recipients.*.last_name' => 'recipient last name',
             'recipients.*.email' => 'recipient email',
-            'recipients.*.phone' => 'recipient mobile',
+            'purchaser.mobile_dial_code' => 'dial code',
+            'purchaser.mobile_number' => 'mobile number',
+            'recipients.*.mobile_dial_code' => 'recipient dial code',
+            'recipients.*.mobile_number' => 'recipient mobile',
         ]);
 
         $purchaser = $data['purchaser'];
         $recipients = ($data['for_myself'] ?? false) ? [$purchaser] : array_values($data['recipients']);
 
         $customer = app(PublicInquiry::class)->resolveCustomer([
-            'name' => trim("{$purchaser['first_name']} {$purchaser['last_name']}"),
+            'full_name' => trim("{$purchaser['first_name']} {$purchaser['last_name']}"),
             'email' => $purchaser['email'],
-            'phone' => $purchaser['phone'],
+            'mobile_dial_code' => $purchaser['mobile_dial_code'],
+            'mobile_number' => $purchaser['mobile_number'],
         ]);
 
         try {

@@ -118,7 +118,7 @@ test('the tenant invoice view shows the order summary breakdown and the "From" c
     $tenant = tenantInvoiceDesignTenant('Northwind Travel', 'northwind-travel');
     app(TenantContext::class)->set($tenant);
     $owner = tenantInvoiceDesignOwner($tenant);
-    $customer = Customer::factory()->create(['name' => 'Jane Traveler', 'email' => 'jane@example.com']);
+    $customer = Customer::factory()->create(['full_name' => 'Jane Traveler', 'email' => 'jane@example.com']);
     $invoice = tenantDesignInvoiceFor($customer, ['amount' => 100000, 'discount' => 10000, 'total' => 90000]);
 
     Filament::setCurrentPanel('tenant');
@@ -142,7 +142,8 @@ test('the gift voucher purchase panel on the tenant invoice view shows the purch
         'purchaser_first_name' => 'Jane',
         'purchaser_last_name' => 'Buyer',
         'purchaser_email' => 'jane.buyer@example.com',
-        'purchaser_phone' => '555-0100',
+        'purchaser_mobile_dial_code' => '+1',
+        'purchaser_mobile_number' => '5550100',
     ]);
 
     Filament::setCurrentPanel('tenant');

@@ -30,7 +30,7 @@ class CustomerEmailChangeVerification extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return $this->transactionalMail($this->customer->tenant_id, TransactionalEmailTypes::CUSTOMER_EMAIL_CHANGE_VERIFY, [
-            'customer_name' => $this->customer->name,
+            'customer_name' => $this->customer->full_name,
             'verify_url' => $this->url,
             'expire_minutes' => $this->expireMinutes,
         ]);

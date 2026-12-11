@@ -20,6 +20,13 @@ class EditLead extends EditRecord
 
     protected static string $resource = LeadResource::class;
 
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        $this->getRecord()->markAsOpened();
+    }
+
     protected function getRedirectUrl(): string
     {
         return $this->getResource()::getUrl('index');
@@ -35,7 +42,7 @@ class EditLead extends EditRecord
                 ->form([
                     Select::make('customer_id')
                         ->label('Customer')
-                        ->options(fn (): array => Customer::query()->orderBy('name')->pluck('name', 'id')->all())
+                        ->options(fn (): array => Customer::query()->orderBy('full_name')->pluck('full_name', 'id')->all())
                         ->searchable()
                         ->required(),
                     Select::make('package_id')

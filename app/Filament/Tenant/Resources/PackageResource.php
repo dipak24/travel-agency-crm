@@ -10,6 +10,7 @@ use App\Filament\Tenant\Resources\PackageResource\RelationManagers\DiscountTiers
 use App\Filament\Tenant\Resources\PackageResource\RelationManagers\FixedDeparturesRelationManager;
 use App\Models\Package;
 use App\Support\PublicBookingLinks;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -255,11 +256,7 @@ class PackageResource extends Resource
                 TextColumn::make('status')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => static::statusOptions()[$state] ?? $state)
-                    ->color(fn (string $state): string => match ($state) {
-                        'published' => 'success',
-                        'archived' => 'gray',
-                        default => 'warning',
-                    })
+                    ->color(fn (string $state): string => StatusColor::for($state))
                     ->sortable(),
             ])
             ->filters([

@@ -8,6 +8,7 @@ use App\Filament\Tenant\Resources\InvoiceResource\Pages\ListInvoices;
 use App\Filament\Tenant\Resources\InvoiceResource\RelationManagers\ItemsRelationManager;
 use App\Filament\Tenant\Resources\PaymentResource\Pages\CreatePayment;
 use App\Models\Booking;
+use App\Models\Country;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -281,7 +282,7 @@ test('the invoice PDF is branded with the agency and lists the lines and transac
     $tenant->update(['primary_color' => '#0055aa', 'address' => 'Thamel, Kathmandu', 'billing_email' => 'billing@northwind.test']);
     app(TenantContext::class)->set($tenant);
 
-    $customer = Customer::factory()->create(['name' => 'Royal Holidays']);
+    $customer = Customer::factory()->create(['full_name' => 'Royal Holidays']);
     $invoice = Invoice::query()->create([
         'customer_id' => $customer->id, 'amount' => 111700, 'total' => 111700, 'currency' => 'NPR', 'status' => 'partially_paid',
     ]);
@@ -421,9 +422,10 @@ test('a tenant staff member can create a new guest customer inline while invoici
     Livewire::actingAs($owner, 'tenant')->test(CreateInvoice::class)
         ->set('data.booking_id', $booking->id)
         ->mountAction(TestAction::make('createOption')->schemaComponent('customer_id'))
-        ->set('mountedActions.0.data.name', 'Walk-in Guest')
+        ->set('mountedActions.0.data.full_name', 'Walk-in Guest')
+        ->set('mountedActions.0.data.nationality_id', Country::query()->where('phone_code', '+1')->value('id') ?? Country::factory()->create(['phone_code' => '+1'])->id)
         ->set('mountedActions.0.data.email', 'guest@example.test')
-        ->set('mountedActions.0.data.phone', '555-0100')
+        ->set('mountedActions.0.data.mobile_number', '555-0100')
         ->set('mountedActions.0.data.type', 'individual')
         ->callMountedAction()
         ->assertHasNoFormErrors();

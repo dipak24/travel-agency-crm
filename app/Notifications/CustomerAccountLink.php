@@ -33,14 +33,14 @@ class CustomerAccountLink extends Notification
 
         if ($this->isInvite) {
             return $this->transactionalMail($notifiable->tenant_id, TransactionalEmailTypes::PORTAL_INVITE, [
-                'customer_name' => $notifiable->name,
+                'customer_name' => $notifiable->full_name,
                 'action_url' => $this->url,
                 'expire_minutes' => $expireMinutes,
             ]);
         }
 
         return $this->transactionalMail($notifiable->tenant_id, TransactionalEmailTypes::CUSTOMER_PASSWORD_RESET, [
-            'customer_name' => $notifiable->name,
+            'customer_name' => $notifiable->full_name,
             'reset_url' => $this->url,
             'expire_minutes' => $expireMinutes,
         ]);

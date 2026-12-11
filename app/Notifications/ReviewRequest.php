@@ -26,7 +26,7 @@ class ReviewRequest extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return $this->transactionalMail($this->booking->tenant_id, TransactionalEmailTypes::REVIEW_REQUEST, [
-            'customer_name' => $notifiable->name,
+            'customer_name' => $notifiable->full_name,
             'trip_name' => $this->booking->trip_name,
             'action_url' => $this->url,
         ]);

@@ -10,6 +10,7 @@ use App\Filament\Tenant\Resources\LeadResource\Pages\ListLeads;
 use App\Filament\Tenant\Resources\RoleResource;
 use App\Models\Booking;
 use App\Models\BookingTraveler;
+use App\Models\Country;
 use App\Models\Customer;
 use App\Models\FixedDeparture;
 use App\Models\Invoice;
@@ -95,9 +96,10 @@ test('a tenant staff member can create a booking for a brand-new guest customer 
 
     $test = Livewire::actingAs($owner, 'tenant')->test(CreateBooking::class)
         ->mountAction(TestAction::make('createOption')->schemaComponent('customer_id'))
-        ->set('mountedActions.0.data.name', 'Walk-in Guest')
+        ->set('mountedActions.0.data.full_name', 'Walk-in Guest')
+        ->set('mountedActions.0.data.nationality_id', Country::query()->where('phone_code', '+1')->value('id') ?? Country::factory()->create(['phone_code' => '+1'])->id)
         ->set('mountedActions.0.data.email', 'guest@example.test')
-        ->set('mountedActions.0.data.phone', '555-0100')
+        ->set('mountedActions.0.data.mobile_number', '555-0100')
         ->set('mountedActions.0.data.type', 'individual')
         ->callMountedAction()
         ->assertHasNoFormErrors();
@@ -303,7 +305,7 @@ test('CRM policies enforce tenant ownership and staff responsibilities', functio
     app(TenantContext::class)->set($otherTenant);
     $otherCustomer = Customer::withoutGlobalScopes()->create([
         'tenant_id' => $otherTenant->id,
-        'name' => 'Other Customer',
+        'full_name' => 'Other Customer',
         'email' => 'other@example.com',
     ]);
     app(TenantContext::class)->set($tenant);

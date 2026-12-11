@@ -2,6 +2,7 @@
 
 namespace App\Filament\Tenant\Pages;
 
+use App\Filament\Forms\Components\PhoneInput;
 use App\Models\PublicLeadPage;
 use App\Services\CustomDomainVerifier;
 use App\Support\AgencySubdomain;
@@ -60,10 +61,10 @@ class WebsiteSettings extends Page
         $this->form->fill([
             'is_active' => $page?->is_active ?? false,
             'theme' => array_merge(['template' => 'classic', 'accent_color' => null, 'hero_title' => null, 'hero_subtitle' => null], $page?->theme ?? []),
-            'contact_settings' => array_merge(
+            'contact_settings' => $this->contactFormState(array_merge(
                 ['website_url' => null, 'terms_url' => null, 'email' => null, 'phone' => null, 'whatsapp' => null, 'address' => null, 'facebook_url' => null, 'instagram_url' => null],
                 $page?->contact_settings ?? [],
-            ),
+            )),
             'custom_domain' => $page?->custom_domain,
             'booking_settings' => ($page ?? new PublicLeadPage)->bookingSettings(),
         ]);
@@ -123,8 +124,8 @@ class WebsiteSettings extends Page
                         ->helperText('The booking and gift voucher pages link "terms and conditions" to this page on your marketing site.')
                         ->columnSpanFull(),
                     TextInput::make('contact_settings.email')->label('Email')->email()->maxLength(255),
-                    TextInput::make('contact_settings.phone')->label('Phone')->tel()->maxLength(50),
-                    TextInput::make('contact_settings.whatsapp')->label('WhatsApp')->tel()->maxLength(50),
+                    PhoneInput::make('contact_settings.phone', 'Phone'),
+                    PhoneInput::make('contact_settings.whatsapp', 'WhatsApp'),
                     TextInput::make('contact_settings.address')->label('Address')->maxLength(255),
                     TextInput::make('contact_settings.facebook_url')->label('Facebook page')->url()->maxLength(255),
                     TextInput::make('contact_settings.instagram_url')->label('Instagram profile')->url()->maxLength(255),
@@ -200,6 +201,39 @@ class WebsiteSettings extends Page
         ])->statePath('data')->columns(1);
     }
 
+    /**
+     * Spreads each stored phone ({dial_code, number}) over the two fields PhoneInput binds to.
+     *
+     * @param  array<string, mixed>  $settings
+     * @return array<string, mixed>
+     */
+    private function contactFormState(array $settings): array
+    {
+        foreach (['phone', 'whatsapp'] as $key) {
+            $settings["{$key}_dial_code"] = $settings[$key]['dial_code'] ?? null;
+            $settings["{$key}_number"] = $settings[$key]['number'] ?? null;
+            unset($settings[$key]);
+        }
+
+        return $settings;
+    }
+
+    /**
+     * The reverse of contactFormState(); PublicLeadPage normalises the numbers on save.
+     *
+     * @param  array<string, mixed>  $state
+     * @return array<string, mixed>
+     */
+    private function contactSettings(array $state): array
+    {
+        foreach (['phone', 'whatsapp'] as $key) {
+            $state[$key] = ['dial_code' => $state["{$key}_dial_code"] ?? null, 'number' => $state["{$key}_number"] ?? null];
+            unset($state["{$key}_dial_code"], $state["{$key}_number"]);
+        }
+
+        return $state;
+    }
+
     public function save(): void
     {
         $data = $this->form->getState();
@@ -208,7 +242,7 @@ class WebsiteSettings extends Page
         $page->fill([
             'is_active' => (bool) $data['is_active'],
             'theme' => $data['theme'],
-            'contact_settings' => $data['contact_settings'],
+            'contact_settings' => $this->contactSettings($data['contact_settings']),
             'booking_settings' => [
                 'trip_booking' => (bool) ($data['booking_settings']['trip_booking'] ?? false),
                 'group_joining' => (bool) ($data['booking_settings']['group_joining'] ?? false),

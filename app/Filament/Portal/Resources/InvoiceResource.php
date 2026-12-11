@@ -4,6 +4,7 @@ namespace App\Filament\Portal\Resources;
 
 use App\Filament\Portal\Resources\InvoiceResource\Pages;
 use App\Models\Invoice;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Infolists\Components\ViewEntry;
 use Filament\Resources\Resource;
@@ -72,13 +73,7 @@ class InvoiceResource extends Resource
                     ->badge()
                     ->color('gray'),
                 TextColumn::make('status')->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'paid' => 'success',
-                        'overdue' => 'danger',
-                        'partially_paid' => 'warning',
-                        'cancelled' => 'gray',
-                        default => 'info',
-                    }),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('due_date')->date()->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])

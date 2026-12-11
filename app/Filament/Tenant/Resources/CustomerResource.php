@@ -5,13 +5,21 @@ namespace App\Filament\Tenant\Resources;
 use App\Enums\ContactMethod;
 use App\Enums\CustomerSpecialDateType;
 use App\Enums\CustomerStatus;
+use App\Enums\ReminderLeadTime;
 use App\Filament\Concerns\SendsAccountLinks;
 use App\Filament\Forms\Components\CountrySelect;
+use App\Filament\Forms\Components\CustomerNationalitySelect;
+use App\Filament\Forms\Components\EmergencyContactsRepeater;
+use App\Filament\Forms\Components\PhoneInput;
 use App\Filament\Tenant\Resources\CustomerResource\Pages;
 use App\Models\Booking;
 use App\Models\Customer;
+use App\Models\CustomerEmergencyContact;
+use App\Models\CustomerSpecialDate;
+use App\Rules\UniquePhoneNumber;
 use App\Services\Auth\AccountSetupLinks;
 use App\Services\Auth\CustomerEmailChange;
+use App\Support\StatusColor;
 use App\Support\TenantContext;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -81,10 +89,10 @@ class CustomerResource extends Resource
                                 Section::make('Profile details')
                                     ->description('Who the customer is, as it appears on bookings and invoices.')
                                     ->schema([
-                                        TextInput::make('name')->required()->maxLength(255),
+                                        TextInput::make('full_name')->label('Full name')->required()->maxLength(255),
                                         static::typeField(),
                                         DatePicker::make('date_of_birth')->maxDate(today()),
-                                        CountrySelect::make('nationality_id', nationality: true)->label('Nationality')->required(),
+                                        CustomerNationalitySelect::make()->required(),
                                         CountrySelect::make('country_of_residence_id')->label('Country of residence'),
                                         TextInput::make('preferred_language')->maxLength(255),
                                     ])
@@ -103,20 +111,17 @@ class CustomerResource extends Resource
                                                 : null),
                                         static::mobileField(),
                                         Toggle::make('whatsapp_same_as_mobile')->label('WhatsApp same as mobile')->live()->inline(false),
-                                        TextInput::make('whatsapp_number')->label('WhatsApp number')->tel()->maxLength(255)
+                                        PhoneInput::make('whatsapp', 'WhatsApp number')
                                             ->hidden(fn (Get $get): bool => (bool) $get('whatsapp_same_as_mobile')),
                                         Select::make('preferred_contact_method')->options(ContactMethod::class),
                                         Textarea::make('address')->rows(2)->columnSpanFull(),
                                     ])
                                     ->columns(2),
-                                Section::make('Emergency contact')
-                                    ->description('Who to call if something happens during a trip.')
+                                Section::make('Emergency contacts')
+                                    ->description('Who to call if something happens during a trip. The primary contact is called first.')
                                     ->schema([
-                                        TextInput::make('emergency_contact_name')->label('Name')->maxLength(255),
-                                        TextInput::make('emergency_contact_phone')->label('Phone')->tel()->maxLength(255),
-                                        TextInput::make('emergency_contact_relationship')->label('Relationship')->maxLength(255),
-                                    ])
-                                    ->columns(3),
+                                        EmergencyContactsRepeater::make(),
+                                    ]),
                             ]),
                         Tab::make('Travel preferences')
                             ->icon('heroicon-o-globe-asia-australia')
@@ -126,8 +131,8 @@ class CustomerResource extends Resource
                                     ->schema([
                                         TagsInput::make('travel_interests')->placeholder('e.g. trekking, wildlife, culture'),
                                         TextInput::make('preferred_activity')->label('Preferred trek / activity type')->maxLength(255),
-                                        Textarea::make('dietary_preferences')->rows(3),
-                                        Textarea::make('special_requirements')->rows(3),
+                                        Textarea::make('dietary_preferences')->rows(3)->maxLength(500)->helperText('Up to 500 characters.'),
+                                        Textarea::make('special_requirements')->rows(3)->maxLength(500)->helperText('Up to 500 characters.'),
                                     ])
                                     ->columns(2),
                             ]),
@@ -140,17 +145,8 @@ class CustomerResource extends Resource
                                         Repeater::make('specialDates')
                                             ->relationship()
                                             ->hiddenLabel()
-                                            ->schema([
-                                                Select::make('type')->options(CustomerSpecialDateType::class)->required()->live(),
-                                                TextInput::make('label')->maxLength(255)
-                                                    ->required(fn (Get $get): bool => $get('type') === CustomerSpecialDateType::Other->value
-                                                        || $get('type') === CustomerSpecialDateType::Other),
-                                                DatePicker::make('date')->required(),
-                                                Toggle::make('remind')->label('Remind staff')->live()->inline(false),
-                                                TextInput::make('remind_days_before')->label('Days before')->numeric()->minValue(0)->maxValue(365)
-                                                    ->visible(fn (Get $get): bool => (bool) $get('remind')),
-                                            ])
-                                            ->columns(5)
+                                            ->schema(static::specialDateSchema())
+                                            ->columns(3)
                                             ->defaultItems(0)
                                             ->addActionLabel('Add special date'),
                                     ]),
@@ -161,7 +157,7 @@ class CustomerResource extends Resource
                                 Section::make('Internal notes')
                                     ->description('Only visible to agency staff.')
                                     ->schema([
-                                        Textarea::make('notes')->hiddenLabel()->rows(6),
+                                        Textarea::make('notes')->hiddenLabel()->rows(6)->maxLength(500)->helperText('Up to 500 characters.'),
                                     ]),
                             ]),
                     ]),
@@ -178,8 +174,9 @@ class CustomerResource extends Resource
     public static function quickCreateSchema(): array
     {
         return [
-            TextInput::make('name')->required()->maxLength(255),
+            TextInput::make('full_name')->label('Full name')->required()->maxLength(255),
             static::emailField(),
+            CustomerNationalitySelect::make()->required(),
             static::mobileField(),
             static::typeField(),
         ];
@@ -210,7 +207,7 @@ class CustomerResource extends Resource
                             ->schema([
                                 Section::make('Profile details')
                                     ->schema([
-                                        TextEntry::make('name'),
+                                        TextEntry::make('full_name')->label('Full name'),
                                         TextEntry::make('type')->badge()->formatStateUsing(fn (string $state): string => str($state)->replace('_', ' ')->title()),
                                         TextEntry::make('date_of_birth')->label('Date of birth')->date('M j, Y')->placeholder('—'),
                                         TextEntry::make('nationality.nationality')->label('Nationality')->placeholder('—'),
@@ -225,19 +222,33 @@ class CustomerResource extends Resource
                                 Section::make('Contact')
                                     ->schema([
                                         TextEntry::make('email')->copyable(),
-                                        TextEntry::make('phone')->label('Mobile')->copyable()->placeholder('—'),
-                                        TextEntry::make('whatsapp_number')->label('WhatsApp')->placeholder('—'),
+                                        TextEntry::make('mobile_number')->label('Mobile')->copyable()->placeholder('—')
+                                            ->state(fn (Customer $record): ?string => $record->formattedPhone('mobile')),
+                                        TextEntry::make('whatsapp_number')->label('WhatsApp')->placeholder('—')
+                                            ->state(fn (Customer $record): ?string => $record->formattedPhone('whatsapp')),
                                         TextEntry::make('preferred_contact_method')->label('Preferred contact')->placeholder('—'),
                                         TextEntry::make('address')->placeholder('—')->columnSpan(2),
                                     ])
                                     ->columns(3),
-                                Section::make('Emergency contact')
+                                Section::make('Emergency contacts')
                                     ->schema([
-                                        TextEntry::make('emergency_contact_name')->label('Name')->placeholder('—'),
-                                        TextEntry::make('emergency_contact_phone')->label('Phone')->copyable()->placeholder('—'),
-                                        TextEntry::make('emergency_contact_relationship')->label('Relationship')->placeholder('—'),
-                                    ])
-                                    ->columns(3),
+                                        RepeatableEntry::make('emergencyContacts')
+                                            ->hiddenLabel()
+                                            ->table([
+                                                TableColumn::make('Full name'),
+                                                TableColumn::make('Relationship'),
+                                                TableColumn::make('Mobile number'),
+                                                TableColumn::make('Primary'),
+                                            ])
+                                            ->schema([
+                                                TextEntry::make('full_name'),
+                                                TextEntry::make('relationship')->placeholder('—'),
+                                                TextEntry::make('mobile_number')->copyable()
+                                                    ->state(fn (CustomerEmergencyContact $record): ?string => $record->formattedPhone('mobile')),
+                                                IconEntry::make('is_primary')->boolean(),
+                                            ])
+                                            ->placeholder('No emergency contacts recorded.'),
+                                    ]),
                             ]),
                         Tab::make('Travel preferences')
                             ->icon('heroicon-o-globe-asia-australia')
@@ -288,13 +299,7 @@ class CustomerResource extends Resource
                                                 TextEntry::make('status')
                                                     ->badge()
                                                     ->formatStateUsing(fn (string $state): string => str($state)->title())
-                                                    ->color(fn (string $state): string => match ($state) {
-                                                        'confirmed' => 'success',
-                                                        'ongoing' => 'info',
-                                                        'completed' => 'gray',
-                                                        'cancelled' => 'danger',
-                                                        default => 'warning',
-                                                    }),
+                                                    ->color(fn (string $state): string => StatusColor::for($state)),
                                             ])
                                             ->placeholder('No bookings yet.'),
                                     ]),
@@ -308,9 +313,9 @@ class CustomerResource extends Resource
                                         RepeatableEntry::make('specialDates')
                                             ->hiddenLabel()
                                             ->table([
-                                                TableColumn::make('Type'),
-                                                TableColumn::make('Label'),
-                                                TableColumn::make('Date'),
+                                                TableColumn::make('Occasion'),
+                                                TableColumn::make('Name of occasion'),
+                                                TableColumn::make('Date of occasion'),
                                                 TableColumn::make('Reminder'),
                                             ])
                                             ->schema([
@@ -318,7 +323,9 @@ class CustomerResource extends Resource
                                                 TextEntry::make('label')->placeholder('—'),
                                                 TextEntry::make('date')->date('M j, Y'),
                                                 TextEntry::make('remind_days_before')
-                                                    ->state(fn ($record): string => $record->remind ? ($record->remind_days_before ?? 0).' day(s) before' : 'Off'),
+                                                    ->state(fn (CustomerSpecialDate $record): string => $record->remind
+                                                        ? ($record->remind_days_before?->getLabel() ?? 'On')
+                                                        : 'Off'),
                                             ])
                                             ->placeholder('No special dates recorded.'),
                                     ]),
@@ -377,12 +384,14 @@ class CustomerResource extends Resource
     public static function table(Table $table): Table
     {
         return $table->columns([
-            TextColumn::make('name')->searchable()->sortable()->weight('bold')
+            TextColumn::make('full_name')->label('Full name')->searchable()->sortable()->weight('bold')
                 ->description(fn (Customer $record): string => $record->email.' · '.($record->last_login_at
                     ? 'Last login: '.$record->last_login_at->format('M j, Y g:i A')
                     : 'Never logged in')),
             TextColumn::make('email')->searchable()->toggleable(isToggledHiddenByDefault: true),
-            TextColumn::make('phone')->label('Mobile')->searchable()->placeholder('—'),
+            TextColumn::make('mobile_number')->label('Mobile')->placeholder('—')
+                ->state(fn (Customer $record): ?string => $record->formattedPhone('mobile'))
+                ->searchable(query: fn (Builder $query, string $search) => $query->wherePhoneLike('mobile', $search)),
             TextColumn::make('status')->badge()->sortable(),
             IconColumn::make('email_verified_at')->label('Email verified')
                 ->state(fn (Customer $record): bool => $record->isEmailVerified())
@@ -395,7 +404,7 @@ class CustomerResource extends Resource
             TextColumn::make('created_at')->dateTime()->sortable()->toggleable(isToggledHiddenByDefault: true),
         ])
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('nationality'))
-            ->defaultSort('name')
+            ->defaultSort('full_name')
             ->filters([
                 SelectFilter::make('status')->options(CustomerStatus::class),
                 TernaryFilter::make('email_verified')
@@ -567,14 +576,43 @@ class CustomerResource extends Resource
             ]);
     }
 
-    private static function mobileField(): TextInput
+    private static function mobileField(): Component
     {
-        return TextInput::make('phone')->label('Mobile number')->tel()->maxLength(255)
-            ->rules(fn (?Customer $record): array => [
-                Rule::unique('customers', 'phone')
-                    ->where('tenant_id', app(TenantContext::class)->id())
-                    ->ignore($record?->getKey()),
-            ]);
+        return PhoneInput::make('mobile', 'Mobile number', uniqueRule: fn (?Customer $record): UniquePhoneNumber => new UniquePhoneNumber(
+            Customer::query(),
+            'mobile',
+            $record?->getKey(),
+        ));
+    }
+
+    /**
+     * @return array<int, Component>
+     */
+    private static function specialDateSchema(): array
+    {
+        return [
+            Select::make('type')->label('Occasion')->options(CustomerSpecialDateType::class)->required()->live(),
+            TextInput::make('label')->label('Name of occasion')->maxLength(255)
+                ->placeholder('e.g. First trek with us')
+                ->required(fn (Get $get): bool => static::specialDateType($get) === CustomerSpecialDateType::Other),
+            DatePicker::make('date')->label('Date of occasion')->required()
+                ->maxDate(fn (Get $get) => static::specialDateType($get)?->requiresPastDate() ? today() : null)
+                ->validationMessages(['before_or_equal' => 'An anniversary date cannot be in the future.'])
+                ->helperText('Reminders repeat every year on this day and month.'),
+            Toggle::make('remind')->label('Remind our team')->live()->inline(false),
+            Select::make('remind_days_before')->label('Remind this many days before')
+                ->options(ReminderLeadTime::class)
+                ->required()
+                ->visible(fn (Get $get): bool => (bool) $get('remind')),
+        ];
+    }
+
+    /** The select's state is the enum once hydrated from a record, the raw value while editing. */
+    private static function specialDateType(Get $get): ?CustomerSpecialDateType
+    {
+        $type = $get('type');
+
+        return $type instanceof CustomerSpecialDateType ? $type : CustomerSpecialDateType::tryFrom((string) $type);
     }
 
     private static function typeField(): Select

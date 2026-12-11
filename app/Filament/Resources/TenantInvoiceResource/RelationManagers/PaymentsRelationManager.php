@@ -6,6 +6,7 @@ use App\Filament\Forms\Components\MoneyInput;
 use App\Models\TenantInvoice;
 use App\Models\TenantPayment;
 use App\Support\Currencies;
+use App\Support\StatusColor;
 use App\Support\TenantContext;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -69,12 +70,7 @@ class PaymentsRelationManager extends RelationManager
                 TextColumn::make('type')->badge(),
                 TextColumn::make('method')->badge()->color('gray'),
                 TextColumn::make('status')->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'completed' => 'success',
-                        'failed' => 'danger',
-                        'refunded' => 'warning',
-                        default => 'info',
-                    }),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('transaction_ref')->label('Reference')->placeholder('—'),
                 TextColumn::make('paid_at')->dateTime('M j, Y H:i')->sortable(),
             ])

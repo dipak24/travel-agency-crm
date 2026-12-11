@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\SaasLeadResource\Pages;
 use App\Models\SaasLead;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
@@ -76,12 +77,7 @@ class SaasLeadResource extends Resource
                 TextColumn::make('status')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => self::STATUSES[$state] ?? $state)
-                    ->color(fn (string $state): string => match ($state) {
-                        'converted' => 'success',
-                        'lost' => 'danger',
-                        'new' => 'warning',
-                        default => 'info',
-                    }),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('created_at')->dateTime()->sortable(),
             ])
             ->defaultSort('created_at', 'desc')

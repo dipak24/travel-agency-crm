@@ -16,6 +16,7 @@ use App\Services\InvoicePaymentLinks;
 use App\Services\Mail\TenantMailer;
 use App\Services\ManualPaymentLinks;
 use App\Support\Money;
+use App\Support\StatusColor;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
@@ -71,7 +72,7 @@ class InvoiceResource extends Resource
                     }
                 }),
             Select::make('customer_id')
-                ->relationship('customer', 'name')
+                ->relationship('customer', 'full_name')
                 ->searchable()
                 ->preload()
                 ->required()
@@ -120,7 +121,7 @@ class InvoiceResource extends Resource
                 ->schema([
                     Placeholder::make('purchaser_name_display')->label('Purchaser')->content(fn (Invoice $record): string => $record->purchaserName() ?? '—'),
                     Placeholder::make('purchaser_email_display')->label('Email')->content(fn (Invoice $record): string => $record->purchaser_email ?? '—'),
-                    Placeholder::make('purchaser_phone_display')->label('Phone')->content(fn (Invoice $record): string => $record->purchaser_phone ?? '—'),
+                    Placeholder::make('purchaser_phone_display')->label('Phone')->content(fn (Invoice $record): string => $record->formattedPhone('purchaser_mobile') ?? '—'),
                     Placeholder::make('recipient_count_display')->label('Recipients')->content(fn (Invoice $record): string => (string) $record->items()->count()),
                 ])
                 ->columns(2),
@@ -130,7 +131,7 @@ class InvoiceResource extends Resource
     public static function table(Table $table): Table
     {
         return $table->columns([
-            TextColumn::make('customer.name')->label('Name')->searchable()->sortable(),
+            TextColumn::make('customer.full_name')->label('Name')->searchable()->sortable(),
             TextColumn::make('customer.email')->label('Email')->searchable()
                 ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('invoice_no')->label('Invoice number')->searchable()->sortable(),
@@ -149,7 +150,7 @@ class InvoiceResource extends Resource
                 ->formatStateUsing(fn (?string $state): string => $state ? Str::headline($state) : '—')
                 ->badge()
                 ->color('gray'),
-            TextColumn::make('status')->badge()->sortable(),
+            TextColumn::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state))->sortable(),
             TextColumn::make('booking.trip_name')->label('Booking')->searchable()
                 ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('due_date')->date()->sortable()

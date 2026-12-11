@@ -45,7 +45,7 @@ function campaignOwner(Tenant $tenant): TenantUser
 function campaignCustomer(Tenant $tenant, string $email, string $type = 'individual'): Customer
 {
     return app(TenantContext::class)->wrap($tenant, fn (): Customer => Customer::factory()->create([
-        'name' => ucfirst(strstr($email, '@', true)), 'email' => $email, 'type' => $type,
+        'full_name' => ucfirst(strstr($email, '@', true)), 'email' => $email, 'type' => $type,
     ]));
 }
 

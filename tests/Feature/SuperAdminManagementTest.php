@@ -78,7 +78,8 @@ test('creating a platform admin rejects a password missing complexity requiremen
     fillSuperAdminForm($test, [
         'name' => 'Support Agent',
         'email' => 'support@example.com',
-        'phone' => '+1 555 0101',
+        'mobile_dial_code' => '+1',
+        'mobile_number' => '5550101',
         'password' => 'password',
         'status' => 'active',
         'roles' => [$role->id],
@@ -100,7 +101,8 @@ test('creating a platform admin accepts a password meeting complexity requiremen
     fillSuperAdminForm($test, [
         'name' => 'Support Agent',
         'email' => 'support@example.com',
-        'phone' => '+1 555 0101',
+        'mobile_dial_code' => '+1',
+        'mobile_number' => '5550101',
         'password' => 'Sup3rSecret!',
         'status' => 'active',
         'roles' => [$role->id],
@@ -122,7 +124,8 @@ test('creating a platform admin requires selecting a role', function () {
     fillSuperAdminForm($test, [
         'name' => 'Support Agent',
         'email' => 'support@example.com',
-        'phone' => '+1 555 0101',
+        'mobile_dial_code' => '+1',
+        'mobile_number' => '5550101',
         'password' => 'Sup3rSecret!',
         'status' => 'active',
         'roles' => [],
@@ -142,7 +145,8 @@ test('creating a platform admin rejects an email already used by another platfor
     fillSuperAdminForm($test, [
         'name' => 'Duplicate Admin',
         'email' => 'admin@example.com',
-        'phone' => '+1 555 0102',
+        'mobile_dial_code' => '+1',
+        'mobile_number' => '5550102',
         'password' => 'Sup3rSecret!',
         'status' => 'active',
         'roles' => [$role->id],
@@ -156,20 +160,21 @@ test('creating a platform admin rejects a phone number already used by another p
 
     $admin = SuperAdmin::query()->where('email', 'admin@example.com')->firstOrFail();
     $role = Role::query()->where('name', 'Super Admin')->where('guard_name', 'super_admin')->firstOrFail();
-    $existing = SuperAdmin::factory()->create(['phone' => '+1 555 0199']);
+    $existing = SuperAdmin::factory()->create(['mobile_dial_code' => '+1', 'mobile_number' => '5550199']);
 
     $test = Livewire::actingAs($admin, 'super_admin')->test(CreateSuperAdmin::class);
 
     fillSuperAdminForm($test, [
         'name' => 'Duplicate Phone Admin',
         'email' => 'newadmin@example.com',
-        'phone' => $existing->phone,
+        'mobile_dial_code' => $existing->mobile_dial_code,
+        'mobile_number' => $existing->mobile_number,
         'password' => 'Sup3rSecret!',
         'status' => 'active',
         'roles' => [$role->id],
     ])
         ->call('create')
-        ->assertHasFormErrors(['phone' => 'unique']);
+        ->assertHasFormErrors(['mobile_number']);
 });
 
 test('a platform admin editing their own account cannot change their own email, status, or role', function () {

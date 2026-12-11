@@ -3,6 +3,7 @@
 use App\Filament\Portal\Pages\BuyGiftVoucher;
 use App\Filament\Tenant\Resources\GiftVoucherResource;
 use App\Filament\Tenant\Resources\GiftVoucherResource\Pages\ListGiftVouchers;
+use App\Models\Country;
 use App\Models\Customer;
 use App\Models\GiftVoucher;
 use App\Models\Invoice;
@@ -23,6 +24,9 @@ uses(RefreshDatabase::class);
 
 function giftVoucherTenant(string $name, string $slug): Tenant
 {
+    Country::query()->where('phone_code', '+1')->exists() || Country::factory()->create(['phone_code' => '+1']);
+    Country::query()->where('phone_code', '+977')->exists() || Country::factory()->create(['phone_code' => '+977']);
+
     return Tenant::query()->create(['name' => $name, 'slug' => $slug, 'currency' => 'USD']);
 }
 
@@ -92,8 +96,8 @@ test('the payment summary reflects the chosen amount and the current number of r
         ->set('data.amount_choice', '200')
         ->set('data.send_to_self', false)
         ->set('data.recipients', [
-            'r1' => ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'alice@example.com', 'phone' => '555-0001'],
-            'r2' => ['first_name' => 'Bob', 'last_name' => 'Jones', 'email' => 'bob@example.com', 'phone' => '555-0002'],
+            'r1' => ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'alice@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550001'],
+            'r2' => ['first_name' => 'Bob', 'last_name' => 'Jones', 'email' => 'bob@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550002'],
         ]);
 
     // $200 per voucher, 2 recipients — subtotal and total both read $400.
@@ -123,7 +127,7 @@ test('only the gateways the tenant has enabled render as pay-via cards, with the
 test('the purchase form pre-fills purchaser info from the logged-in customer', function () {
     $tenant = giftVoucherTenant('Northwind Travel', 'northwind-travel');
     app(TenantContext::class)->set($tenant);
-    $customer = Customer::factory()->create(['name' => 'Jane Buyer', 'email' => 'jane@example.com', 'phone' => '555-0100']);
+    $customer = Customer::factory()->create(['full_name' => 'Jane Buyer', 'email' => 'jane@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550100']);
 
     Filament::setCurrentPanel('portal');
 
@@ -131,7 +135,8 @@ test('the purchase form pre-fills purchaser info from the logged-in customer', f
         ->assertSet('data.purchaser_first_name', 'Jane')
         ->assertSet('data.purchaser_last_name', 'Buyer')
         ->assertSet('data.purchaser_email', 'jane@example.com')
-        ->assertSet('data.purchaser_phone', '555-0100');
+        ->assertSet('data.purchaser_mobile_dial_code', '+1')
+        ->assertSet('data.purchaser_mobile_number', '5550100');
 });
 
 test('buying a voucher for multiple recipients creates one invoice with one line item per recipient and no vouchers yet', function () {
@@ -146,8 +151,8 @@ test('buying a voucher for multiple recipients creates one invoice with one line
         ->set('data.amount_choice', '100')
         ->set('data.send_to_self', false)
         ->set('data.recipients', [
-            'r1' => ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'alice@example.com', 'phone' => '555-0001'],
-            'r2' => ['first_name' => 'Bob', 'last_name' => 'Jones', 'email' => 'bob@example.com', 'phone' => '555-0002'],
+            'r1' => ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'alice@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550001'],
+            'r2' => ['first_name' => 'Bob', 'last_name' => 'Jones', 'email' => 'bob@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550002'],
         ])
         ->set('data.gateway', 'paypal')
         ->call('buy')
@@ -168,9 +173,7 @@ test('buying a voucher for multiple recipients creates one invoice with one line
 test('checking "send to myself" buys a single voucher addressed to the purchaser, hiding the recipients list', function () {
     $tenant = giftVoucherTenant('Northwind Travel', 'northwind-travel');
     app(TenantContext::class)->set($tenant);
-    // Faker's default phone() can produce a format like "(123) 456-7890 x1234" whose letter
-    // extension suffix fails the purchaser_phone field's ->tel() regex — pin a plain valid one.
-    $customer = Customer::factory()->create(['name' => 'Jane Buyer', 'email' => 'jane@example.com', 'phone' => '555-0100']);
+    $customer = Customer::factory()->create(['full_name' => 'Jane Buyer', 'email' => 'jane@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550100']);
     enableGiftVoucherPaypalFor($tenant);
 
     Filament::setCurrentPanel('portal');
@@ -219,8 +222,8 @@ test('two recipients sharing an email or phone in the same order are rejected', 
         ->set('data.amount_choice', '100')
         ->set('data.send_to_self', false)
         ->set('data.recipients', [
-            'r1' => ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'dup@example.com', 'phone' => '555-0001'],
-            'r2' => ['first_name' => 'Bob', 'last_name' => 'Jones', 'email' => 'dup@example.com', 'phone' => '555-0002'],
+            'r1' => ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'dup@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550001'],
+            'r2' => ['first_name' => 'Bob', 'last_name' => 'Jones', 'email' => 'dup@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550002'],
         ])
         ->set('data.gateway', 'paypal')
         ->call('buy')
@@ -231,16 +234,16 @@ test('the service rejects duplicate recipient emails or phones as a backend safe
     $tenant = giftVoucherTenant('Northwind Travel', 'northwind-travel');
     app(TenantContext::class)->set($tenant);
     $customer = Customer::factory()->create();
-    $purchaser = ['first_name' => 'Jane', 'last_name' => 'Buyer', 'email' => 'jane@example.com', 'phone' => '555-0100'];
+    $purchaser = ['first_name' => 'Jane', 'last_name' => 'Buyer', 'email' => 'jane@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550100'];
 
     expect(fn () => app(GiftVoucherPurchase::class)->createInvoice($customer, $purchaser, 5000, 'USD', [
-        ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'dup@example.com', 'phone' => '111'],
-        ['first_name' => 'Bob', 'last_name' => 'Jones', 'email' => 'DUP@example.com', 'phone' => '222'],
+        ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'dup@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '555111'],
+        ['first_name' => 'Bob', 'last_name' => 'Jones', 'email' => 'DUP@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '555222'],
     ]))->toThrow(LogicException::class, 'Each recipient must have a unique email address.');
 
     expect(fn () => app(GiftVoucherPurchase::class)->createInvoice($customer, $purchaser, 5000, 'USD', [
-        ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'a@example.com', 'phone' => '999'],
-        ['first_name' => 'Bob', 'last_name' => 'Jones', 'email' => 'b@example.com', 'phone' => '999'],
+        ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'a@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '555999'],
+        ['first_name' => 'Bob', 'last_name' => 'Jones', 'email' => 'b@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '555999'],
     ]))->toThrow(LogicException::class, 'Each recipient must have a unique mobile number.');
 });
 
@@ -251,10 +254,10 @@ test('fully paying a multi-recipient gift-voucher invoice mints one voucher per 
     app(TenantContext::class)->set($tenant);
     $customer = Customer::factory()->create();
 
-    $purchaser = ['first_name' => 'Jane', 'last_name' => 'Buyer', 'email' => 'jane@example.com', 'phone' => '555-0100'];
+    $purchaser = ['first_name' => 'Jane', 'last_name' => 'Buyer', 'email' => 'jane@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550100'];
     $recipients = [
-        ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'alice@example.com', 'phone' => '555-0001'],
-        ['first_name' => 'Bob', 'last_name' => 'Jones', 'email' => 'bob@example.com', 'phone' => '555-0002'],
+        ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'alice@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550001'],
+        ['first_name' => 'Bob', 'last_name' => 'Jones', 'email' => 'bob@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550002'],
     ];
 
     $invoice = app(GiftVoucherPurchase::class)->createInvoice($customer, $purchaser, 5000, 'USD', $recipients);
@@ -298,10 +301,10 @@ test('a voucher minted for a recipient who already has a customer account links 
     $customer = Customer::factory()->create();
     $recipientAccount = Customer::factory()->create(['email' => 'alice@example.com']);
 
-    $purchaser = ['first_name' => 'Jane', 'last_name' => 'Buyer', 'email' => 'jane@example.com', 'phone' => '555-0100'];
+    $purchaser = ['first_name' => 'Jane', 'last_name' => 'Buyer', 'email' => 'jane@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550100'];
     $recipients = [
-        ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'alice@example.com', 'phone' => '555-0001'],
-        ['first_name' => 'Nobody', 'last_name' => 'Special', 'email' => 'stranger@example.com', 'phone' => '555-0002'],
+        ['first_name' => 'Alice', 'last_name' => 'Smith', 'email' => 'alice@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550001'],
+        ['first_name' => 'Nobody', 'last_name' => 'Special', 'email' => 'stranger@example.com', 'mobile_dial_code' => '+1', 'mobile_number' => '5550002'],
     ];
 
     $invoice = app(GiftVoucherPurchase::class)->createInvoice($customer, $purchaser, 5000, 'USD', $recipients);

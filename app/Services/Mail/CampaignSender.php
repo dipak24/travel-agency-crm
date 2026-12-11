@@ -15,6 +15,7 @@ use App\Models\TenantUser;
 use App\Notifications\CampaignEmail;
 use App\Support\TenantContext;
 use Carbon\CarbonInterface;
+use Filament\Models\Contracts\HasName;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
@@ -273,7 +274,7 @@ class CampaignSender
             default => null,
         };
 
-        return $model?->name ?? 'there';
+        return ($model instanceof HasName ? $model->getFilamentName() : $model?->name) ?? 'there';
     }
 
     /**

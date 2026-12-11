@@ -33,11 +33,11 @@ class ListPaymentMethods extends ListRecords
                         ->searchable()
                         ->getSearchResultsUsing(fn (string $search): array => Customer::query()
                             ->whereNotNull('email')
-                            ->where(fn ($query) => $query->whereLike('name', "%{$search}%")->orWhereLike('email', "%{$search}%"))
+                            ->where(fn ($query) => $query->whereLike('full_name', "%{$search}%")->orWhereLike('email', "%{$search}%"))
                             ->limit(30)
-                            ->pluck('name', 'id')
+                            ->pluck('full_name', 'id')
                             ->all())
-                        ->getOptionLabelUsing(fn (mixed $value): ?string => Customer::query()->find($value)?->name),
+                        ->getOptionLabelUsing(fn (mixed $value): ?string => Customer::query()->find($value)?->full_name),
                 ])
                 ->action(fn (array $data) => PaymentDetailsActions::send(Customer::query()->findOrFail($data['customer_id']))),
             CreateAction::make(),

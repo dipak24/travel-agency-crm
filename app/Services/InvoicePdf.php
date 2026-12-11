@@ -43,7 +43,7 @@ class InvoicePdf
                 'logo' => $this->logoDataUri($tenant?->logo),
                 'lines' => array_filter([
                     $tenant?->address,
-                    implode(' ', array_filter([$tenant?->billing_email, $tenant?->phone_number ?: $tenant?->mobile_number])),
+                    implode(' ', array_filter([$tenant?->billing_email, $tenant?->formattedPhone('phone') ?? $tenant?->formattedPhone('mobile')])),
                 ]),
             ],
             'brandColor' => $this->brandColor($tenant),
@@ -51,11 +51,11 @@ class InvoicePdf
             'invoiceDate' => $invoice->created_at,
             'dueDate' => $invoice->due_date,
             'billedTo' => [
-                'name' => $customer?->name ?? $invoice->purchaserName() ?? '—',
+                'name' => $customer?->full_name ?? $invoice->purchaserName() ?? '—',
                 'lines' => array_filter([
                     $customer?->address,
                     $customer?->email ?? $invoice->purchaser_email,
-                    $customer?->phone ?? $invoice->purchaser_phone,
+                    $customer?->formattedPhone('mobile') ?? $invoice->formattedPhone('purchaser_mobile'),
                 ]),
             ],
             'items' => $items,

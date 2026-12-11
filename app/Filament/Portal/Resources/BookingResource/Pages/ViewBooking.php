@@ -3,6 +3,7 @@
 namespace App\Filament\Portal\Resources\BookingResource\Pages;
 
 use App\Filament\Forms\Components\CountrySelect;
+use App\Filament\Forms\Components\PhoneInput;
 use App\Filament\Portal\Resources\BookingResource;
 use App\Filament\Tenant\Resources\BookingResource as TenantBookingResource;
 use App\Models\Booking;
@@ -75,9 +76,12 @@ class ViewBooking extends ViewRecord
                         ->schema([
                             TextInput::make('name')->label('Full name')->required()->maxLength(255),
                             TextInput::make('email')->email()->required()->maxLength(255),
-                            TextInput::make('phone')->tel()->maxLength(255),
+                            PhoneInput::make('mobile', 'Mobile number'),
                             DatePicker::make('dob')->label('Date of birth')->native(false)->maxDate(today()),
-                            CountrySelect::make('nationality_id', nationality: true)->label('Nationality')->required(),
+                            PhoneInput::preselectedBy(
+                                CountrySelect::make('nationality_id', nationality: true)->label('Nationality')->required(),
+                                fn (): array => ['mobile'],
+                            ),
                             Textarea::make('address')->rows(2),
                         ])
                         ->columns(2)
@@ -90,7 +94,8 @@ class ViewBooking extends ViewRecord
                         $record->travelers()->create([
                             'name' => $traveler['name'],
                             'email' => $traveler['email'],
-                            'phone' => $traveler['phone'] ?? null,
+                            'mobile_dial_code' => $traveler['mobile_dial_code'] ?? null,
+                            'mobile_number' => $traveler['mobile_number'] ?? null,
                             'dob' => $traveler['dob'] ?? null,
                             'nationality_id' => $traveler['nationality_id'],
                             'address' => $traveler['address'] ?? null,

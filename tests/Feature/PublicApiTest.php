@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\FixedDeparture;
 use App\Models\IncludeExclude;
 use App\Models\Lead;
+use App\Models\LeadCustomField;
 use App\Models\Package;
 use App\Models\PackageIncludeExclude;
 use App\Models\Tenant;
@@ -45,11 +46,13 @@ function publicApiDeparture(Package $package, array $attributes = []): FixedDepa
 }
 
 /**
- * @return array{name: string, email: string, phone: string}
+ * @return array{full_name: string, email: string, mobile_dial_code: string, mobile_number: string}
  */
 function publicApiContact(): array
 {
-    return ['name' => 'Asha Gurung', 'email' => 'asha@example.com', 'phone' => '+9779800000000'];
+    Country::query()->where('phone_code', '+977')->exists() || Country::factory()->create(['name' => 'Nepal', 'iso2' => 'NP', 'phone_code' => '+977']);
+
+    return ['full_name' => 'Asha Gurung', 'email' => 'asha@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000000'];
 }
 
 test('requests without a resolvable tenant are rejected', function () {
@@ -184,12 +187,12 @@ test('an inquiry stores the country and custom question answers', function () {
 
     $lead = Lead::withoutGlobalScopes()->sole();
 
-    expect($lead->custom_fields)->toBe([
+    expect($lead->customFields()->withoutGlobalScopes()->get()->map->only('question', 'answer')->all())->toBe([
         ['question' => 'Is this your first visit?', 'answer' => 'Yes'],
         ['question' => 'Any dietary or medical restrictions?', 'answer' => null],
     ])
         ->and($lead->notes)->toContain('Country: Australia')
-        ->and($lead->notes)->toContain('Is this your first visit?: Yes')
+        ->and($lead->notes)->not->toContain('Is this your first visit?')
         ->and(Customer::withoutGlobalScopes()->sole()->country_of_residence_id)->toBe($country->id);
 });
 
@@ -209,26 +212,28 @@ test('an inquiry accepts custom fields without a question and drops empty ones',
         'custom_fields' => [['answer' => 'WhatsApp'], ['question' => null, 'answer' => null]],
     ])->assertCreated();
 
-    expect(Lead::withoutGlobalScopes()->sole()->custom_fields)->toBe([['question' => null, 'answer' => 'WhatsApp']]);
+    expect(LeadCustomField::withoutGlobalScopes()->get()->map->only('question', 'answer')->all())->toBe([['question' => null, 'answer' => 'WhatsApp']]);
 });
 
 test('an inquiry from a known email reuses the customer without overwriting their details', function () {
     $tenant = publicApiTenant('himalaya');
     $customer = app(TenantContext::class)->wrap($tenant, fn (): Customer => Customer::factory()->create([
-        'name' => 'Asha Gurung',
+        'full_name' => 'Asha Gurung',
         'email' => 'asha@example.com',
-        'phone' => '+9771111111',
+        'mobile_dial_code' => '+977',
+        'mobile_number' => '1111111',
     ]));
 
     $this->postJson('/api/v1/inquiries?tenant=himalaya', [
-        'name' => 'Someone Else',
+        ...publicApiContact(),
+        'full_name' => 'Someone Else',
         'email' => 'ASHA@example.com',
-        'phone' => '+9772222222',
+        'mobile_number' => '2222222',
     ])->assertCreated();
 
     expect(Customer::withoutGlobalScopes()->count())->toBe(1)
         ->and(Lead::withoutGlobalScopes()->sole()->customer_id)->toBe($customer->id)
-        ->and($customer->fresh()->only(['name', 'phone']))->toBe(['name' => 'Asha Gurung', 'phone' => '+9771111111']);
+        ->and($customer->fresh()->only(['full_name', 'mobile_number']))->toBe(['full_name' => 'Asha Gurung', 'mobile_number' => '1111111']);
 });
 
 test('an inquiry requires contact details', function () {
@@ -237,7 +242,7 @@ test('an inquiry requires contact details', function () {
     $this->postJson('/api/v1/inquiries?tenant=himalaya', [])
         ->assertUnprocessable()
         ->assertJsonValidationErrors([
-            'name' => 'The name field is required.',
+            'full_name' => 'The full name field is required.',
             'email' => 'The email field is required.',
         ]);
 
@@ -265,7 +270,7 @@ test('visitors can join the waitlist of a full departure in order, once each', f
     $this->postJson($url, [...publicApiContact(), 'pax_count' => 2])
         ->assertCreated()
         ->assertJsonPath('data.position', 1);
-    $this->postJson($url, ['name' => 'Bikash Rai', 'email' => 'bikash@example.com'])
+    $this->postJson($url, ['full_name' => 'Bikash Rai', 'email' => 'bikash@example.com'])
         ->assertCreated()
         ->assertJsonPath('data.position', 2);
     $this->postJson($url, publicApiContact())

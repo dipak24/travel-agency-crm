@@ -5,10 +5,12 @@ namespace App\Models;
 use App\Enums\ContactMethod;
 use App\Enums\CustomerStatus;
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\HasPhoneNumbers;
 use App\Support\AgencySubdomain;
 use App\Support\PlanFeatures;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasAvatar;
+use Filament\Models\Contracts\HasName;
 use Filament\Panel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,9 +20,9 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Traits\HasRoles;
 
-class Customer extends Authenticatable implements FilamentUser, HasAvatar
+class Customer extends Authenticatable implements FilamentUser, HasAvatar, HasName
 {
-    use BelongsToTenant, HasFactory, HasRoles, Notifiable;
+    use BelongsToTenant, HasFactory, HasPhoneNumbers, HasRoles, Notifiable;
 
     /**
      * `status`, `email_verified_at`, `pending_email*` and `last_login_at` are deliberately not
@@ -28,10 +30,10 @@ class Customer extends Authenticatable implements FilamentUser, HasAvatar
      * CustomerEmailChange, the Login listener) or an explicit staff suspend/reactivate action.
      */
     protected $fillable = [
-        'tenant_id', 'name', 'email', 'password', 'avatar', 'phone', 'whatsapp_number', 'whatsapp_same_as_mobile',
-        'type', 'address', 'passport_no', 'date_of_birth', 'nationality_id', 'country_of_residence_id',
-        'preferred_language', 'preferred_contact_method', 'emergency_contact_name', 'emergency_contact_phone',
-        'emergency_contact_relationship', 'travel_interests', 'preferred_activity', 'dietary_preferences',
+        'tenant_id', 'full_name', 'email', 'password', 'avatar', 'mobile_dial_code', 'mobile_number',
+        'whatsapp_dial_code', 'whatsapp_number', 'whatsapp_same_as_mobile', 'type', 'address', 'passport_no',
+        'date_of_birth', 'nationality_id', 'country_of_residence_id', 'preferred_language',
+        'preferred_contact_method', 'travel_interests', 'preferred_activity', 'dietary_preferences',
         'special_requirements', 'notes',
     ];
 
@@ -48,9 +50,21 @@ class Customer extends Authenticatable implements FilamentUser, HasAvatar
     {
         static::saving(function (Customer $customer): void {
             if ($customer->whatsapp_same_as_mobile) {
-                $customer->whatsapp_number = $customer->phone;
+                $customer->whatsapp_dial_code = $customer->mobile_dial_code;
+                $customer->whatsapp_number = $customer->mobile_number;
+                $customer->whatsapp_is_verified = (bool) $customer->mobile_is_verified;
             }
         });
+    }
+
+    public function phonePrefixes(): array
+    {
+        return ['mobile', 'whatsapp'];
+    }
+
+    public function getFilamentName(): string
+    {
+        return $this->full_name;
     }
 
     public function tenant(): BelongsTo
@@ -71,6 +85,11 @@ class Customer extends Authenticatable implements FilamentUser, HasAvatar
     public function specialDates(): HasMany
     {
         return $this->hasMany(CustomerSpecialDate::class)->orderBy('date');
+    }
+
+    public function emergencyContacts(): HasMany
+    {
+        return $this->hasMany(CustomerEmergencyContact::class)->orderByDesc('is_primary')->orderBy('id');
     }
 
     public function leads(): HasMany
@@ -142,6 +161,8 @@ class Customer extends Authenticatable implements FilamentUser, HasAvatar
             'status' => CustomerStatus::class,
             'date_of_birth' => 'date',
             'whatsapp_same_as_mobile' => 'boolean',
+            'mobile_is_verified' => 'boolean',
+            'whatsapp_is_verified' => 'boolean',
             'preferred_contact_method' => ContactMethod::class,
             'travel_interests' => 'array',
         ];

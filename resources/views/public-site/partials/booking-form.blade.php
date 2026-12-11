@@ -81,20 +81,16 @@
 
                 <div class="row2">
                     <div class="field">
-                        <label for="name">Full name <span class="req">*</span></label>
-                        <input type="text" id="name" name="name" value="{{ old('name') }}" required autocomplete="name">
-                        @error('name') <div class="error">{{ $message }}</div> @enderror
+                        <label for="full_name">Full name <span class="req">*</span></label>
+                        <input type="text" id="full_name" name="full_name" value="{{ old('full_name') }}" required autocomplete="name">
+                        @error('full_name') <div class="error">{{ $message }}</div> @enderror
                     </div>
                     <div class="field">
                         <label for="email">Email address <span class="req">*</span></label>
                         <input type="email" id="email" name="email" value="{{ old('email') }}" required autocomplete="email">
                         @error('email') <div class="error">{{ $message }}</div> @enderror
                     </div>
-                    <div class="field">
-                        <label for="phone">Phone number <span class="req">*</span></label>
-                        <input type="tel" id="phone" name="phone" value="{{ old('phone') }}" required autocomplete="tel" placeholder="Mobile / WhatsApp">
-                        @error('phone') <div class="error">{{ $message }}</div> @enderror
-                    </div>
+                    <x-public-site.phone-field label="Mobile / WhatsApp number" follows="country_id" required />
                     <div class="field">
                         <label for="country_id">Country <span class="req">*</span></label>
                         <select id="country_id" name="country_id" required autocomplete="country-name">
@@ -114,13 +110,11 @@
                         <input type="text" id="address" name="address" value="{{ old('address') }}" autocomplete="street-address">
                     </div>
                     <div class="field">
-                        <label for="emergency_contact_name">Emergency contact name <span class="muted">(optional)</span></label>
-                        <input type="text" id="emergency_contact_name" name="emergency_contact_name" value="{{ old('emergency_contact_name') }}">
+                        <label for="emergency_contact_full_name">Emergency contact full name <span class="muted">(optional)</span></label>
+                        <input type="text" id="emergency_contact_full_name" name="emergency_contact_full_name" value="{{ old('emergency_contact_full_name') }}">
+                        @error('emergency_contact_full_name') <div class="error">{{ $message }}</div> @enderror
                     </div>
-                    <div class="field">
-                        <label for="emergency_contact_phone">Emergency contact phone <span class="muted">(optional)</span></label>
-                        <input type="tel" id="emergency_contact_phone" name="emergency_contact_phone" value="{{ old('emergency_contact_phone') }}">
-                    </div>
+                    <x-public-site.phone-field label="Emergency contact mobile" prefix="emergency_contact_mobile" follows="country_id" optional />
                 </div>
                 <div class="field">
                     <label for="notes">Special message / requirements <span class="muted">(optional)</span></label>

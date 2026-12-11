@@ -6,6 +6,7 @@ use App\Filament\Tenant\Resources\BookingWaitlistResource\Pages;
 use App\Models\BookingWaitlist;
 use App\Models\FixedDeparture;
 use App\Services\WaitlistNotifier;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -43,17 +44,12 @@ class BookingWaitlistResource extends Resource
                 TextColumn::make('fixedDeparture.package.name')->label('Package')->searchable(),
                 TextColumn::make('fixedDeparture.start_date')->label('Departs')->date()->sortable(),
                 TextColumn::make('position')->label('#')->sortable(),
-                TextColumn::make('customer.name')->label('Customer')->searchable(),
+                TextColumn::make('customer.full_name')->label('Customer')->searchable(),
                 TextColumn::make('customer.email')->label('Email')->searchable(),
                 TextColumn::make('pax_requested')->label('Pax'),
                 TextColumn::make('status')
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'waiting' => 'warning',
-                        'notified' => 'info',
-                        'converted' => 'success',
-                        default => 'gray',
-                    }),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('notified_at')->dateTime()->placeholder('—')
                     ->description(fn (BookingWaitlist $record): ?string => $record->notifiedByStaff?->name),
             ])

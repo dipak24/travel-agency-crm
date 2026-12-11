@@ -7,6 +7,7 @@ use App\Filament\Forms\Components\MoneyInput;
 use App\Filament\Tenant\Resources\GiftVoucherResource\Pages;
 use App\Models\GiftVoucher;
 use App\Support\PlanFeatures;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
@@ -69,13 +70,13 @@ class GiftVoucherResource extends Resource
                 ->schema([
                     Placeholder::make('purchaser_name')
                         ->label('Name')
-                        ->content(fn (GiftVoucher $record): string => $record->sourceInvoice?->purchaserName() ?? $record->sourceInvoice?->customer?->name ?? '—'),
+                        ->content(fn (GiftVoucher $record): string => $record->sourceInvoice?->purchaserName() ?? $record->sourceInvoice?->customer?->full_name ?? '—'),
                     Placeholder::make('purchaser_email')
                         ->label('Email')
                         ->content(fn (GiftVoucher $record): string => $record->sourceInvoice?->purchaser_email ?? '—'),
-                    Placeholder::make('purchaser_phone')
+                    Placeholder::make('purchaser_mobile')
                         ->label('Phone')
-                        ->content(fn (GiftVoucher $record): string => $record->sourceInvoice?->purchaser_phone ?? '—'),
+                        ->content(fn (GiftVoucher $record): string => $record->sourceInvoice?->formattedPhone('purchaser_mobile') ?? '—'),
                     Placeholder::make('source_invoice')
                         ->label('Invoice')
                         ->content(fn (GiftVoucher $record): string => $record->sourceInvoice?->invoice_no ?? '—'),
@@ -88,10 +89,11 @@ class GiftVoucherResource extends Resource
                     TextInput::make('recipient_first_name')->label('First name')->disabled(),
                     TextInput::make('recipient_last_name')->label('Last name')->disabled(),
                     TextInput::make('recipient_email')->label('Email')->disabled(),
-                    TextInput::make('recipient_phone')->label('Mobile')->disabled(),
+                    Placeholder::make('recipient_mobile')->label('Mobile')
+                        ->content(fn (?GiftVoucher $record): string => $record?->formattedPhone('recipient_mobile') ?? '—'),
                     Select::make('issued_to')
                         ->label('Linked customer account')
-                        ->relationship('issuedTo', 'name')
+                        ->relationship('issuedTo', 'full_name')
                         ->disabled()
                         ->helperText('Only set when the recipient email matches an existing customer account.'),
                 ])
@@ -112,9 +114,9 @@ class GiftVoucherResource extends Resource
             TextColumn::make('recipient_email')->label('Recipient email')->placeholder('—'),
             TextColumn::make('sourceInvoice.purchaserName')
                 ->label('Purchased by')
-                ->state(fn (GiftVoucher $record): string => $record->sourceInvoice?->purchaserName() ?? $record->sourceInvoice?->customer?->name ?? '—'),
+                ->state(fn (GiftVoucher $record): string => $record->sourceInvoice?->purchaserName() ?? $record->sourceInvoice?->customer?->full_name ?? '—'),
             TextColumn::make('sourceInvoice.invoice_no')->label('Invoice')->placeholder('—'),
-            TextColumn::make('status')->badge(),
+            TextColumn::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state)),
             TextColumn::make('expires_at')->label('Expires')->dateTime()->placeholder('Never')->sortable(),
         ])
             ->defaultSort('created_at', 'desc')

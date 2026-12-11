@@ -2,7 +2,9 @@
 
 namespace App\Filament\Tenant\Widgets;
 
+use App\Enums\LeadStatus;
 use App\Models\Lead;
+use Filament\Support\Facades\FilamentColor;
 use Filament\Widgets\ChartWidget;
 
 class LeadsPipeline extends ChartWidget
@@ -20,7 +22,7 @@ class LeadsPipeline extends ChartWidget
 
     protected function getData(): array
     {
-        $statuses = ['new' => 'New', 'contacted' => 'Contacted', 'negotiating' => 'Negotiating', 'won' => 'Won', 'lost' => 'Lost'];
+        $statuses = collect(LeadStatus::cases());
 
         $counts = Lead::query()
             ->selectRaw('status, count(*) as aggregate')
@@ -31,11 +33,24 @@ class LeadsPipeline extends ChartWidget
             'datasets' => [
                 [
                     'label' => 'Leads',
-                    'data' => collect($statuses)->keys()->map(fn (string $status): int => (int) ($counts[$status] ?? 0))->all(),
-                    'backgroundColor' => ['#94a3b8', '#60a5fa', '#fbbf24', '#34d399', '#f87171'],
+                    'data' => $statuses->map(fn (LeadStatus $status): int => (int) ($counts[$status->value] ?? 0))->all(),
+                    'backgroundColor' => $statuses->map(fn (LeadStatus $status): string => $this->chartColor($status))->all(),
                 ],
             ],
-            'labels' => array_values($statuses),
+            'labels' => $statuses->map(fn (LeadStatus $status): string => $status->getLabel())->all(),
         ];
+    }
+
+    /** The chart needs real color values, so the badge color names are resolved to their 500 shade. */
+    private function chartColor(LeadStatus $status): string
+    {
+        $color = $status->getColor();
+        $brand = auth('tenant')->user()?->tenant?->primary_color;
+
+        if ($color === 'primary' && filled($brand)) {
+            return $brand;
+        }
+
+        return FilamentColor::getColors()[$color][500];
     }
 }

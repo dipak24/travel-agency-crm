@@ -28,7 +28,7 @@ class WaitlistSeatAvailable extends Notification
         $departure = $this->entry->fixedDeparture;
 
         return $this->transactionalMail($this->entry->tenant_id, TransactionalEmailTypes::WAITLIST_SEAT_AVAILABLE, [
-            'customer_name' => $notifiable->name,
+            'customer_name' => $notifiable->full_name,
             'trip_name' => $departure->package->name,
             'start_date' => $departure->start_date->toFormattedDateString(),
             'end_date' => $departure->end_date->toFormattedDateString(),

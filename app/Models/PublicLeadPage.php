@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Services\PublicCatalogCache;
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
@@ -50,8 +51,17 @@ class PublicLeadPage extends Model
         'payment_options' => [10, 20, 100],
     ];
 
+    /** Phone numbers inside `contact_settings`, each stored as {dial_code, number, is_verified}. */
+    private const CONTACT_PHONES = ['phone', 'whatsapp'];
+
     protected static function booted(): void
     {
+        static::saving(function (PublicLeadPage $page): void {
+            if ($page->isDirty('contact_settings')) {
+                $page->normaliseContactPhones();
+            }
+        });
+
         // A new or changed domain must prove ownership again before it is served.
         static::saving(function (PublicLeadPage $page): void {
             if ($page->isDirty('custom_domain')) {
@@ -75,6 +85,38 @@ class PublicLeadPage extends Model
             'is_active' => 'boolean',
             'domain_verified_at' => 'datetime',
         ];
+    }
+
+    public function contactPhone(string $key): ?PhoneNumber
+    {
+        $phone = $this->contact_settings[$key] ?? null;
+
+        return is_array($phone) ? PhoneNumber::from($phone['dial_code'] ?? null, $phone['number'] ?? null) : null;
+    }
+
+    private function normaliseContactPhones(): void
+    {
+        $settings = $this->contact_settings ?? [];
+        $original = $this->getOriginal('contact_settings') ?? [];
+
+        foreach (self::CONTACT_PHONES as $key) {
+            if (! array_key_exists($key, $settings)) {
+                continue;
+            }
+
+            $phone = PhoneNumber::from($settings[$key]['dial_code'] ?? null, $settings[$key]['number'] ?? null);
+            $previous = $original[$key] ?? [];
+
+            $settings[$key] = $phone === null ? null : [
+                'dial_code' => $phone->dialCode,
+                'number' => $phone->number,
+                'is_verified' => ($previous['dial_code'] ?? null) === $phone->dialCode
+                    && ($previous['number'] ?? null) === $phone->number
+                    && ($previous['is_verified'] ?? false),
+            ];
+        }
+
+        $this->contact_settings = $settings;
     }
 
     public function tenant(): BelongsTo

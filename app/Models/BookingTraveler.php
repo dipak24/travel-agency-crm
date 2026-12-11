@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\HasPhoneNumbers;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,14 +12,15 @@ use Spatie\Activitylog\Support\LogOptions;
 
 class BookingTraveler extends Model
 {
-    use BelongsToTenant, LogsActivity;
+    use BelongsToTenant, HasPhoneNumbers, LogsActivity;
 
     protected $fillable = [
         'tenant_id',
         'booking_id',
         'name',
         'email',
-        'phone',
+        'mobile_dial_code',
+        'mobile_number',
         'passport_no',
         'dob',
         'nationality_id',
@@ -34,8 +36,14 @@ class BookingTraveler extends Model
     {
         return [
             'dob' => 'date',
+            'mobile_is_verified' => 'boolean',
             'passport_no' => 'encrypted',
         ];
+    }
+
+    public function phonePrefixes(): array
+    {
+        return ['mobile'];
     }
 
     public function tenant(): BelongsTo

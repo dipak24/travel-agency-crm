@@ -27,7 +27,7 @@ class ManualPaymentDetails extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return $this->transactionalMail($this->tenantId, TransactionalEmailTypes::MANUAL_PAYMENT_DETAILS, [
-            'customer_name' => $notifiable->name,
+            'customer_name' => $notifiable->full_name,
             'payment_summary' => app(ManualPaymentLinks::class)->summary($this->invoice),
             'action_url' => $this->url,
         ]);

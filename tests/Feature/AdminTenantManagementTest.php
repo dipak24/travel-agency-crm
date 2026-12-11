@@ -188,8 +188,10 @@ test('creating a tenant rejects billing email, phone, or mobile number already u
     $plan = SubscriptionPlan::query()->create(['name' => 'Growth']);
     $existingTenant = Tenant::factory()->create([
         'billing_email' => 'shared-billing@example.test',
-        'phone_number' => '+1-555-0100',
-        'mobile_number' => '+1-555-0101',
+        'phone_dial_code' => '+1',
+        'phone_number' => '5550100',
+        'mobile_dial_code' => '+1',
+        'mobile_number' => '5550101',
     ]);
 
     $test = Livewire::actingAs($admin, 'super_admin')->test(CreateTenant::class);
@@ -199,7 +201,9 @@ test('creating a tenant rejects billing email, phone, or mobile number already u
         'slug' => 'duplicate-details-agency',
         'status' => 'trial',
         'billing_email' => $existingTenant->billing_email,
+        'phone_dial_code' => $existingTenant->phone_dial_code,
         'phone_number' => $existingTenant->phone_number,
+        'mobile_dial_code' => $existingTenant->mobile_dial_code,
         'mobile_number' => $existingTenant->mobile_number,
         'timezone' => 'UTC',
         'currency' => 'USD',
@@ -208,7 +212,7 @@ test('creating a tenant rejects billing email, phone, or mobile number already u
         'plan_id' => $plan->getKey(),
     ])
         ->call('create')
-        ->assertHasFormErrors(['billing_email' => 'unique', 'phone_number' => 'unique', 'mobile_number' => 'unique']);
+        ->assertHasFormErrors(['billing_email' => 'unique', 'phone_number', 'mobile_number']);
 
     expect(Tenant::query()->where('slug', 'duplicate-details-agency')->exists())->toBeFalse();
 });

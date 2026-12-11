@@ -76,8 +76,8 @@
 
             <div class="section muted">
                 After paying, send your receipt to {{ $tenant->name }} so the payment can be confirmed.
-                @if ($tenant->phone_number || $tenant->mobile_number)
-                    Phone: {{ collect([$tenant->phone_number, $tenant->mobile_number])->filter()->unique()->implode(' · ') }}.
+                @if ($tenant->phoneNumber('phone') || $tenant->phoneNumber('mobile'))
+                    Phone: {{ collect([$tenant->formattedPhone('phone'), $tenant->formattedPhone('mobile')])->filter()->unique()->implode(' · ') }}.
                 @endif
             </div>
         @endif

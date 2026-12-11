@@ -8,6 +8,7 @@ use App\Models\TenantInvoice;
 use App\Models\TenantPayment;
 use App\Support\Currencies;
 use App\Support\Money;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
@@ -104,12 +105,7 @@ class TenantPaymentResource extends Resource
                 TextColumn::make('type')->badge(),
                 TextColumn::make('method')->badge()->color('gray'),
                 TextColumn::make('status')->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'completed' => 'success',
-                        'failed' => 'danger',
-                        'refunded' => 'warning',
-                        default => 'info',
-                    }),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('paid_at')->dateTime('M j, Y H:i')->sortable(),
             ])
             ->defaultSort('created_at', 'desc')

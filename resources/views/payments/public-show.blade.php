@@ -10,7 +10,7 @@
     $startDate = $booking?->start_date ?? $booking?->fixedDeparture?->start_date;
     $endDate = $booking?->end_date ?? $booking?->fixedDeparture?->end_date;
     $subtotal = $invoice->amount ?: $invoice->items->sum('total');
-    $contact = collect([$tenant?->phone_number, $tenant?->mobile_number])->filter()->unique()->implode(' · ');
+    $contact = collect([$tenant?->formattedPhone('phone'), $tenant?->formattedPhone('mobile')])->filter()->unique()->implode(' · ');
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -203,7 +203,7 @@
             <div class="grid" style="margin-bottom: 14px;">
                 <div>
                     <div class="label">Billed to</div>
-                    <div class="value">{{ $invoice->customer?->name }}</div>
+                    <div class="value">{{ $invoice->customer?->full_name }}</div>
                     @if ($invoice->customer?->email)
                         <div class="muted">{{ $invoice->customer->email }}</div>
                     @endif

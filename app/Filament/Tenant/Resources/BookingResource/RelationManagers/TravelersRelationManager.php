@@ -4,6 +4,7 @@ namespace App\Filament\Tenant\Resources\BookingResource\RelationManagers;
 
 use App\Filament\Tenant\Resources\BookingTravelerResource;
 use App\Models\BookingTraveler;
+use App\Support\StatusColor;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -27,11 +28,11 @@ class TravelersRelationManager extends RelationManager
             ->recordTitleAttribute('name')
             ->columns([
                 TextColumn::make('name')->label('Full name')->searchable()->sortable()
-                    ->description(fn (BookingTraveler $record): string => collect([$record->email, $record->phone])->filter()->implode(' · ')),
+                    ->description(fn (BookingTraveler $record): string => collect([$record->email, $record->formattedPhone('mobile')])->filter()->implode(' · ')),
                 TextColumn::make('nationality.nationality')->label('Nationality')->placeholder('—'),
                 TextColumn::make('dob')->date(),
                 TextColumn::make('documents_count')->label('Documents')->counts('documents'),
-                TextColumn::make('document_status')->badge(),
+                TextColumn::make('document_status')->badge()->color(fn (?string $state): string => StatusColor::for($state)),
             ])
             ->headerActions([CreateAction::make()])
             ->recordActions([EditAction::make(), DeleteAction::make()]);

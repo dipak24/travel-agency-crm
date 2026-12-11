@@ -32,7 +32,7 @@ use LogicException;
 class PublicBooking
 {
     /**
-     * @param  array{name: string, email: string, phone?: ?string, pax_count: int|string, start_date?: ?string, arrival_date?: ?string, country_id?: int|string|null, city?: ?string, address?: ?string, emergency_contact_name?: ?string, emergency_contact_phone?: ?string, extras?: array<int, int|string>, addons?: array<int, int|string>, notes?: ?string, promo_code?: ?string, gift_voucher?: ?string, pay_percent?: int|string|null}  $data
+     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string, pax_count: int|string, start_date?: ?string, arrival_date?: ?string, country_id?: int|string|null, city?: ?string, address?: ?string, emergency_contact_full_name?: ?string, emergency_contact_mobile_dial_code?: ?string, emergency_contact_mobile_number?: ?string, extras?: array<int, int|string>, addons?: array<int, int|string>, notes?: ?string, promo_code?: ?string, gift_voucher?: ?string, pay_percent?: int|string|null}  $data
      *
      * @throws ValidationException when the dates, traveller count, seats, promo code or gift voucher don't work for this trip.
      */
@@ -214,14 +214,20 @@ class PublicBooking
         $details = array_filter([
             'country_of_residence_id' => filled($data['country_id'] ?? null) ? (int) $data['country_id'] : null,
             'address' => $address !== '' ? $address : null,
-            'emergency_contact_name' => $data['emergency_contact_name'] ?? null,
-            'emergency_contact_phone' => $data['emergency_contact_phone'] ?? null,
         ], fn ($value): bool => filled($value));
 
         $missing = array_filter($details, fn (string $attribute): bool => blank($customer->getAttribute($attribute)), ARRAY_FILTER_USE_KEY);
 
         if ($missing !== []) {
             $customer->update($missing);
+        }
+
+        if (filled($data['emergency_contact_full_name'] ?? null) && $customer->emergencyContacts()->doesntExist()) {
+            $customer->emergencyContacts()->create([
+                'full_name' => $data['emergency_contact_full_name'],
+                'mobile_dial_code' => $data['emergency_contact_mobile_dial_code'] ?? null,
+                'mobile_number' => $data['emergency_contact_mobile_number'] ?? null,
+            ]);
         }
     }
 

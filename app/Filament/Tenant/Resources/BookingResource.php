@@ -206,7 +206,7 @@ class BookingResource extends Resource
                     })
                     ->columnSpanFull(),
                 Select::make('customer_id')
-                    ->relationship('customer', 'name')
+                    ->relationship('customer', 'full_name')
                     ->searchable()
                     ->preload()
                     ->required()
@@ -695,14 +695,14 @@ class BookingResource extends Resource
         return $table->columns([
             TextColumn::make('trip_name')->searchable()->sortable()->weight('bold')
                 ->description(fn (Booking $record): ?string => $record->booking_type?->getLabel()),
-            TextColumn::make('customer.name')->label('Customer')
-                ->description(fn (Booking $record): string => collect([$record->customer?->email, $record->customer?->phone])->filter()->implode(' · '))
+            TextColumn::make('customer.full_name')->label('Customer')
+                ->description(fn (Booking $record): string => collect([$record->customer?->email, $record->customer?->formattedPhone('mobile')])->filter()->implode(' · '))
                 ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas(
                     'customer',
                     fn (Builder $customer): Builder => $customer->where(fn (Builder $match): Builder => $match
-                        ->whereLike('name', "%{$search}%")
+                        ->whereLike('full_name', "%{$search}%")
                         ->orWhereLike('email', "%{$search}%")
-                        ->orWhereLike('phone', "%{$search}%")),
+                        ->orWhere(fn (Builder $phone) => $phone->wherePhoneLike('mobile', $search))),
                 )),
             TextColumn::make('booking_type')->label('Type')->badge()->toggleable(),
             TextColumn::make('start_date')->label('Trip start')->date('M j, Y')->sortable()->placeholder('—')

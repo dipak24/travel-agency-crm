@@ -13,6 +13,17 @@ enum CustomerSpecialDateType: string implements HasLabel
     case TravelAnniversary = 'travel_anniversary';
     case Other = 'other';
 
+    /**
+     * An anniversary marks something that already happened; "Other" may be an upcoming event.
+     */
+    public function requiresPastDate(): bool
+    {
+        return match ($this) {
+            self::WeddingAnniversary, self::TravelAnniversary => true,
+            self::Other => false,
+        };
+    }
+
     public function getLabel(): string
     {
         return match ($this) {

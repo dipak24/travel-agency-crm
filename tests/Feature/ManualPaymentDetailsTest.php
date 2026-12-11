@@ -1,6 +1,7 @@
 <?php
 
 use App\Filament\Tenant\Resources\InvoiceResource\Pages\ListInvoices;
+use App\Filament\Tenant\Resources\PaymentMethodResource\Pages\ListPaymentMethods;
 use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\Invoice;
@@ -123,4 +124,22 @@ test('staff can email the bank details for an invoice without any online gateway
         return str_contains($notification->url, "/payment-details/{$invoice->tenant_id}/{$invoice->id}")
             && str_contains($notification->toMail($invoice->customer)->viewData['html'], 'USD 600.00');
     });
+});
+
+test('the payment methods page finds a customer by full name when emailing the details', function () {
+    $tenant = manualPayTenant();
+    (new PermissionSeeder)->run();
+    app(TenantContext::class)->set($tenant);
+    $owner = TenantUser::factory()->create(['tenant_id' => $tenant->id]);
+    $owner->assignRole(Role::firstOrCreate(['name' => 'Tenant Owner', 'guard_name' => 'tenant', 'team_id' => $tenant->id]));
+    TenantPaymentMethod::factory()->create();
+    $customer = Customer::factory()->create(['full_name' => 'Anjali Gurung']);
+    Filament::setCurrentPanel('tenant');
+
+    $page = Livewire::actingAs($owner, 'tenant')->test(ListPaymentMethods::class)
+        ->mountAction('emailPaymentDetails');
+
+    $select = $page->instance()->getSchema($page->instance()->getMountedActionSchemaName())->getFlatFields()['customer_id'];
+
+    expect($select->getSearchResults('Anjali'))->toBe([$customer->id => 'Anjali Gurung']);
 });

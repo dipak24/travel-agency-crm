@@ -53,9 +53,10 @@ function publishSite(Tenant $tenant, array $bookingSettings = []): PublicLeadPag
  */
 function travellerForm(array $overrides = []): array
 {
-    $countryId = Country::query()->value('id') ?? Country::factory()->create()->id;
+    $countryId = Country::query()->value('id') ?? Country::factory()->create(['phone_code' => '+977'])->id;
+    Country::query()->where('phone_code', '+977')->exists() || Country::factory()->create(['phone_code' => '+977']);
 
-    return ['name' => 'Asha Gurung', 'email' => 'asha@example.com', 'phone' => '+9779800000001', 'country_id' => $countryId, 'terms' => '1', ...$overrides];
+    return ['full_name' => 'Asha Gurung', 'email' => 'asha@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000001', 'country_id' => $countryId, 'terms' => '1', ...$overrides];
 }
 
 test('the public pages are hidden until the website is published and each page is switched on', function () {
@@ -214,7 +215,7 @@ test('a promo code comes off the trip total and a gift voucher pays towards the 
     $this->post(portalUrl($this->tenant, '/book/EBC-10'), travellerForm([
         'pax_count' => 1, 'start_date' => $startDate, 'arrival_date' => $startDate,
         'promo_code' => 'save10', 'gift_voucher' => 'gv-50',
-        'city' => 'Pokhara', 'address' => 'Lakeside 6', 'emergency_contact_name' => 'Ram Gurung', 'emergency_contact_phone' => '+9779800000009',
+        'city' => 'Pokhara', 'address' => 'Lakeside 6', 'emergency_contact_full_name' => 'Ram Gurung', 'emergency_contact_mobile_dial_code' => '+977', 'emergency_contact_mobile_number' => '9800000009',
         'notes' => 'Vegetarian',
     ]))->assertRedirect();
 
@@ -231,8 +232,10 @@ test('a promo code comes off the trip total and a gift voucher pays towards the 
         ->and($invoice->status)->toBe('partially_paid')
         ->and($promo->refresh()->used_count)->toBe(1)
         ->and($voucher->refresh()->status)->toBe('redeemed')
-        ->and($booking->customer->only(['address', 'emergency_contact_name', 'country_of_residence_id']))
-        ->toBe(['address' => 'Lakeside 6, Pokhara', 'emergency_contact_name' => 'Ram Gurung', 'country_of_residence_id' => Country::query()->value('id')]);
+        ->and($booking->customer->only(['address', 'country_of_residence_id']))
+        ->toBe(['address' => 'Lakeside 6, Pokhara', 'country_of_residence_id' => Country::query()->value('id')])
+        ->and($booking->customer->emergencyContacts()->sole()->only(['full_name', 'mobile_number', 'is_primary']))
+        ->toBe(['full_name' => 'Ram Gurung', 'mobile_number' => '9800000009', 'is_primary' => true]);
 });
 
 test('an unusable promo code or someone else\'s gift voucher stops the booking', function () {
@@ -333,14 +336,15 @@ test('the balance invoice created later subtracts the online deposit', function 
 });
 
 test('anyone can buy gift vouchers for several recipients and is sent to the payment page', function () {
+    Country::factory()->create(['phone_code' => '+977']);
     publishSite($this->tenant);
 
     $response = $this->post(portalUrl($this->tenant, '/gift-vouchers'), [
         'amount' => 150,
-        'purchaser' => ['first_name' => 'Asha', 'last_name' => 'Gurung', 'email' => 'asha@example.com', 'phone' => '+9779800000001'],
+        'purchaser' => ['first_name' => 'Asha', 'last_name' => 'Gurung', 'email' => 'asha@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000001'],
         'recipients' => [
-            ['first_name' => 'Ram', 'last_name' => 'Thapa', 'email' => 'ram@example.com', 'phone' => '+9779800000002'],
-            ['first_name' => 'Sita', 'last_name' => 'Rai', 'email' => 'sita@example.com', 'phone' => '+9779800000003'],
+            ['first_name' => 'Ram', 'last_name' => 'Thapa', 'email' => 'ram@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000002'],
+            ['first_name' => 'Sita', 'last_name' => 'Rai', 'email' => 'sita@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000003'],
         ],
         'terms' => '1',
     ]);
@@ -357,14 +361,15 @@ test('anyone can buy gift vouchers for several recipients and is sent to the pay
 });
 
 test('gift vouchers need unique recipient emails', function () {
+    Country::factory()->create(['phone_code' => '+977']);
     publishSite($this->tenant);
 
     $this->post(portalUrl($this->tenant, '/gift-vouchers'), [
         'amount' => 100,
-        'purchaser' => ['first_name' => 'Asha', 'last_name' => 'Gurung', 'email' => 'asha@example.com', 'phone' => '+9779800000001'],
+        'purchaser' => ['first_name' => 'Asha', 'last_name' => 'Gurung', 'email' => 'asha@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000001'],
         'recipients' => [
-            ['first_name' => 'Ram', 'last_name' => 'Thapa', 'email' => 'ram@example.com', 'phone' => '+9779800000002'],
-            ['first_name' => 'Ram', 'last_name' => 'Again', 'email' => 'ram@example.com', 'phone' => '+9779800000003'],
+            ['first_name' => 'Ram', 'last_name' => 'Thapa', 'email' => 'ram@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000002'],
+            ['first_name' => 'Ram', 'last_name' => 'Again', 'email' => 'ram@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000003'],
         ],
         'terms' => '1',
     ])->assertSessionHasErrors('recipients');

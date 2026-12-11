@@ -98,7 +98,7 @@ test('the customer portal reset email uses the tenant\'s own editable template',
         ->whereHas('type', fn ($query) => $query->where('key', TransactionalEmailTypes::CUSTOMER_PASSWORD_RESET))
         ->sole()
         ->update(['subject' => '{{ tenant_name }} portal: new password for {{ customer_name }}']);
-    $customer = app(TenantContext::class)->wrap($tenant, fn (): Customer => Customer::factory()->create(['name' => 'Asha']));
+    $customer = app(TenantContext::class)->wrap($tenant, fn (): Customer => Customer::factory()->create(['full_name' => 'Asha']));
 
     $mail = systemResetMail($customer);
 

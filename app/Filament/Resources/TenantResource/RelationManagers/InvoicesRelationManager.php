@@ -4,6 +4,7 @@ namespace App\Filament\Resources\TenantResource\RelationManagers;
 
 use App\Filament\Resources\TenantInvoiceResource;
 use App\Models\TenantInvoice;
+use App\Support\StatusColor;
 use Filament\Actions\Action;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
@@ -22,13 +23,7 @@ class InvoicesRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('invoice_no')->label('Invoice'),
                 TextColumn::make('status')->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'paid' => 'success',
-                        'partially_paid' => 'warning',
-                        'overdue' => 'danger',
-                        'cancelled' => 'gray',
-                        default => 'info',
-                    }),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('total')->currencyAmount(fn (TenantInvoice $record): string => $record->currency),
                 TextColumn::make('balance_due')->label('Balance due')->state(fn (TenantInvoice $record): int => $record->balanceDue())->currencyAmount(fn (TenantInvoice $record): string => $record->currency),
                 TextColumn::make('due_date')->date('M j, Y')->placeholder('—'),

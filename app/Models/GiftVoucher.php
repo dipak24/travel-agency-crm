@@ -3,12 +3,13 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\HasPhoneNumbers;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class GiftVoucher extends Model
 {
-    use BelongsToTenant;
+    use BelongsToTenant, HasPhoneNumbers;
 
     protected $fillable = [
         'tenant_id',
@@ -21,7 +22,8 @@ class GiftVoucher extends Model
         'recipient_first_name',
         'recipient_last_name',
         'recipient_email',
-        'recipient_phone',
+        'recipient_mobile_dial_code',
+        'recipient_mobile_number',
         'status',
         'expires_at',
     ];
@@ -31,7 +33,13 @@ class GiftVoucher extends Model
         return [
             'value' => 'integer',
             'expires_at' => 'datetime',
+            'recipient_mobile_is_verified' => 'boolean',
         ];
+    }
+
+    public function phonePrefixes(): array
+    {
+        return ['recipient_mobile'];
     }
 
     public function tenant(): BelongsTo

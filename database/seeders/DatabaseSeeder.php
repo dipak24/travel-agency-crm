@@ -53,9 +53,10 @@ class DatabaseSeeder extends Seeder
         $customer = Customer::query()->withoutGlobalScopes()->updateOrCreate(
             ['tenant_id' => $tenant->id, 'email' => 'customer@example.com'],
             [
-                'name' => 'Demo Customer',
+                'full_name' => 'Demo Customer',
                 'password' => 'password',
-                'phone' => '+1 555 0100',
+                'mobile_dial_code' => '+977',
+                'mobile_number' => '9800000100',
                 'type' => 'individual',
                 'date_of_birth' => '1990-04-14',
                 'nationality_id' => Country::query()->where('iso2', 'NP')->value('id'),

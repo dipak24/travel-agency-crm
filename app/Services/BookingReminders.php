@@ -178,7 +178,7 @@ class BookingReminders
         }
 
         $mergeData = [
-            'customer_name' => $booking->customer->name,
+            'customer_name' => $booking->customer->full_name,
             'trip_name' => $booking->trip_name,
             'start_date' => $booking->start_date->toFormattedDateString(),
             'days_until' => $daysUntil,

@@ -8,6 +8,7 @@ use App\Models\BookingDocument;
 use App\Models\BookingIncludeExclude;
 use App\Models\BookingTraveler;
 use App\Services\BookingPricing;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
@@ -69,7 +70,7 @@ class BookingResource extends Resource
                 TextColumn::make('end_date')->date()->sortable(),
                 TextColumn::make('pax_count')->label('Travelers'),
                 TextColumn::make('total_amount')->label('Total')->currencyAmount(fn (Booking $record): string => $record->tenant?->currency ?? 'USD')->sortable(),
-                TextColumn::make('status')->badge(),
+                TextColumn::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state)),
             ])
             ->defaultSort('start_date', 'desc');
     }
@@ -80,7 +81,7 @@ class BookingResource extends Resource
             Section::make('Trip overview')
                 ->schema([
                     TextEntry::make('trip_name')->label('Trip'),
-                    TextEntry::make('status')->badge(),
+                    TextEntry::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state)),
                     TextEntry::make('start_date')->date(),
                     TextEntry::make('end_date')->date(),
                     TextEntry::make('pax_count')->label('Travelers'),
@@ -115,11 +116,12 @@ class BookingResource extends Resource
                         ->schema([
                             TextEntry::make('name')->label('Full name')->weight('bold'),
                             TextEntry::make('email')->placeholder('—'),
-                            TextEntry::make('phone')->placeholder('—'),
+                            TextEntry::make('mobile_number')->label('Mobile')->placeholder('—')
+                                ->state(fn (BookingTraveler $record): ?string => $record->formattedPhone('mobile')),
                             TextEntry::make('dob')->label('Date of birth')->date()->placeholder('—'),
                             TextEntry::make('nationality.nationality')->label('Nationality')->placeholder('—'),
                             TextEntry::make('address')->placeholder('—'),
-                            TextEntry::make('document_status')->badge(),
+                            TextEntry::make('document_status')->badge()->color(fn (?string $state): string => StatusColor::for($state)),
                             TextEntry::make('documents_summary')->label('Documents')
                                 ->state(fn (BookingTraveler $record): string => $record->documents->isEmpty()
                                     ? 'None uploaded yet'
@@ -151,7 +153,7 @@ class BookingResource extends Resource
                             TextEntry::make('name')->label('Service'),
                             TextEntry::make('quantity'),
                             TextEntry::make('price')->label('Price')->currencyAmount(fn (): string => auth('customer')->user()->tenant?->currency ?? 'USD'),
-                            TextEntry::make('status')->badge(),
+                            TextEntry::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state)),
                         ])
                         ->columns(4)
                         ->contained(false),
@@ -225,11 +227,7 @@ class BookingResource extends Resource
                     ->schema([
                         TextEntry::make('created_at')->label('Uploaded')->since(),
                         TextEntry::make('status')->badge()
-                            ->color(fn (string $state): string => match ($state) {
-                                'approved' => 'success',
-                                'rejected' => 'danger',
-                                default => 'warning',
-                            }),
+                            ->color(fn (string $state): string => StatusColor::for($state)),
                         TextEntry::make('rejection_reason')->label('Reason')
                             ->visible(fn (BookingDocument $record): bool => $record->status === 'rejected')
                             ->columnSpanFull(),

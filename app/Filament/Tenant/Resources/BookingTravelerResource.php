@@ -3,8 +3,10 @@
 namespace App\Filament\Tenant\Resources;
 
 use App\Filament\Forms\Components\CountrySelect;
+use App\Filament\Forms\Components\PhoneInput;
 use App\Filament\Tenant\Resources\BookingTravelerResource\Pages;
 use App\Models\BookingTraveler;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -61,9 +63,12 @@ class BookingTravelerResource extends Resource
         return [
             TextInput::make('name')->label('Full name')->required()->maxLength(255),
             TextInput::make('email')->email()->maxLength(255),
-            TextInput::make('phone')->tel()->maxLength(255),
+            PhoneInput::make('mobile', 'Mobile number'),
             DatePicker::make('dob')->label('Date of birth')->native(false)->maxDate(today()),
-            CountrySelect::make('nationality_id', nationality: true)->label('Nationality'),
+            PhoneInput::preselectedBy(
+                CountrySelect::make('nationality_id', nationality: true)->label('Nationality'),
+                fn (): array => ['mobile'],
+            ),
             TextInput::make('passport_no')->label('Passport number')->maxLength(255),
             Textarea::make('address')->rows(2),
             Select::make('document_status')->options([
@@ -78,13 +83,15 @@ class BookingTravelerResource extends Resource
     {
         return $table->columns([
             TextColumn::make('name')->label('Full name')->searchable()->sortable()
-                ->description(fn (BookingTraveler $record): string => collect([$record->email, $record->phone])->filter()->implode(' · ')),
+                ->description(fn (BookingTraveler $record): string => collect([$record->email, $record->formattedPhone('mobile')])->filter()->implode(' · ')),
             TextColumn::make('email')->searchable()->toggleable(isToggledHiddenByDefault: true),
-            TextColumn::make('phone')->searchable()->toggleable(isToggledHiddenByDefault: true),
+            TextColumn::make('mobile_number')->label('Mobile')->toggleable(isToggledHiddenByDefault: true)
+                ->state(fn (BookingTraveler $record): ?string => $record->formattedPhone('mobile'))
+                ->searchable(query: fn (Builder $query, string $search) => $query->wherePhoneLike('mobile', $search)),
             TextColumn::make('booking.trip_name')->label('Booking')->searchable(),
             TextColumn::make('nationality.nationality')->label('Nationality')->placeholder('—'),
             TextColumn::make('dob')->date(),
-            TextColumn::make('document_status')->badge(),
+            TextColumn::make('document_status')->badge()->color(fn (?string $state): string => StatusColor::for($state)),
         ])->recordActions([
             EditAction::make(),
             DeleteAction::make(),

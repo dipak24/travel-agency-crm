@@ -28,7 +28,7 @@ function travelersPortalBooking(string $customerType): Booking
 
 test('an agency adds travellers with full details, and name, email and nationality are required', function () {
     $booking = travelersPortalBooking('agency');
-    $nepali = Country::factory()->create(['name' => 'Nepal', 'nationality' => 'Nepali']);
+    $nepali = Country::factory()->create(['name' => 'Nepal', 'nationality' => 'Nepali', 'phone_code' => '+977']);
 
     Livewire::actingAs($booking->customer, 'customer')
         ->test(ViewBooking::class, ['record' => $booking->getRouteKey()])
@@ -44,7 +44,8 @@ test('an agency adds travellers with full details, and name, email and nationali
         ->callAction('addTravelers', data: ['travelers' => [[
             'name' => 'Ang Dorje',
             'email' => 'ang@example.test',
-            'phone' => '+977 9800000000',
+            'mobile_dial_code' => '+977',
+            'mobile_number' => '9800000000',
             'dob' => '1992-03-04',
             'nationality_id' => $nepali->id,
             'address' => 'Namche Bazaar',
@@ -53,10 +54,10 @@ test('an agency adds travellers with full details, and name, email and nationali
 
     $traveler = $booking->travelers()->sole();
 
-    expect($traveler->only(['name', 'email', 'phone', 'nationality_id', 'address']))->toBe([
+    expect($traveler->only(['name', 'email', 'mobile_number', 'nationality_id', 'address']))->toBe([
         'name' => 'Ang Dorje',
         'email' => 'ang@example.test',
-        'phone' => '+977 9800000000',
+        'mobile_number' => '9800000000',
         'nationality_id' => $nepali->id,
         'address' => 'Namche Bazaar',
     ])->and($traveler->dob->toDateString())->toBe('1992-03-04');

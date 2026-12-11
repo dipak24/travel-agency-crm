@@ -30,7 +30,7 @@ class BookingDocumentReviewed extends Notification
             : TransactionalEmailTypes::DOCUMENT_APPROVED;
 
         return $this->transactionalMail($this->document->tenant_id, $typeKey, [
-            'customer_name' => $notifiable->name,
+            'customer_name' => $notifiable->full_name,
             'document_type' => $this->document->doc_type,
             'trip_name' => $this->document->booking()->withoutGlobalScopes()->value('trip_name'),
             'rejection_reason' => filled($this->document->rejection_reason) ? $this->document->rejection_reason : 'Not specified',

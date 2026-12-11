@@ -53,7 +53,8 @@ class ItemsRelationManager extends RelationManager
                     ->state(fn (InvoiceItem $record): string => $record->recipientName() ?? '—')
                     ->searchable(['recipient_first_name', 'recipient_last_name', 'recipient_email']),
                 TextColumn::make('recipient_email')->label('Recipient email')->placeholder('—'),
-                TextColumn::make('recipient_phone')->label('Recipient phone')->placeholder('—'),
+                TextColumn::make('recipient_mobile_number')->label('Recipient mobile')->placeholder('—')
+                    ->state(fn (InvoiceItem $record): ?string => $record->formattedPhone('recipient_mobile')),
             ])
             ->defaultSort('id')
             ->headerActions([CreateAction::make()])

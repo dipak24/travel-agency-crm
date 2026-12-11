@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Contracts\PlatformAudited;
+use App\Models\Concerns\HasPhoneNumbers;
 use App\Models\Concerns\LogsPlatformActivity;
 use App\Services\PublicCatalogCache;
 use Database\Factories\TenantFactory;
@@ -15,13 +16,19 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Tenant extends Model implements PlatformAudited
 {
     /** @use HasFactory<TenantFactory> */
-    use HasFactory, LogsPlatformActivity, SoftDeletes;
+    use HasFactory, HasPhoneNumbers, LogsPlatformActivity, SoftDeletes;
 
     protected $fillable = [
-        'name', 'slug', 'status', 'address', 'phone_number', 'mobile_number',
+        'name', 'slug', 'status', 'address', 'phone_dial_code', 'phone_number',
+        'mobile_dial_code', 'mobile_number',
         'billing_email', 'timezone', 'currency', 'logo', 'favicon', 'primary_color', 'secondary_color', 'trial_ends_at',
         'reminder_settings', 'review_settings',
     ];
+
+    public function phonePrefixes(): array
+    {
+        return ['phone', 'mobile'];
+    }
 
     protected static function booted(): void
     {
@@ -31,7 +38,10 @@ class Tenant extends Model implements PlatformAudited
 
     protected function casts(): array
     {
-        return ['trial_ends_at' => 'datetime', 'reminder_settings' => 'array', 'review_settings' => 'array'];
+        return [
+            'trial_ends_at' => 'datetime', 'reminder_settings' => 'array', 'review_settings' => 'array',
+            'phone_is_verified' => 'boolean', 'mobile_is_verified' => 'boolean',
+        ];
     }
 
     public function users(): HasMany

@@ -9,6 +9,7 @@ use App\Models\TenantInvoice;
 use App\Models\TenantSubscription;
 use App\Support\Currencies;
 use App\Support\Money;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -151,13 +152,7 @@ class TenantInvoiceResource extends Resource
                 TextColumn::make('invoice_no')->label('Invoice')->searchable()->sortable(),
                 TextColumn::make('tenant.name')->label('Tenant')->searchable()->sortable(),
                 TextColumn::make('status')->badge()->sortable()
-                    ->color(fn (string $state): string => match ($state) {
-                        'paid' => 'success',
-                        'partially_paid' => 'warning',
-                        'overdue' => 'danger',
-                        'cancelled' => 'gray',
-                        default => 'info',
-                    }),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('total')->currencyAmount(fn (TenantInvoice $record): string => $record->currency)->sortable(),
                 TextColumn::make('balance_due')->label('Balance due')->state(fn (TenantInvoice $record): int => $record->balanceDue())->currencyAmount(fn (TenantInvoice $record): string => $record->currency),
                 TextColumn::make('due_date')->date('M j, Y')->sortable()->placeholder('—'),

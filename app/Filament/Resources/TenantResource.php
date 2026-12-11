@@ -3,14 +3,17 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Concerns\SendsAccountLinks;
+use App\Filament\Forms\Components\PhoneInput;
 use App\Filament\Resources\TenantResource\Pages;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantUser;
+use App\Rules\UniquePhoneNumber;
 use App\Services\Auth\AccountSetupLinks;
 use App\Services\Auth\TenantImpersonation;
 use App\Support\AgencySubdomain;
 use App\Support\Currencies;
+use App\Support\StatusColor;
 use BackedEnum;
 use DateTimeZone;
 use Filament\Actions\Action;
@@ -85,14 +88,16 @@ class TenantResource extends Resource
                     ->schema([
                         TextInput::make('name')->label('Business name')->required()->maxLength(255),
                         TextInput::make('address')->label('Business address')->maxLength(255)->columnSpanFull(),
-                        TextInput::make('phone_number')->tel()->maxLength(255)
-                            ->rules(fn (?Tenant $record): array => [
-                                Rule::unique('tenants', 'phone_number')->ignore($record?->getKey()),
-                            ]),
-                        TextInput::make('mobile_number')->tel()->maxLength(255)
-                            ->rules(fn (?Tenant $record): array => [
-                                Rule::unique('tenants', 'mobile_number')->ignore($record?->getKey()),
-                            ]),
+                        PhoneInput::make('phone', 'Phone number', uniqueRule: fn (?Tenant $record): UniquePhoneNumber => new UniquePhoneNumber(
+                            Tenant::withTrashed(),
+                            'phone',
+                            $record?->getKey(),
+                        )),
+                        PhoneInput::make('mobile', 'Mobile number', uniqueRule: fn (?Tenant $record): UniquePhoneNumber => new UniquePhoneNumber(
+                            Tenant::withTrashed(),
+                            'mobile',
+                            $record?->getKey(),
+                        )),
                         Select::make('timezone')->searchable()
                             ->options(array_combine(DateTimeZone::listIdentifiers(), DateTimeZone::listIdentifiers()))
                             ->required()->default('UTC'),
@@ -183,19 +188,10 @@ class TenantResource extends Resource
                 TextColumn::make('name')->label('Business name')->weight('bold')->searchable()->sortable()
                     ->description(fn (Tenant $record): string => AgencySubdomain::rootFor($record)),
                 TextColumn::make('status')->badge()->sortable()
-                    ->color(fn (string $state): string => match ($state) {
-                        'active' => 'success',
-                        'suspended' => 'danger',
-                        default => 'warning',
-                    }),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('activeSubscription.plan.name')->label('Plan')->badge()->color('info')->placeholder('—'),
                 TextColumn::make('activeSubscription.status')->label('Subscription')->badge()->placeholder('—')
-                    ->color(fn (?string $state): string => match ($state) {
-                        'active' => 'success',
-                        'past_due' => 'danger',
-                        'cancelled' => 'gray',
-                        default => 'warning',
-                    }),
+                    ->color(fn (?string $state): string => StatusColor::for($state)),
                 TextColumn::make('trial_ends_at')->label('Trial ends')->date('M j, Y')->sortable()->placeholder('—')
                     ->color(fn (?Carbon $state): ?string => $state?->isPast() ? 'danger' : null),
                 TextColumn::make('billing_email')->label('Billing email')->icon('heroicon-m-envelope')->toggleable(isToggledHiddenByDefault: true),

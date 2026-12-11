@@ -42,7 +42,7 @@ test('each guard accepts valid credentials and rejects invalid credentials', fun
     ]);
 
     Customer::query()->create([
-        'name' => 'Traveler',
+        'full_name' => 'Traveler',
         'email' => 'customer@example.com',
         'password' => 'password',
     ]);
@@ -72,7 +72,7 @@ test('authenticated users reach only their own panel dashboard', function () {
         'status' => 'active',
     ]);
     $customer = Customer::query()->create([
-        'name' => 'Traveler',
+        'full_name' => 'Traveler',
         'email' => 'customer@example.com',
         'password' => 'password',
     ]);

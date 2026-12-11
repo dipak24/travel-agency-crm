@@ -15,7 +15,8 @@
         'Gift vouchers' => PublicSite::allows($tenant, PublicSite::GIFTS) ? route('public.gift-vouchers.create') : null,
     ]);
     $email = $contact['email'] ?? $tenant->billing_email;
-    $phone = $contact['phone'] ?? $tenant->phone_number ?? $tenant->mobile_number;
+    $phone = $site?->contactPhone('phone')?->format() ?? $tenant->formattedPhone('phone') ?? $tenant->formattedPhone('mobile');
+    $whatsapp = $site?->contactPhone('whatsapp');
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -131,7 +132,7 @@
             <strong style="color: var(--ink)">{{ $tenant->name }}</strong>
             @if ($contact['address'] ?? $tenant->address)<span>{{ $contact['address'] ?? $tenant->address }}</span>@endif
             @if ($phone)<span>{{ $phone }}</span>@endif
-            @if ($contact['whatsapp'] ?? null)<a href="https://wa.me/{{ preg_replace('/\D/', '', $contact['whatsapp']) }}">WhatsApp</a>@endif
+            @if ($whatsapp)<a href="https://wa.me/{{ ltrim($whatsapp->e164(), '+') }}">WhatsApp</a>@endif
             @if ($email)<a href="mailto:{{ $email }}">{{ $email }}</a>@endif
             @if ($contact['facebook_url'] ?? null)<a href="{{ $contact['facebook_url'] }}" rel="noopener">Facebook</a>@endif
             @if ($contact['instagram_url'] ?? null)<a href="{{ $contact['instagram_url'] }}" rel="noopener">Instagram</a>@endif

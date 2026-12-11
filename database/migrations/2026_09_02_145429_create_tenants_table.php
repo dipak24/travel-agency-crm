@@ -17,8 +17,8 @@ return new class extends Migration
             $table->string('slug')->unique();
             $table->string('status')->default('trial');
             $table->string('address')->nullable();
-            $table->string('phone_number')->nullable()->unique();
-            $table->string('mobile_number')->nullable()->unique();
+            $table->phone('phone');
+            $table->phone('mobile');
             $table->string('billing_email')->nullable()->unique();
             $table->string('timezone')->default('UTC');
             $table->string('currency', 3)->default('USD');
@@ -31,6 +31,8 @@ return new class extends Migration
             $table->jsonb('review_settings')->nullable();
             $table->timestamps();
             $table->softDeletes();
+            $table->unique(['phone_dial_code', 'phone_number']);
+            $table->unique(['mobile_dial_code', 'mobile_number']);
         });
     }
 

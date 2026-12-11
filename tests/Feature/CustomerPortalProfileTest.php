@@ -16,6 +16,8 @@ uses(RefreshDatabase::class);
 
 function profileTenant(string $name, string $slug): Tenant
 {
+    Country::query()->where('phone_code', '+977')->exists() || Country::factory()->create(['phone_code' => '+977']);
+
     return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
 }
 
@@ -52,14 +54,14 @@ test('a customer can update their contact details, passport number, and avatar',
         'passport_no' => 'P1111111',
     ]);
 
-    $nepal = Country::factory()->create(['name' => 'Nepal', 'nationality' => 'Nepali']);
+    $nepal = Country::factory()->create(['name' => 'Nepal', 'nationality' => 'Nepali', 'phone_code' => '+977']);
 
     Filament::setCurrentPanel('portal');
     $avatar = UploadedFile::fake()->image('avatar.jpg');
 
     Livewire::actingAs($customer, 'customer')->test(Profile::class)
         ->assertSet('data.passport_no', 'P1111111')
-        ->set('data.phone', '555-0199')
+        ->set('data.mobile_number', '555-0199')
         ->set('data.nationality_id', $nepal->id)
         ->set('data.passport_no', 'P2222222')
         ->set('data.avatar', $avatar)
@@ -68,7 +70,7 @@ test('a customer can update their contact details, passport number, and avatar',
 
     $customer->refresh();
 
-    expect($customer->phone)->toBe('555-0199')
+    expect($customer->formattedPhone('mobile'))->toBe('+977 5550199')
         ->and($customer->nationality_id)->toBe($nepal->id)
         ->and($customer->passport_no)->toBe('P2222222')
         ->and($customer->avatar)->not->toBeNull();

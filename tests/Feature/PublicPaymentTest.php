@@ -169,9 +169,9 @@ test('the public return page reflects success, pending, and failure without need
 
 test('the public pay page shows the trip, the invoice lines, what was already paid and who is being paid', function () {
     $tenant = publicPayTenant('Northwind Travel', 'northwind-travel');
-    $tenant->update(['address' => 'Thamel, Kathmandu', 'phone_number' => '+977 1 4000000', 'billing_email' => 'accounts@northwind.test']);
+    $tenant->update(['address' => 'Thamel, Kathmandu', 'phone_dial_code' => '+977', 'phone_number' => '14000000', 'billing_email' => 'accounts@northwind.test']);
     app(TenantContext::class)->set($tenant);
-    $customer = Customer::factory()->create(['name' => 'Asha Gurung']);
+    $customer = Customer::factory()->create(['full_name' => 'Asha Gurung']);
     $booking = Booking::query()->create([
         'customer_id' => $customer->id, 'trip_name' => 'Everest Base Camp Trek', 'pax_count' => 2,
         'start_date' => '2026-11-10', 'end_date' => '2026-11-23', 'duration_days' => 14,

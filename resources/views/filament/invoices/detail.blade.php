@@ -5,9 +5,9 @@
     $record = $getRecord();
     $isTenantStaff = auth('tenant')->check();
     $fromLabel = $isTenantStaff ? 'From' : 'Billed by';
-    $fromName = $isTenantStaff ? $record->customer?->name : $record->tenant?->name;
+    $fromName = $isTenantStaff ? $record->customer?->full_name : $record->tenant?->name;
     $fromEmail = $isTenantStaff ? $record->customer?->email : null;
-    $fromPhone = $isTenantStaff ? $record->customer?->phone : null;
+    $fromPhone = $isTenantStaff ? $record->customer?->formattedPhone('mobile') : null;
 
     $statusColors = [
         'paid' => 'success',
@@ -76,7 +76,7 @@
                 </div>
                 <div>
                     <div style="font-size:11px;font-weight:600;text-transform:uppercase;opacity:.5;">Phone</div>
-                    <div style="margin-top:2px;font-size:14px;">{{ $record->purchaser_phone ?? '—' }}</div>
+                    <div style="margin-top:2px;font-size:14px;">{{ $record->formattedPhone('purchaser_mobile') ?? '—' }}</div>
                 </div>
             </div>
         </x-filament::section>

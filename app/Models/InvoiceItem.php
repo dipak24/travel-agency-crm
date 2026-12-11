@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\HasPhoneNumbers;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -11,7 +12,7 @@ use Spatie\Activitylog\Support\LogOptions;
 
 class InvoiceItem extends Model
 {
-    use BelongsToTenant, LogsActivity;
+    use BelongsToTenant, HasPhoneNumbers, LogsActivity;
 
     protected $fillable = [
         'tenant_id',
@@ -23,16 +24,23 @@ class InvoiceItem extends Model
         'recipient_first_name',
         'recipient_last_name',
         'recipient_email',
-        'recipient_phone',
+        'recipient_mobile_dial_code',
+        'recipient_mobile_number',
     ];
 
     protected function casts(): array
     {
         return [
             'qty' => 'integer',
+            'recipient_mobile_is_verified' => 'boolean',
             'unit_price' => 'integer',
             'total' => 'integer',
         ];
+    }
+
+    public function phonePrefixes(): array
+    {
+        return ['recipient_mobile'];
     }
 
     public function tenant(): BelongsTo

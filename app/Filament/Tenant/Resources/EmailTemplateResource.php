@@ -4,6 +4,7 @@ namespace App\Filament\Tenant\Resources;
 
 use App\Filament\Tenant\Resources\EmailTemplateResource\Pages;
 use App\Models\EmailTemplate;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
@@ -94,11 +95,7 @@ class EmailTemplateResource extends Resource
                 TextColumn::make('status')
                     ->visible(fn ($livewire): bool => ($livewire->activeTab ?? null) === 'marketing')
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'active' => 'success',
-                        'archived' => 'gray',
-                        default => 'warning',
-                    }),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('updated_at')->since()->sortable(),
             ])
             ->defaultSort('name')

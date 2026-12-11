@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\HasPhoneNumbers;
 use App\Models\Concerns\TracksInvoicePayments;
 use App\Services\GiftVoucherPurchase;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,7 @@ use Spatie\Activitylog\Support\LogOptions;
 
 class Invoice extends Model
 {
-    use BelongsToTenant, LogsActivity, SoftDeletes, TracksInvoicePayments;
+    use BelongsToTenant, HasPhoneNumbers, LogsActivity, SoftDeletes, TracksInvoicePayments;
 
     public const PURPOSE_GIFT_VOUCHER_PURCHASE = 'gift_voucher_purchase';
 
@@ -36,8 +37,14 @@ class Invoice extends Model
         'purchaser_first_name',
         'purchaser_last_name',
         'purchaser_email',
-        'purchaser_phone',
+        'purchaser_mobile_dial_code',
+        'purchaser_mobile_number',
     ];
+
+    public function phonePrefixes(): array
+    {
+        return ['purchaser_mobile'];
+    }
 
     /**
      * A gift voucher must be bought with real money — promo codes and other gift vouchers can
@@ -75,6 +82,7 @@ class Invoice extends Model
             'discount' => 'integer',
             'total' => 'integer',
             'due_date' => 'date',
+            'purchaser_mobile_is_verified' => 'boolean',
         ];
     }
 

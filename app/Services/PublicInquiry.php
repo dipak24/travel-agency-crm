@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\FixedDeparture;
 use App\Models\Lead;
 use App\Models\Package;
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,7 +25,7 @@ class PublicInquiry
     public const ORIGIN = 'public_website';
 
     /**
-     * @param  array{name: string, email: string, phone?: ?string, package_slug?: ?string, source?: ?string, destination?: ?string, trip_type?: ?string, pax_count?: ?int, budget_range?: ?string, travel_date?: ?string, message?: ?string, country?: ?string, custom_fields?: ?array<int, array{question?: ?string, answer?: ?string}>}  $data
+     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string, package_slug?: ?string, source?: ?string, destination?: ?string, trip_type?: ?string, pax_count?: ?int, budget_range?: ?string, travel_date?: ?string, message?: ?string, country?: ?string, custom_fields?: ?array<int, array{question?: ?string, answer?: ?string}>}  $data
      */
     public function submitInquiry(array $data): Lead
     {
@@ -43,9 +44,10 @@ class PublicInquiry
                 ->map(fn (array $field): array => ['question' => $field['question'] ?? null, 'answer' => $field['answer'] ?? null])
                 ->reject(fn (array $field): bool => blank($field['question']) && blank($field['answer']))
                 ->values()
+                ->map(fn (array $field, int $index): array => [...$field, 'sort_order' => $index + 1])
                 ->all();
 
-            return Lead::query()->create([
+            $lead = Lead::query()->create([
                 'customer_id' => $this->resolveCustomer($data, $country)->id,
                 'origin' => self::ORIGIN,
                 'source' => $data['source'] ?? 'Inquiry form',
@@ -58,12 +60,12 @@ class PublicInquiry
                     'Package' => $package ? "{$package->name} ({$package->package_code})" : $requestedPackage,
                     'Preferred travel date' => $data['travel_date'] ?? null,
                     'Country' => $country?->name,
-                    ...collect($customFields)->mapWithKeys(fn (array $field, int $index): array => [
-                        ($field['question'] ?? 'Additional info '.($index + 1)) => $field['answer'] ?? '—',
-                    ])->all(),
                 ])),
-                'custom_fields' => $customFields === [] ? null : $customFields,
             ]);
+
+            $lead->customFields()->createMany($customFields);
+
+            return $lead;
         });
     }
 
@@ -72,7 +74,7 @@ class PublicInquiry
      * departure row is locked for the duration so capacity and the next waitlist position are
      * read consistently against concurrent bookings/waitlist joins.
      *
-     * @param  array{name: string, email: string, phone?: ?string, pax_count?: ?int, message?: ?string}  $data
+     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string, pax_count?: ?int, message?: ?string}  $data
      */
     public function joinWaitlist(int $departureId, array $data): BookingWaitlist
     {
@@ -155,7 +157,7 @@ class PublicInquiry
     /**
      * A new customer takes the submitted country of residence; an existing one is left untouched.
      *
-     * @param  array{name: string, email: string, phone?: ?string}  $data
+     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string}  $data
      */
     public function resolveCustomer(array $data, ?Country $country = null): Customer
     {
@@ -167,29 +169,33 @@ class PublicInquiry
             return $customer;
         }
 
-        $phone = $data['phone'] ?? null;
-        $phoneIsTaken = $phone !== null && Customer::query()->where('phone', $phone)->exists();
+        $mobile = PhoneNumber::from($data['mobile_dial_code'] ?? null, $data['mobile_number'] ?? null);
+        $mobileIsTaken = $mobile !== null && Customer::query()
+            ->where('mobile_dial_code', $mobile->dialCode)
+            ->where('mobile_number', $mobile->number)
+            ->exists();
 
         return Customer::query()->create([
-            'name' => $data['name'],
+            'full_name' => $data['full_name'],
             'email' => $email,
-            'phone' => $phoneIsTaken ? null : $phone,
+            'mobile_dial_code' => $mobileIsTaken ? null : $mobile?->dialCode,
+            'mobile_number' => $mobileIsTaken ? null : $mobile?->number,
             'type' => 'individual',
             'country_of_residence_id' => $country?->id,
         ]);
     }
 
     /**
-     * @param  array{name: string, email: string, phone?: ?string, message?: ?string}  $data
+     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string, message?: ?string}  $data
      * @param  array<string, string>  $extra
      */
     private function notes(array $data, array $extra): string
     {
         $lines = collect([
             'Submitted via public website',
-            'Name' => $data['name'],
+            'Name' => $data['full_name'],
             'Email' => $data['email'],
-            'Phone' => $data['phone'] ?? null,
+            'Phone' => PhoneNumber::from($data['mobile_dial_code'] ?? null, $data['mobile_number'] ?? null)?->format(),
             ...$extra,
         ])
             ->filter()

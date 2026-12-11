@@ -22,9 +22,20 @@ return new class extends Migration
             $table->foreignId('assigned_staff_id')->nullable()->constrained('tenant_users')->nullOnDelete();
             $table->date('follow_up_date')->nullable();
             $table->text('notes')->nullable();
-            $table->jsonb('custom_fields')->nullable();
+            $table->timestamp('opened_at')->nullable();
             $table->timestamps();
             $table->index(['tenant_id', 'status', 'follow_up_date']);
+        });
+
+        Schema::create('lead_custom_fields', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('lead_id')->constrained()->cascadeOnDelete();
+            $table->string('question')->nullable();
+            $table->text('answer')->nullable();
+            $table->unsignedSmallInteger('sort_order')->default(0);
+            $table->timestamps();
+            $table->index(['tenant_id', 'lead_id']);
         });
 
         Schema::create('bookings', function (Blueprint $table): void {
@@ -68,7 +79,7 @@ return new class extends Migration
             $table->foreignId('booking_id')->constrained()->cascadeOnDelete();
             $table->string('name');
             $table->string('email')->nullable();
-            $table->string('phone')->nullable();
+            $table->phone('mobile');
             $table->text('passport_no')->nullable();
             $table->date('dob')->nullable();
             $table->foreignId('nationality_id')->nullable()->constrained('countries')->nullOnDelete();
@@ -201,7 +212,7 @@ return new class extends Migration
             $table->string('recipient_first_name')->nullable();
             $table->string('recipient_last_name')->nullable();
             $table->string('recipient_email')->nullable();
-            $table->string('recipient_phone')->nullable();
+            $table->phone('recipient_mobile');
             $table->string('status')->default('unredeemed');
             $table->timestamp('expires_at')->nullable();
             $table->timestamps();
@@ -272,7 +283,7 @@ return new class extends Migration
             $table->string('purchaser_first_name')->nullable();
             $table->string('purchaser_last_name')->nullable();
             $table->string('purchaser_email')->nullable();
-            $table->string('purchaser_phone')->nullable();
+            $table->phone('purchaser_mobile');
             $table->timestamps();
             $table->softDeletes();
             $table->unique(['tenant_id', 'invoice_no']);
@@ -293,7 +304,7 @@ return new class extends Migration
             $table->string('recipient_first_name')->nullable();
             $table->string('recipient_last_name')->nullable();
             $table->string('recipient_email')->nullable();
-            $table->string('recipient_phone')->nullable();
+            $table->phone('recipient_mobile');
             $table->timestamps();
             $table->index(['tenant_id', 'invoice_id']);
         });
@@ -449,6 +460,7 @@ return new class extends Migration
         Schema::dropIfExists('booking_documents');
         Schema::dropIfExists('booking_travelers');
         Schema::dropIfExists('bookings');
+        Schema::dropIfExists('lead_custom_fields');
         Schema::dropIfExists('leads');
     }
 };

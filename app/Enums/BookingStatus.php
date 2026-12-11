@@ -2,6 +2,7 @@
 
 namespace App\Enums;
 
+use App\Support\StatusColor;
 use Filament\Support\Contracts\HasColor;
 use Filament\Support\Contracts\HasLabel;
 
@@ -24,12 +25,6 @@ enum BookingStatus: string implements HasColor, HasLabel
 
     public function getColor(): string
     {
-        return match ($this) {
-            self::Pending => 'warning',
-            self::Confirmed => 'success',
-            self::Ongoing => 'info',
-            self::Completed => 'gray',
-            self::Cancelled => 'danger',
-        };
+        return StatusColor::for($this);
     }
 }

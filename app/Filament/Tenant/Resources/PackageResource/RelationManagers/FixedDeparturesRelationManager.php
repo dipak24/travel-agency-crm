@@ -4,6 +4,7 @@ namespace App\Filament\Tenant\Resources\PackageResource\RelationManagers;
 
 use App\Filament\Tenant\Resources\FixedDepartureResource;
 use App\Models\FixedDeparture;
+use App\Support\StatusColor;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
@@ -37,7 +38,7 @@ class FixedDeparturesRelationManager extends RelationManager
                 TextColumn::make('price')->label('Price per person')
                     ->state(fn (FixedDeparture $record): int => $record->perPersonPrice())
                     ->currencyAmount($currency),
-                TextColumn::make('status')->badge(),
+                TextColumn::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state)),
             ])
             ->defaultSort('start_date')
             ->headerActions([CreateAction::make()->label('Add departure')])

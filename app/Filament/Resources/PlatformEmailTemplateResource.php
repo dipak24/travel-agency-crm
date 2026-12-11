@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Concerns\ChecksPlatformPermission;
 use App\Filament\Resources\PlatformEmailTemplateResource\Pages;
 use App\Models\PlatformEmailTemplate;
+use App\Support\StatusColor;
 use App\Support\SystemEmailTypes;
 use BackedEnum;
 use Filament\Actions\ActionGroup;
@@ -145,11 +146,7 @@ class PlatformEmailTemplateResource extends Resource
                 TextColumn::make('status')
                     ->visible(fn ($livewire): bool => ($livewire->activeTab ?? null) === 'campaign')
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'active' => 'success',
-                        'archived' => 'gray',
-                        default => 'warning',
-                    }),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('updated_at')->since()->sortable(),
             ])
             ->defaultSort('name')

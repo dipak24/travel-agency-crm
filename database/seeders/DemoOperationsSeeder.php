@@ -12,6 +12,7 @@ use App\Models\BookingTraveler;
 use App\Models\BookingWaitlist;
 use App\Models\Country;
 use App\Models\Customer;
+use App\Models\CustomerEmergencyContact;
 use App\Models\CustomerSpecialDate;
 use App\Models\EmailUnsubscribe;
 use App\Models\FixedDeparture;
@@ -69,7 +70,7 @@ class DemoOperationsSeeder extends Seeder
         PublicLeadPage::query()->firstOrCreate([], [
             'is_active' => true,
             'booking_settings' => PublicLeadPage::BOOKING_DEFAULTS,
-            'contact_settings' => ['email' => 'hello@demo-travel.test', 'phone' => '+977 1 4000000'],
+            'contact_settings' => ['email' => 'hello@demo-travel.test', 'phone' => ['dial_code' => '+977', 'number' => '14000000', 'is_verified' => false]],
         ]);
 
         EmailUnsubscribe::query()->updateOrCreate(['tenant_id' => $staff->tenant_id, 'email' => 'no-marketing@example.com'], ['unsubscribed_at' => now()->subWeek(), 'source' => 'manual']);
@@ -170,20 +171,20 @@ class DemoOperationsSeeder extends Seeder
         $uk = Country::query()->where('iso2', 'GB')->value('id');
 
         $rows = [
-            'demo' => ['customer@example.com', 'Demo Customer', '+1 555 0100', $nepal],
-            'anna' => ['anna.mueller@example.com', 'Anna Müller', '+49 151 2345678', $germany],
-            'bikash' => ['bikash.rai@example.com', 'Bikash Rai', '+977 9801234567', $nepal],
-            'emma' => ['emma.jones@example.com', 'Emma Jones', '+44 7700 900123', $uk],
+            'demo' => ['customer@example.com', 'Demo Customer', '+977', '9800000100', $nepal],
+            'anna' => ['anna.mueller@example.com', 'Anna Müller', '+49', '1512345678', $germany],
+            'bikash' => ['bikash.rai@example.com', 'Bikash Rai', '+977', '9801234567', $nepal],
+            'emma' => ['emma.jones@example.com', 'Emma Jones', '+44', '7700900123', $uk],
         ];
 
         $customers = [];
 
-        foreach ($rows as $key => [$email, $name, $phone, $country]) {
+        foreach ($rows as $key => [$email, $fullName, $dialCode, $number, $country]) {
             $customer = Customer::query()->firstOrNew(['email' => $email]);
 
             if (! $customer->exists) {
                 $customer->fill([
-                    'name' => $name, 'password' => 'password', 'phone' => $phone, 'type' => 'individual',
+                    'full_name' => $fullName, 'password' => 'password', 'mobile_dial_code' => $dialCode, 'mobile_number' => $number, 'type' => 'individual',
                     'nationality_id' => $country, 'country_of_residence_id' => $country,
                 ]);
                 $customer->forceFill(['status' => CustomerStatus::Active, 'email_verified_at' => now()])->save();
@@ -194,11 +195,16 @@ class DemoOperationsSeeder extends Seeder
 
         CustomerSpecialDate::query()->updateOrCreate(
             ['customer_id' => $customers['anna']->id, 'type' => CustomerSpecialDateType::WeddingAnniversary],
-            ['label' => 'Wedding anniversary', 'date' => now()->addMonth()->startOfDay(), 'remind' => true, 'remind_days_before' => 7],
+            ['label' => 'Wedding anniversary', 'date' => now()->subYears(5)->addMonth()->startOfDay(), 'remind' => true, 'remind_days_before' => 7],
         );
         CustomerSpecialDate::query()->updateOrCreate(
             ['customer_id' => $customers['bikash']->id, 'type' => CustomerSpecialDateType::TravelAnniversary],
-            ['label' => 'First trip with us', 'date' => now()->subMonths(2)->startOfWeek(), 'remind' => false, 'remind_days_before' => 3],
+            ['label' => 'First trip with us', 'date' => now()->subMonths(2)->startOfWeek(), 'remind' => false, 'remind_days_before' => null],
+        );
+
+        CustomerEmergencyContact::query()->updateOrCreate(
+            ['customer_id' => $customers['anna']->id, 'full_name' => 'Jonas Müller'],
+            ['relationship' => 'Spouse', 'mobile_dial_code' => '+49', 'mobile_number' => '1518765432', 'is_primary' => true],
         );
 
         return $customers;

@@ -19,7 +19,7 @@ class ViewInvoice extends ViewRecord
         /** @var Invoice $record */
         $record = $this->getRecord();
 
-        return $record->customer?->name ?? $record->invoice_no;
+        return $record->customer?->full_name ?? $record->invoice_no;
     }
 
     protected function getHeaderActions(): array

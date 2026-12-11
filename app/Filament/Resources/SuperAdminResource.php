@@ -2,8 +2,11 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Forms\Components\PhoneInput;
 use App\Filament\Resources\SuperAdminResource\Pages;
 use App\Models\SuperAdmin;
+use App\Rules\UniquePhoneNumber;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -44,10 +47,11 @@ class SuperAdminResource extends Resource
                             ->rules(fn (?SuperAdmin $record): array => [
                                 Rule::unique('super_admins', 'email')->ignore($record?->getKey()),
                             ]),
-                        TextInput::make('phone')->tel()->maxLength(255)
-                            ->rules(fn (?SuperAdmin $record): array => [
-                                Rule::unique('super_admins', 'phone')->ignore($record?->getKey()),
-                            ]),
+                        PhoneInput::make('mobile', 'Mobile number', uniqueRule: fn (?SuperAdmin $record): UniquePhoneNumber => new UniquePhoneNumber(
+                            SuperAdmin::query(),
+                            'mobile',
+                            $record?->getKey(),
+                        )),
                         Select::make('status')->options([
                             'active' => 'Active',
                             'inactive' => 'Inactive',
@@ -97,8 +101,10 @@ class SuperAdminResource extends Resource
         return $table->columns([
             TextColumn::make('name')->searchable()->sortable(),
             TextColumn::make('email')->searchable(),
-            TextColumn::make('phone')->searchable(),
-            TextColumn::make('status')->badge()->sortable(),
+            TextColumn::make('mobile_number')->label('Mobile')
+                ->state(fn (SuperAdmin $record): ?string => $record->formattedPhone('mobile'))
+                ->searchable(query: fn (Builder $query, string $search) => $query->wherePhoneLike('mobile', $search)),
+            TextColumn::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state))->sortable(),
             TextColumn::make('roles.name')->badge(),
         ])->defaultSort('name')->recordActions([EditAction::make(), DeleteAction::make()]);
     }

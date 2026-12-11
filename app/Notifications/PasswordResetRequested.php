@@ -58,7 +58,7 @@ class PasswordResetRequested extends Notification implements ShouldQueue
             // Rebuilt with the customer's tenant bound into the signed URL — see
             // App\Filament\Portal\Pages\Auth\ResetPassword for why an email alone isn't enough.
             $notifiable instanceof Customer => $this->transactionalMail($tenantId, TransactionalEmailTypes::CUSTOMER_PASSWORD_RESET, [
-                'customer_name' => $notifiable->name,
+                'customer_name' => $notifiable->full_name,
                 'reset_url' => AgencySubdomain::within(
                     $notifiable->tenant,
                     fn (): string => Filament::getPanel('portal')->getResetPasswordUrl($this->token, $notifiable, ['tenant' => $tenantId]),

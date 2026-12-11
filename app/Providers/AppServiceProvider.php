@@ -70,6 +70,7 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
@@ -102,6 +103,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // The three columns behind every phone number (see App\Models\Concerns\HasPhoneNumbers).
+        Blueprint::macro('phone', function (string $prefix): void {
+            /** @var Blueprint $this */
+            $this->string("{$prefix}_dial_code", 5)->nullable();
+            $this->string("{$prefix}_number", 15)->nullable();
+            $this->boolean("{$prefix}_is_verified")->default(false);
+        });
+
         Gate::policy(TenantUser::class, TenantUserPolicy::class);
         Gate::policy(SuperAdmin::class, SuperAdminPolicy::class);
         Gate::policy(Tenant::class, TenantPolicy::class);

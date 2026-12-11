@@ -6,8 +6,8 @@
     $currency = $tenant->currency ?? 'USD';
     $presets = GiftVoucherController::PRESET_AMOUNTS;
     $amount = old('amount', 100);
-    $recipients = old('recipients', [['first_name' => '', 'last_name' => '', 'email' => '', 'phone' => '']]);
-    $fields = ['first_name' => 'First name', 'last_name' => 'Last name', 'email' => 'Email', 'phone' => 'Mobile'];
+    $recipients = old('recipients', [['first_name' => '', 'last_name' => '', 'email' => '']]);
+    $fields = ['first_name' => 'First name', 'last_name' => 'Last name', 'email' => 'Email'];
 @endphp
 <x-public-site.layout title="Gift vouchers">
     <h1>Give the gift of travel</h1>
@@ -42,10 +42,11 @@
                     @foreach ($fields as $key => $label)
                         <div class="field">
                             <label for="purchaser_{{ $key }}">{{ $label }}</label>
-                            <input type="{{ $key === 'email' ? 'email' : ($key === 'phone' ? 'tel' : 'text') }}" id="purchaser_{{ $key }}" name="purchaser[{{ $key }}]" value="{{ old("purchaser.{$key}") }}" required>
+                            <input type="{{ $key === 'email' ? 'email' : 'text' }}" id="purchaser_{{ $key }}" name="purchaser[{{ $key }}]" value="{{ old("purchaser.{$key}") }}" required>
                             @error("purchaser.{$key}") <div class="error">{{ $message }}</div> @enderror
                         </div>
                     @endforeach
+                    <x-public-site.phone-field label="Mobile" group="purchaser" required />
                 </div>
             </div>
 
@@ -67,10 +68,11 @@
                                 @foreach ($fields as $key => $label)
                                     <div class="field">
                                         <label>{{ $label }}</label>
-                                        <input type="{{ $key === 'email' ? 'email' : ($key === 'phone' ? 'tel' : 'text') }}" name="recipients[{{ $index }}][{{ $key }}]" value="{{ $recipient[$key] ?? '' }}">
+                                        <input type="{{ $key === 'email' ? 'email' : 'text' }}" name="recipients[{{ $index }}][{{ $key }}]" value="{{ $recipient[$key] ?? '' }}">
                                         @error("recipients.{$index}.{$key}") <div class="error">{{ $message }}</div> @enderror
                                     </div>
                                 @endforeach
+                                <x-public-site.phone-field label="Mobile" :group="'recipients.'.$index" :value="$recipient" />
                             </div>
                         </div>
                     @endforeach
@@ -110,7 +112,7 @@
             const renumber = () => {
                 [...list.querySelectorAll('.recipient')].forEach((row, index) => {
                     row.querySelector('.recipient-title').textContent = `Recipient ${index + 1}`;
-                    row.querySelectorAll('input').forEach((input) => {
+                    row.querySelectorAll('input, select').forEach((input) => {
                         input.name = input.name.replace(/recipients\[\d+\]/, `recipients[${index}]`);
                     });
                     row.querySelector('.remove').style.visibility = list.children.length > 1 ? 'visible' : 'hidden';
@@ -131,7 +133,7 @@
 
             document.getElementById('add-recipient').addEventListener('click', () => {
                 const row = list.firstElementChild.cloneNode(true);
-                row.querySelectorAll('input').forEach((input) => { input.value = ''; });
+                row.querySelectorAll('input, select').forEach((input) => { input.value = ''; });
                 row.querySelectorAll('.error').forEach((error) => error.remove());
                 list.appendChild(row);
                 summary();

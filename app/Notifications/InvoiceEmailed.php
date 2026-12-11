@@ -27,7 +27,7 @@ class InvoiceEmailed extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return $this->transactionalMail($this->invoice->tenant_id, TransactionalEmailTypes::INVOICE_EMAILED, [
-            'customer_name' => $notifiable->name,
+            'customer_name' => $notifiable->full_name,
             'invoice_no' => $this->invoice->invoice_no,
             'invoice_total' => $this->formatMoney($this->invoice->total, $this->invoice->currency),
         ])->attachData(

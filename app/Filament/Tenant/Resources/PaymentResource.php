@@ -85,7 +85,7 @@ class PaymentResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('invoice.invoice_no')->label('Invoice')->searchable()->sortable(),
-                TextColumn::make('invoice.customer.name')->label('Customer')->searchable(),
+                TextColumn::make('invoice.customer.full_name')->label('Customer')->searchable(),
                 TextColumn::make('amount')->currencyAmount(fn (Payment $record): string => $record->currency)->sortable(),
                 TextColumn::make('type')->badge(),
                 TextColumn::make('method')->badge()->color('gray'),

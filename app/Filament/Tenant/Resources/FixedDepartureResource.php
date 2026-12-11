@@ -8,6 +8,7 @@ use App\Filament\Tenant\Resources\FixedDepartureResource\RelationManagers\Bookin
 use App\Models\FixedDeparture;
 use App\Models\Package;
 use App\Support\PublicBookingLinks;
+use App\Support\StatusColor;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -97,7 +98,7 @@ class FixedDepartureResource extends Resource
                 TextColumn::make('end_date')->date(),
                 TextColumn::make('total_slots'),
                 TextColumn::make('booked_slots'),
-                TextColumn::make('status')->badge(),
+                TextColumn::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state)),
             ])
             ->defaultSort('start_date')
             ->filters([

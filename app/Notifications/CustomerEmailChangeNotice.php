@@ -28,7 +28,7 @@ class CustomerEmailChangeNotice extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return $this->transactionalMail($notifiable->tenant_id, TransactionalEmailTypes::CUSTOMER_EMAIL_CHANGE_NOTICE, [
-            'customer_name' => $notifiable->name,
+            'customer_name' => $notifiable->full_name,
             'new_email' => $this->newEmail,
         ]);
     }

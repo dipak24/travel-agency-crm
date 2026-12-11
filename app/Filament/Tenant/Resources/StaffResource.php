@@ -6,6 +6,7 @@ use App\Filament\Concerns\SendsAccountLinks;
 use App\Filament\Tenant\Resources\StaffResource\Pages;
 use App\Models\TenantUser;
 use App\Services\Auth\AccountSetupLinks;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -84,7 +85,7 @@ class StaffResource extends Resource
             TextColumn::make('email')->searchable(),
             TextColumn::make('designation'),
             TextColumn::make('department'),
-            TextColumn::make('status')->badge()->sortable(),
+            TextColumn::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state))->sortable(),
             TextColumn::make('roles.name')->badge(),
         ])
             ->defaultSort('name')

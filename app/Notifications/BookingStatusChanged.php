@@ -26,7 +26,7 @@ class BookingStatusChanged extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return $this->transactionalMail($this->booking->tenant_id, TransactionalEmailTypes::BOOKING_STATUS_CHANGED, [
-            'customer_name' => $notifiable->name,
+            'customer_name' => $notifiable->full_name,
             'trip_name' => $this->booking->trip_name,
             'booking_status' => $this->booking->status,
         ]);

@@ -20,3 +20,6 @@ ResolveAgencySubdomain (persistent middleware on the tenant and portal panels, a
 Any staff- or customer-facing URL built outside a request on that subdomain (emails, queued notifications, reminders, links sent from the admin panel) MUST use AgencySubdomain::url($tenant) or AgencySubdomain::within($tenant, fn () => route(...)) — plain route()/url() points at the platform host (the helpful 404), and signed URLs sign the host. Never set SESSION_DOMAIN to a parent domain: per-subdomain cookies are what isolate agency sessions. Branding uploads must never accept SVG (script in the public disk).
 
 Tests: `$this->actingAsStaff($user)` (tests/TestCase.php) roots relative requests at the staff member's subdomain; use portalUrl()/portalRoute() (tests/Pest.php) for other agency-host requests, and an absolute config('app.url') URL for platform-domain requests made after one.
+
+## Phone numbers are always dial code + number + verified, via the shared building blocks
+Never add a single-string phone column. Use `$table->phone('prefix')` in the migration, `HasPhoneNumbers` on the model, `PhoneInput` in Filament, `PhoneRules::for()` in requests and `<x-public-site.phone-field>` on public pages. Dial code is stored as "+977", the number as digits only; `*_is_verified` is not fillable and resets when the number changes.

@@ -2,6 +2,7 @@
 
 namespace App\Enums;
 
+use App\Support\StatusColor;
 use Filament\Support\Contracts\HasColor;
 use Filament\Support\Contracts\HasLabel;
 
@@ -23,12 +24,7 @@ enum CustomerStatus: string implements HasColor, HasLabel
 
     public function getColor(): string
     {
-        return match ($this) {
-            self::Pending => 'warning',
-            self::Active => 'success',
-            self::Suspended => 'danger',
-            self::Inactive => 'gray',
-        };
+        return StatusColor::for($this);
     }
 
     /**
