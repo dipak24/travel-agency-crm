@@ -17,6 +17,7 @@ class InvoiceItem extends Model
     protected $fillable = [
         'tenant_id',
         'invoice_id',
+        'source',
         'description',
         'qty',
         'unit_price',

@@ -11,14 +11,14 @@ use App\Models\Package;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Turns unauthenticated public API submissions (inquiry form, departure waitlist) into CRM records
- * for the current tenant. Contact details are matched to an existing customer by email, but an
- * existing customer's profile is never overwritten from a public request — whatever was submitted
- * is kept verbatim in the lead's notes for staff to review instead.
+ * for the current tenant. These create a lead only, never a customer account: the lead keeps the
+ * submitted contact details and is linked to an existing customer when the email matches (without
+ * touching that customer's profile). An account is created when the lead becomes a booking.
+ * resolveCustomer() is for real purchases (online booking, gift vouchers).
  */
 class PublicInquiry
 {
@@ -48,7 +48,8 @@ class PublicInquiry
                 ->all();
 
             $lead = Lead::query()->create([
-                'customer_id' => $this->resolveCustomer($data, $country)->id,
+                ...$this->contactAttributes($data),
+                'country_id' => $country?->id,
                 'origin' => self::ORIGIN,
                 'source' => $data['source'] ?? 'Inquiry form',
                 'destination' => $data['destination'] ?? $package?->name ?? $requestedPackage,
@@ -93,12 +94,14 @@ class PublicInquiry
                 ]);
             }
 
-            $customer = $this->resolveCustomer($data);
+            $email = Lead::normaliseEmail($data['email']);
 
             $existingEntry = BookingWaitlist::query()
                 ->where('fixed_departure_id', $departure->id)
-                ->where('customer_id', $customer->id)
                 ->where('status', 'waiting')
+                ->where(fn (Builder $query): Builder => $query
+                    ->whereHas('lead', fn (Builder $query): Builder => $query->where('email', $email))
+                    ->orWhereHas('customer', fn (Builder $query): Builder => $query->where('email', $email)))
                 ->first();
 
             if ($existingEntry !== null) {
@@ -108,7 +111,7 @@ class PublicInquiry
             $package = $departure->package;
 
             $lead = Lead::query()->create([
-                'customer_id' => $customer->id,
+                ...$this->contactAttributes($data),
                 'origin' => self::ORIGIN,
                 'source' => 'Departure waitlist',
                 'destination' => $package->name,
@@ -121,13 +124,29 @@ class PublicInquiry
 
             return BookingWaitlist::query()->create([
                 'fixed_departure_id' => $departure->id,
-                'customer_id' => $customer->id,
+                'customer_id' => $lead->customer_id,
                 'lead_id' => $lead->id,
                 'pax_requested' => $paxRequested,
                 'position' => (int) $departure->waitlistEntries()->max('position') + 1,
                 'status' => 'waiting',
             ]);
         });
+    }
+
+    /**
+     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string}  $data
+     * @return array{full_name: string, email: string, mobile_dial_code: ?string, mobile_number: ?string}
+     */
+    private function contactAttributes(array $data): array
+    {
+        $mobile = PhoneNumber::from($data['mobile_dial_code'] ?? null, $data['mobile_number'] ?? null);
+
+        return [
+            'full_name' => $data['full_name'],
+            'email' => $data['email'],
+            'mobile_dial_code' => $mobile?->dialCode,
+            'mobile_number' => $mobile?->number,
+        ];
     }
 
     /**
@@ -150,7 +169,7 @@ class PublicInquiry
     {
         return FixedDeparture::query()
             ->whereIn('status', ['open', 'full'])
-            ->whereDate('start_date', '>=', today())
+            ->whereDate('start_date', '>', BookingSchedule::today())
             ->whereIn('package_id', $this->publicPackages()->select('id'));
     }
 
@@ -161,7 +180,7 @@ class PublicInquiry
      */
     public function resolveCustomer(array $data, ?Country $country = null): Customer
     {
-        $email = Str::lower(trim($data['email']));
+        $email = Customer::normaliseEmail($data['email']);
 
         $customer = Customer::query()->whereRaw('lower(email) = ?', [$email])->first();
 

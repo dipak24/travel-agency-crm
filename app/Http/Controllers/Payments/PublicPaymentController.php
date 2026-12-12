@@ -18,8 +18,9 @@ use Illuminate\Support\Facades\URL;
  * The public, no-login "pay this invoice" flow reachable via a signed link (see
  * App\Filament\Tenant\Resources\InvoiceResource's "Send payment link" action). `show`/`start` are
  * behind Laravel's signed-URL middleware — unguessable and tamper-proof without a login. `return`
- * is deliberately left unsigned: it's a redirect target the gateway itself drives, and the actual
- * money-moving step is verified server-to-server (capture/webhook), not by trusting this hit.
+ * can't be signed, because gateways add their own query values to it; it carries a `key` for its
+ * invoice instead. Without it, anyone could walk invoice ids and be handed a signed link to each.
+ * The actual money-moving step is verified server-to-server, not by trusting this hit.
  */
 class PublicPaymentController extends Controller
 {
@@ -53,7 +54,11 @@ class PublicPaymentController extends Controller
     public function start(Request $request, string $gateway, int $invoice): RedirectResponse
     {
         $invoiceModel = $this->findInvoice($invoice);
-        $returnUrl = route('public.pay.return', ['gateway' => $gateway, 'invoice' => $invoiceModel->id]);
+        $returnUrl = route('public.pay.return', [
+            'gateway' => $gateway,
+            'invoice' => $invoiceModel->id,
+            'key' => self::returnKey($invoiceModel->id),
+        ]);
 
         return app(TenantContext::class)->wrap(
             $invoiceModel->tenant,
@@ -63,12 +68,20 @@ class PublicPaymentController extends Controller
 
     public function return(Request $request, string $gateway, int $invoice): RedirectResponse
     {
+        $key = $request->query('key');
+        abort_unless(is_string($key) && hash_equals(self::returnKey($invoice), $key), 403);
+
         $invoiceModel = $this->findInvoice($invoice);
 
         return app(TenantContext::class)->wrap(
             $invoiceModel->tenant,
             fn (): RedirectResponse => $this->handleGatewayReturn($request, $invoiceModel, $gateway, $this->backTo($invoiceModel)),
         );
+    }
+
+    public static function returnKey(int $invoiceId): string
+    {
+        return hash_hmac('sha256', "payment-return|{$invoiceId}", (string) config('app.key'));
     }
 
     private function findInvoice(int $invoiceId): Invoice

@@ -10,6 +10,7 @@ use App\Services\PaymentGateways\Concerns\ResolvesTenantCredentials;
 use App\Support\PaymentReturnResult;
 use App\Support\PlanFeatures;
 use App\Support\TenantContext;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -91,7 +92,7 @@ class PayPalGateway implements PaymentGateway
     {
         $orderId = $request->query('token');
 
-        if (! $orderId) {
+        if (! is_string($orderId) || preg_match('/^[A-Za-z0-9-]{1,64}$/', $orderId) !== 1) {
             return new PaymentReturnResult('failed', message: 'Missing PayPal order token on return.');
         }
 
@@ -99,8 +100,10 @@ class PayPalGateway implements PaymentGateway
 
         try {
             $capture = $this->api($credentials)->post("/v2/checkout/orders/{$orderId}/capture")->throw()->json();
-        } catch (RuntimeException $e) {
-            return new PaymentReturnResult('failed', message: $e->getMessage());
+        } catch (RuntimeException|HttpClientException $e) {
+            Log::warning('PayPal capture failed.', ['invoice_id' => $invoice->id, 'order_id' => $orderId, 'message' => $e->getMessage()]);
+
+            return new PaymentReturnResult('failed', message: 'PayPal could not confirm this payment. Check the invoice before trying again.');
         }
 
         $captureUnit = $capture['purchase_units'][0]['payments']['captures'][0] ?? null;
@@ -109,12 +112,21 @@ class PayPalGateway implements PaymentGateway
             return new PaymentReturnResult('failed', message: 'PayPal payment was not completed.');
         }
 
+        $customId = $captureUnit['custom_id'] ?? $capture['purchase_units'][0]['custom_id'] ?? null;
+        $paidInvoice = $this->invoiceFor($invoice, $customId);
+
+        if ($paidInvoice === null) {
+            Log::error('PayPal captured an order raised for an unknown invoice.', ['invoice_id' => $invoice->id, 'order_id' => $orderId, 'custom_id' => $customId]);
+
+            return new PaymentReturnResult('failed', message: 'We could not match this payment to an invoice. Please contact us.');
+        }
+
         $payment = $this->recordPayment(
-            $invoice,
+            $paidInvoice,
             $captureUnit['id'],
             (int) round(((float) $captureUnit['amount']['value']) * 100),
             $captureUnit['amount']['currency_code'],
-            $this->bankChargeFrom($captureUnit['custom_id'] ?? $capture['purchase_units'][0]['custom_id'] ?? null),
+            $this->bankChargeFrom($customId),
         );
 
         return new PaymentReturnResult('completed', $payment);
@@ -177,6 +189,23 @@ class PayPalGateway implements PaymentGateway
             'transaction_ref' => $refund['id'] ?? ('refund-'.$payment->transaction_ref),
             'paid_at' => now(),
         ]);
+    }
+
+    /**
+     * The invoice named in the order's custom_id (`{invoice}:{bank charge}`) within the same
+     * agency, so an order raised for one invoice can't be used to mark another one paid.
+     */
+    private function invoiceFor(Invoice $invoice, ?string $customId): ?Invoice
+    {
+        $invoiceId = explode(':', (string) $customId)[0];
+
+        if ($invoiceId === '' || $invoiceId === (string) $invoice->id) {
+            return $invoice;
+        }
+
+        return ctype_digit($invoiceId)
+            ? Invoice::withoutGlobalScopes()->where('tenant_id', $invoice->tenant_id)->find((int) $invoiceId)
+            : null;
     }
 
     private function bankChargeFrom(?string $customId): int

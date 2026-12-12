@@ -13,6 +13,10 @@ class TransactionalEmailTypes
 {
     public const PORTAL_INVITE = 'portal_invite';
 
+    public const BOOKING_MESSAGE_TO_STAFF = 'booking_message_to_staff';
+
+    public const BOOKING_MESSAGE_TO_CUSTOMER = 'booking_message_to_customer';
+
     public const BOOKING_STATUS_CHANGED = 'booking_status_changed';
 
     public const DOCUMENT_APPROVED = 'document_approved';
@@ -45,6 +49,10 @@ class TransactionalEmailTypes
 
     public const CUSTOMER_EMAIL_CHANGE_NOTICE = 'customer_email_change_notice';
 
+    public const SUBSCRIPTION_CONFIRMATION = 'subscription_confirmation';
+
+    public const SUBSCRIPTION_RECONFIRM = 'subscription_reconfirm';
+
     /**
      * @return array<string, array{name: string, description: string, subject: string, body: string, merge_tags: list<string>}>
      */
@@ -58,26 +66,40 @@ class TransactionalEmailTypes
                 'body' => '<p>Hello {{ customer_name }},</p><p>You can now set up your travel portal account to view your bookings, upload documents, and track your invoices.</p><p><a href="{{ action_url }}">Verify your email and set your password</a></p><p>This link will expire in {{ expire_minutes }} minutes and can only be used once. If you weren\'t expecting this invitation, you can ignore this email.</p>',
                 'merge_tags' => ['customer_name', 'tenant_name', 'action_url', 'expire_minutes'],
             ],
+            self::BOOKING_MESSAGE_TO_STAFF => [
+                'name' => 'New customer message (to staff)',
+                'description' => 'Sent to whoever created the booking (else the agency owners) when a customer writes about it. One email until the message is read.',
+                'subject' => '{{ message_type }} on booking {{ booking_number }} from {{ sender_name }}',
+                'body' => '<p>Hello {{ recipient_name }},</p><p>{{ sender_name }} wrote about "{{ trip_name }}" (Booking ID: {{ booking_number }}):</p><p>{{ message }}</p><p>Open the booking in your staff panel to reply.</p>',
+                'merge_tags' => ['recipient_name', 'sender_name', 'message_type', 'message', 'trip_name', 'booking_number', 'tenant_name'],
+            ],
+            self::BOOKING_MESSAGE_TO_CUSTOMER => [
+                'name' => 'New reply about a booking (to customer)',
+                'description' => 'Sent to the customer when staff reply about their booking. One email until the reply is read.',
+                'subject' => 'A reply about your booking {{ booking_number }}',
+                'body' => '<p>Hello {{ recipient_name }},</p><p>{{ sender_name }} replied about "{{ trip_name }}" (Booking ID: {{ booking_number }}):</p><p>{{ message }}</p><p>Log in to your travel portal to answer.</p>',
+                'merge_tags' => ['recipient_name', 'sender_name', 'message_type', 'message', 'trip_name', 'booking_number', 'tenant_name'],
+            ],
             self::BOOKING_STATUS_CHANGED => [
                 'name' => 'Booking status changed',
                 'description' => 'Sent to the customer whenever a booking\'s status changes.',
                 'subject' => 'Your booking "{{ trip_name }}" is now {{ booking_status }}',
-                'body' => '<p>Hello {{ customer_name }},</p><p>The status of your booking "{{ trip_name }}" has changed to: <strong>{{ booking_status }}</strong>.</p><p>Log in to your travel portal to see the full booking details.</p>',
-                'merge_tags' => ['customer_name', 'trip_name', 'booking_status', 'tenant_name'],
+                'body' => '<p>Hello {{ customer_name }},</p><p>Booking ID: {{ booking_number }}</p><p>The status of your booking "{{ trip_name }}" has changed to: <strong>{{ booking_status }}</strong>.</p><p>Log in to your travel portal to see the full booking details.</p>',
+                'merge_tags' => ['customer_name', 'trip_name', 'booking_number', 'booking_status', 'tenant_name'],
             ],
             self::DOCUMENT_APPROVED => [
                 'name' => 'Document approved',
                 'description' => 'Sent when staff approve a travel document the customer uploaded.',
                 'subject' => 'Your {{ document_type }} document was approved',
-                'body' => '<p>Hello {{ customer_name }},</p><p>Your uploaded {{ document_type }} document for "{{ trip_name }}" was approved.</p>',
-                'merge_tags' => ['customer_name', 'document_type', 'trip_name', 'tenant_name'],
+                'body' => '<p>Hello {{ customer_name }},</p><p>Booking ID: {{ booking_number }}</p><p>Your uploaded {{ document_type }} document for "{{ trip_name }}" was approved.</p>',
+                'merge_tags' => ['customer_name', 'document_type', 'trip_name', 'booking_number', 'tenant_name'],
             ],
             self::DOCUMENT_REJECTED => [
                 'name' => 'Document rejected',
                 'description' => 'Sent when staff reject a travel document the customer uploaded.',
                 'subject' => 'Your {{ document_type }} document was rejected',
-                'body' => '<p>Hello {{ customer_name }},</p><p>Your uploaded {{ document_type }} document for "{{ trip_name }}" was rejected.</p><p>Reason: {{ rejection_reason }}</p><p>Please upload a corrected document from your travel portal.</p>',
-                'merge_tags' => ['customer_name', 'document_type', 'trip_name', 'rejection_reason', 'tenant_name'],
+                'body' => '<p>Hello {{ customer_name }},</p><p>Booking ID: {{ booking_number }}</p><p>Your uploaded {{ document_type }} document for "{{ trip_name }}" was rejected.</p><p>Reason: {{ rejection_reason }}</p><p>Please upload a corrected document from your travel portal.</p>',
+                'merge_tags' => ['customer_name', 'document_type', 'trip_name', 'booking_number', 'rejection_reason', 'tenant_name'],
             ],
             self::INVOICE_EMAILED => [
                 'name' => 'Invoice',
@@ -104,8 +126,8 @@ class TransactionalEmailTypes
                 'name' => 'Review request',
                 'description' => 'Sent after a completed trip, by staff or automatically (see Reviews), asking the customer to review it.',
                 'subject' => 'How was your trip with {{ tenant_name }}?',
-                'body' => '<p>Hello {{ customer_name }},</p><p>Thank you for travelling with us on "{{ trip_name }}". We would love to hear how it went.</p><p><a href="{{ action_url }}">Leave a review</a></p>',
-                'merge_tags' => ['customer_name', 'trip_name', 'action_url', 'tenant_name'],
+                'body' => '<p>Hello {{ customer_name }},</p><p>Booking ID: {{ booking_number }}</p><p>Thank you for travelling with us on "{{ trip_name }}". We would love to hear how it went.</p><p><a href="{{ action_url }}">Leave a review</a></p>',
+                'merge_tags' => ['customer_name', 'trip_name', 'booking_number', 'action_url', 'tenant_name'],
             ],
             self::GIFT_VOUCHER_PURCHASED => [
                 'name' => 'Gift voucher purchased',
@@ -118,22 +140,22 @@ class TransactionalEmailTypes
                 'name' => 'Reminder: travel documents',
                 'description' => 'Automated reminder when a booking still needs travel documents.',
                 'subject' => 'Reminder: documents needed for "{{ trip_name }}"',
-                'body' => '<p>Hello {{ customer_name }},</p><p>Your trip "{{ trip_name }}" starts on {{ start_date }} ({{ days_until }} days away), and we still need your travel documents.</p><p><a href="{{ portal_url }}">Upload them in your travel portal</a></p>',
-                'merge_tags' => ['customer_name', 'trip_name', 'start_date', 'days_until', 'portal_url', 'tenant_name'],
+                'body' => '<p>Hello {{ customer_name }},</p><p>Booking ID: {{ booking_number }}</p><p>Your trip "{{ trip_name }}" starts on {{ start_date }} ({{ days_until }} days away), and we still need your travel documents.</p><p><a href="{{ portal_url }}">Upload them in your travel portal</a></p>',
+                'merge_tags' => ['customer_name', 'trip_name', 'booking_number', 'start_date', 'days_until', 'portal_url', 'tenant_name'],
             ],
             self::REMINDER_TRAVELER_INFO => [
                 'name' => 'Reminder: traveler details',
                 'description' => 'Automated reminder when a booking is missing traveler names, dates of birth, or passport numbers.',
                 'subject' => 'Reminder: traveler details needed for "{{ trip_name }}"',
-                'body' => '<p>Hello {{ customer_name }},</p><p>Your trip "{{ trip_name }}" starts on {{ start_date }} ({{ days_until }} days away), and some traveler details are still missing.</p><p>Please reply to this email or contact us so we can complete your booking.</p>',
-                'merge_tags' => ['customer_name', 'trip_name', 'start_date', 'days_until', 'portal_url', 'tenant_name'],
+                'body' => '<p>Hello {{ customer_name }},</p><p>Booking ID: {{ booking_number }}</p><p>Your trip "{{ trip_name }}" starts on {{ start_date }} ({{ days_until }} days away), and some traveler details are still missing.</p><p>Please reply to this email or contact us so we can complete your booking.</p>',
+                'merge_tags' => ['customer_name', 'trip_name', 'booking_number', 'start_date', 'days_until', 'portal_url', 'tenant_name'],
             ],
             self::REMINDER_BALANCE_DUE => [
                 'name' => 'Reminder: balance due',
                 'description' => 'Automated payment reminder when a booking has an unpaid invoice balance.',
                 'subject' => 'Payment reminder for "{{ trip_name }}"',
-                'body' => '<p>Hello {{ customer_name }},</p><p>Your trip "{{ trip_name }}" starts on {{ start_date }} ({{ days_until }} days away). You have an outstanding balance of {{ balance_due }}.</p><p><a href="{{ portal_url }}">Pay from your travel portal</a></p>',
-                'merge_tags' => ['customer_name', 'trip_name', 'start_date', 'days_until', 'balance_due', 'portal_url', 'tenant_name'],
+                'body' => '<p>Hello {{ customer_name }},</p><p>Booking ID: {{ booking_number }}</p><p>Your trip "{{ trip_name }}" starts on {{ start_date }} ({{ days_until }} days away). You have an outstanding balance of {{ balance_due }}.</p><p><a href="{{ portal_url }}">Pay from your travel portal</a></p>',
+                'merge_tags' => ['customer_name', 'trip_name', 'booking_number', 'start_date', 'days_until', 'balance_due', 'portal_url', 'tenant_name'],
             ],
             self::SPECIAL_DATE_REMINDER => [
                 'name' => 'Staff reminder: customer special date',
@@ -169,6 +191,20 @@ class TransactionalEmailTypes
                 'subject' => 'Email change requested on your {{ tenant_name }} account',
                 'body' => '<p>Hello {{ customer_name }},</p><p>A request was made to change the email address on your {{ tenant_name }} travel portal account to {{ new_email }}. The change only takes effect once the new address is confirmed.</p><p>If you did not request this, please contact us right away.</p>',
                 'merge_tags' => ['customer_name', 'new_email', 'tenant_name'],
+            ],
+            self::SUBSCRIPTION_CONFIRMATION => [
+                'name' => 'Subscription thank-you',
+                'description' => 'Sent when someone subscribes to your news and offers. An unsubscribe link is always added at the foot.',
+                'subject' => 'Thank you for subscribing to {{ tenant_name }}',
+                'body' => '<p>Hello {{ subscriber_name }},</p><p>Thank you for subscribing to {{ tenant_name }}. From now on we will email you our travel news, new trips and special offers.</p><p>You can <a href="{{ unsubscribe_url }}">unsubscribe</a> at any time.</p>',
+                'merge_tags' => ['subscriber_name', 'unsubscribe_url', 'tenant_name'],
+            ],
+            self::SUBSCRIPTION_RECONFIRM => [
+                'name' => 'Confirm resubscription',
+                'description' => 'Sent when an unsubscribed address asks to subscribe again. Nothing changes until the link is opened and confirmed.',
+                'subject' => 'Confirm your subscription to {{ tenant_name }}',
+                'body' => '<p>Hello {{ subscriber_name }},</p><p>Someone asked to subscribe this address to news and offers from {{ tenant_name }} again. If that was you, confirm below.</p><p><a href="{{ action_url }}">Confirm my subscription</a></p><p>The link works for 7 days. If you did not ask for this, ignore this email and you will stay unsubscribed.</p>',
+                'merge_tags' => ['subscriber_name', 'action_url', 'tenant_name'],
             ],
         ];
     }

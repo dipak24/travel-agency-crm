@@ -80,7 +80,7 @@ class TenantInvoiceResource extends Resource
                         ])->required()->default('draft'),
                         Select::make('tenant_subscription_id')
                             ->label('Subscription (optional)')
-                            ->helperText('Links this invoice to the billing cycle it covers.')
+                            ->info('Links this invoice to the billing cycle it covers.')
                             ->options(function (Get $get): array {
                                 $tenantId = $get('tenant_id');
 
@@ -100,14 +100,14 @@ class TenantInvoiceResource extends Resource
                         TextInput::make('invoice_no')
                             ->label('Invoice number')
                             ->readOnly()
-                            ->helperText('Auto-generated when the invoice is created.')
+                            ->info('Auto-generated when the invoice is created.')
                             ->hiddenOn('create'),
                         Select::make('currency')->options(fn (?TenantInvoice $record): array => Currencies::options($record?->currency))->required()->default(fn (): string => Currencies::defaultCode()),
                         DatePicker::make('issue_date')->native(false)->required()->default(now()->toDateString()),
                         DatePicker::make('due_date')->native(false),
                         MoneyInput::make('tax')->label('Tax')->minValue(0)->default(0),
                         MoneyInput::make('discount')->label('Discount')->minValue(0)->default(0),
-                        Textarea::make('notes'),
+                        Textarea::make('notes')->limit(500),
                     ])
                     ->columns(2),
                 Section::make('Totals')

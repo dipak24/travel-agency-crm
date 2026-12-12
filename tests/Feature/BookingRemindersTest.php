@@ -84,8 +84,10 @@ test('the documents reminder is skipped once every required type is uploaded, bu
     $rejected = remindersBooking($tenant, remindersToday()->addDays(10), ['document_requirements' => $onlyPassport]);
 
     app(TenantContext::class)->wrap($tenant, function () use ($uploaded, $rejected): void {
-        $uploaded->documents()->create(['uploaded_by' => 'customer', 'file_path' => 'docs/a.pdf', 'doc_type' => 'passport', 'status' => 'pending']);
-        $rejected->documents()->create(['uploaded_by' => 'customer', 'file_path' => 'docs/b.pdf', 'doc_type' => 'passport', 'status' => 'rejected']);
+        foreach ([[$uploaded, 'uploaded'], [$rejected, 'rejected']] as [$booking, $status]) {
+            $traveler = $booking->travelers()->create(['name' => 'Asha']);
+            $booking->documents()->create(['booking_traveler_id' => $traveler->id, 'uploaded_by' => 'customer', 'file_path' => "docs/{$status}.pdf", 'doc_type' => 'passport', 'status' => $status]);
+        }
     });
 
     app(BookingReminders::class)->sendDue(remindersToday());

@@ -84,7 +84,7 @@ class TenantPaymentResource extends Resource
                         ])->required()->default('completed'),
                         TextInput::make('transaction_ref')->label('Transaction reference')->maxLength(255),
                         DateTimePicker::make('paid_at')->default(now()),
-                        Textarea::make('notes'),
+                        Textarea::make('notes')->limit(500),
                     ])
                     ->columns(2),
             ]);

@@ -21,6 +21,10 @@ return new class extends Migration
             $table->phone('mobile');
             $table->string('billing_email')->nullable()->unique();
             $table->string('timezone')->default('UTC');
+            // The last Booking ID number issued in each year (App\Services\BookingNumberGenerator).
+            $table->jsonb('booking_sequences')->nullable();
+            // Same for invoice numbers: the agency's own invoices and the platform's to the agency.
+            $table->jsonb('invoice_sequences')->nullable();
             $table->string('currency', 3)->default('USD');
             $table->string('logo')->nullable();
             $table->string('favicon')->nullable();

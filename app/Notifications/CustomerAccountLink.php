@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Contracts\UnstoredEmail;
 use App\Notifications\Concerns\RendersEmailTemplate;
 use App\Support\TransactionalEmailTypes;
 use Illuminate\Bus\Queueable;
@@ -13,7 +14,7 @@ use Illuminate\Notifications\Notification;
  * first-time setup invite for a customer who has never set a password, or a password reset link
  * for one who has. Either way the customer chooses their own password — staff never set it.
  */
-class CustomerAccountLink extends Notification
+class CustomerAccountLink extends Notification implements UnstoredEmail
 {
     use Queueable, RendersEmailTemplate;
 

@@ -57,6 +57,8 @@ test('opening a lead marks it as seen without changing when it was updated', fun
 
 test('staff can add, edit and remove questions on a lead', function () {
     Livewire::actingAs($this->owner, 'tenant')->test(CreateLead::class)
+        ->set('data.full_name', 'Asha Gurung')
+        ->set('data.email', 'asha@example.com')
         ->set('data.customFields', ['a' => ['question' => 'Visa needed?', 'answer' => 'Yes']])
         ->call('create')
         ->assertHasNoFormErrors();
@@ -93,12 +95,22 @@ test('a question row needs content within the length limits', function (array $r
 
 test('the other origin requires a source', function () {
     Livewire::actingAs($this->owner, 'tenant')->test(CreateLead::class)
+        ->set('data.full_name', 'Asha Gurung')
+        ->set('data.email', 'asha@example.com')
         ->set('data.origin', 'other')
         ->call('create')
         ->assertHasFormErrors(['source' => 'required'])
         ->set('data.source', 'Trade fair')
         ->call('create')
         ->assertHasNoFormErrors();
+});
+
+test('a lead needs a name and a way to reach the person', function () {
+    Livewire::actingAs($this->owner, 'tenant')->test(CreateLead::class)
+        ->call('create')
+        ->assertHasFormErrors(['full_name' => 'required', 'email']);
+
+    expect(Lead::query()->count())->toBe(0);
 });
 
 test('statuses share one color meaning', function () {

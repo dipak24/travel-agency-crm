@@ -5,8 +5,10 @@ use App\Models\Customer;
 use App\Models\EmailCampaign;
 use App\Models\EmailTemplate;
 use App\Models\EmailUnsubscribe;
+use App\Models\Lead;
 use App\Models\PlatformEmailTemplate;
 use App\Models\SaasLead;
+use App\Models\Subscriber;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use App\Models\TenantUser;
@@ -281,4 +283,39 @@ test('staff can send a campaign from the list, which only shows their own tenant
 
     expect($campaign->fresh()->status)->toBe('sent');
     Notification::assertSentOnDemand(CampaignEmail::class, fn (CampaignEmail $email, array $channels, AnonymousNotifiable $notifiable): bool => $notifiable->routes['mail'] === 'asha@example.com');
+});
+
+test('a subscriber campaign reaches only active subscribers, with their token link', function () {
+    $tenant = campaignTenant('northwind');
+    $active = app(TenantContext::class)->wrap($tenant, function (): Subscriber {
+        Subscriber::factory()->inactive()->create(['email' => 'inactive@example.com']);
+
+        return Subscriber::factory()->create(['email' => 'active@example.com']);
+    });
+    app(TenantContext::class)->wrap(campaignTenant('other'), fn () => Subscriber::factory()->create(['email' => 'foreign@example.com']));
+
+    app(CampaignSender::class)->sendNow(campaignForTenant($tenant, ['audience_type' => 'subscribers', 'audience_filter' => []]));
+
+    expect(campaignSentTo())->toBe(['active@example.com'])
+        ->and(Mail::getSymfonyTransport()->messages()->first()->getOriginalMessage()->getHtmlBody())
+        ->toContain("/subscribers/unsubscribe/{$active->unsubscribe_token}");
+});
+
+test('a campaign to selected leads reaches only those without a customer account', function () {
+    $tenant = campaignTenant('northwind');
+    $selected = app(TenantContext::class)->wrap($tenant, function (): array {
+        $picked = Lead::query()->create(['full_name' => 'Picked', 'email' => 'picked@example.com']);
+        Lead::query()->create(['full_name' => 'Skipped', 'email' => 'skipped@example.com']);
+        Customer::factory()->create(['email' => 'already@example.com']);
+        $customerLead = Lead::query()->create(['full_name' => 'Already', 'email' => 'already@example.com']);
+
+        return [$picked->id, $customerLead->id];
+    });
+
+    app(CampaignSender::class)->sendNow(campaignForTenant($tenant, [
+        'audience_type' => 'leads',
+        'audience_filter' => ['selection' => 'selected', 'selected_ids' => $selected],
+    ]));
+
+    expect(campaignSentTo())->toBe(['picked@example.com']);
 });

@@ -47,6 +47,8 @@ class InvoicePdf
                 ]),
             ],
             'brandColor' => $this->brandColor($tenant),
+            'bookingNumber' => $invoice->booking?->booking_number,
+            'breakdown' => $invoice->bookingBreakdown(),
             'invoice' => $invoice,
             'invoiceDate' => $invoice->created_at,
             'dueDate' => $invoice->due_date,

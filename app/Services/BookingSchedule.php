@@ -6,6 +6,7 @@ use App\Enums\BookingType;
 use App\Models\Booking;
 use App\Models\FixedDeparture;
 use App\Models\Package;
+use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 use LogicException;
@@ -19,23 +20,48 @@ use LogicException;
  * - Individual: package optional (custom trip); own dates.
  *
  * The end date is always start date + duration − 1, worked out here rather than trusted from input.
+ *
+ * Every type: 1 to 50 travellers; only published packages; a trip start in the future and an
+ * arrival date before it. The package, departure and date rules apply to a new booking, or when
+ * that value is changed, so bookings already under way or completed stay editable.
  */
 class BookingSchedule
 {
+    public const MAX_PAX = 50;
+
+    /**
+     * Today in the agency's own timezone, as Y-m-d.
+     */
+    public static function today(): string
+    {
+        return static::now()->toDateString();
+    }
+
+    public static function tomorrow(): string
+    {
+        return static::now()->addDay()->toDateString();
+    }
+
+    private static function now(): CarbonImmutable
+    {
+        return CarbonImmutable::now(app(TenantContext::class)->get()?->timezone ?: config('app.timezone'));
+    }
+
     /**
      * @param  array<string, mixed>  $data  Form data (keys as on the bookings table).
      * @param  string  $errorPrefix  Prefix for validation error keys, e.g. "data." on a Filament page.
+     * @param  ?Booking  $existing  The booking as saved, when editing one.
      * @return array<string, mixed>
      *
      * @throws ValidationException
      */
-    public function normalize(array $data, string $errorPrefix = ''): array
+    public function normalize(array $data, string $errorPrefix = '', ?Booking $existing = null): array
     {
         $type = $data['booking_type'] instanceof BookingType
             ? $data['booking_type']
             : (BookingType::tryFrom((string) ($data['booking_type'] ?? '')) ?? BookingType::Individual);
         $data['booking_type'] = $type;
-        $pax = (int) ($data['pax_count'] ?? 1);
+        $pax = $this->wholePax($data['pax_count'] ?? 1, $errorPrefix);
 
         if ($type->usesFixedDeparture()) {
             $departure = filled($data['fixed_departure_id'] ?? null)
@@ -44,6 +70,10 @@ class BookingSchedule
 
             if ($departure === null) {
                 throw ValidationException::withMessages([$errorPrefix.'fixed_departure_id' => 'Choose the fixed departure this group joins.']);
+            }
+
+            if ((int) $existing?->fixed_departure_id !== (int) $departure->getKey()) {
+                $this->assertDepartureBookable($departure, $errorPrefix);
             }
 
             $data['package_id'] = $departure->package_id;
@@ -64,6 +94,14 @@ class BookingSchedule
             throw ValidationException::withMessages([$errorPrefix.'package_id' => 'Choose the package for this booking.']);
         }
 
+        if ($package !== null && (int) $existing?->package_id !== (int) $package->getKey() && ! $package->isPublished()) {
+            $field = $type->usesFixedDeparture() ? 'fixed_departure_id' : 'package_id';
+
+            throw ValidationException::withMessages([$errorPrefix.$field => 'Only published packages can be booked.']);
+        }
+
+        $this->assertDates($data, $type, $errorPrefix, $existing);
+
         $minimumPax = $type === BookingType::PrivateGroup ? 2 : 1;
 
         if ($pax < $minimumPax) {
@@ -71,6 +109,67 @@ class BookingSchedule
         }
 
         return $data;
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function wholePax(mixed $value, string $errorPrefix): int
+    {
+        $pax = filter_var($value, FILTER_VALIDATE_INT);
+
+        if ($pax === false || $pax < 1 || $pax > self::MAX_PAX) {
+            throw ValidationException::withMessages([$errorPrefix.'pax_count' => 'Travellers must be a whole number from 1 to '.self::MAX_PAX.'.']);
+        }
+
+        return $pax;
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function assertDepartureBookable(FixedDeparture $departure, string $errorPrefix): void
+    {
+        $message = match (true) {
+            in_array($departure->status, ['closed', 'cancelled'], true) => 'That departure is no longer open for booking.',
+            $departure->start_date->toDateString() <= static::today() => 'That departure has already started.',
+            default => null,
+        };
+
+        if ($message !== null) {
+            throw ValidationException::withMessages([$errorPrefix.'fixed_departure_id' => $message]);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     *
+     * @throws ValidationException
+     */
+    private function assertDates(array $data, BookingType $type, string $errorPrefix, ?Booking $existing): void
+    {
+        $date = fn (string $key): ?string => filled($data[$key] ?? null) ? CarbonImmutable::parse($data[$key])->toDateString() : null;
+        $start = $date('start_date');
+        $arrival = $date('arrival_date');
+        $startChanged = $start !== $existing?->start_date?->toDateString();
+        $arrivalChanged = $arrival !== $existing?->arrival_date?->toDateString();
+
+        // A departure's own start is checked when the departure is chosen.
+        if (! $type->usesFixedDeparture() && $start !== null && $startChanged && $start <= static::today()) {
+            throw ValidationException::withMessages([$errorPrefix.'start_date' => 'The trip must start in the future.']);
+        }
+
+        if ($arrival === null) {
+            return;
+        }
+
+        if ($arrivalChanged && $arrival < static::today()) {
+            throw ValidationException::withMessages([$errorPrefix.'arrival_date' => 'The arrival date cannot be in the past.']);
+        }
+
+        if ($start !== null && ($startChanged || $arrivalChanged) && $arrival >= $start) {
+            throw ValidationException::withMessages([$errorPrefix.'arrival_date' => 'The arrival date must be before the trip start date.']);
+        }
     }
 
     /**

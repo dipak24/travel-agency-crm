@@ -59,7 +59,7 @@ class SaasLeadResource extends Resource
                     TextInput::make('company')->maxLength(255),
                     TextInput::make('source')->maxLength(255)->placeholder('e.g. website, referral, trade show'),
                     Select::make('status')->options(self::STATUSES)->default('new')->required(),
-                    Textarea::make('notes')->rows(4)->columnSpanFull(),
+                    Textarea::make('notes')->limit(2000)->rows(4)->columnSpanFull(),
                 ])
                 ->columns(2)
                 ->columnSpanFull(),

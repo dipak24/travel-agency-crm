@@ -141,7 +141,7 @@ class Profile extends EditProfile
                                     PhoneInput::make('whatsapp', 'WhatsApp number')
                                         ->hidden(fn (Get $get): bool => (bool) $get('whatsapp_same_as_mobile')),
                                     Select::make('preferred_contact_method')->options(ContactMethod::class),
-                                    Textarea::make('address')->rows(3)->columnSpanFull(),
+                                    Textarea::make('address')->limit(500)->rows(3)->columnSpanFull(),
                                 ])
                                 ->columns(2),
                             Section::make('Emergency contacts')
@@ -158,8 +158,8 @@ class Profile extends EditProfile
                                 ->schema([
                                     TagsInput::make('travel_interests')->placeholder('e.g. trekking, wildlife, culture'),
                                     TextInput::make('preferred_activity')->label('Preferred trek / activity type')->maxLength(255),
-                                    Textarea::make('dietary_preferences')->rows(3)->maxLength(500)->helperText('Up to 500 characters.'),
-                                    Textarea::make('special_requirements')->rows(3)->maxLength(500)->helperText('Up to 500 characters.'),
+                                    Textarea::make('dietary_preferences')->limit(500)->rows(3),
+                                    Textarea::make('special_requirements')->limit(500)->rows(3),
                                 ])
                                 ->columns(2),
                         ]),

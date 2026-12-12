@@ -60,6 +60,7 @@ class PublicBooking
                 'start_date' => $data['start_date'] ?? null,
                 'duration_days' => $package->duration_days,
                 'pax_count' => $pax,
+                'arrival_date' => $data['arrival_date'] ?? null,
             ]);
 
             $booking = Booking::query()->create([
@@ -70,8 +71,13 @@ class PublicBooking
                 'status' => 'pending',
                 'per_person_price' => app(BookingPricing::class)->defaultPerPersonPrice($package, $departure),
                 'description' => 'Booked online via the agency website.',
-                'customer_notes' => $this->customerNotes($data),
             ]);
+
+            $booking->ensureLeadTraveller();
+
+            if (filled($note = $this->customerNotes($data))) {
+                app(BookingConversation::class)->fromCustomer($booking, $booking->customer, $note, notify: false);
+            }
 
             $extras = array_map('intval', $data['extras'] ?? []);
             $rows = array_map(
@@ -171,23 +177,20 @@ class PublicBooking
     }
 
     /**
-     * Takes the promo discount off the priced trip total, recorded as the booking's manual
-     * adjustment so the deposit, invoices and staff all see the reduced price.
+     * Records the promo code's terms on the booking, so its price (and every invoice and summary
+     * built from it) shows the discount.
      */
     private function applyPromo(Booking $booking, PromoCode $promo): void
     {
-        $total = app(BookingPricing::class)->recalculate($booking->refresh())->total;
-        $discount = $promo->discountOn($total);
+        $booking->refresh()->forceFill([
+            'promo_code' => $promo->code,
+            'promo_discount_type' => $promo->discount_type,
+            'promo_discount_value' => $promo->discount_value,
+        ])->save();
 
-        if ($discount <= 0) {
-            return;
+        if (app(BookingPricing::class)->recalculate($booking)->promoDiscountAmount > 0) {
+            $promo->increment('used_count');
         }
-
-        $booking->update([
-            'manual_adjustment' => -$discount,
-            'manual_adjustment_reason' => "Promo code {$promo->code}",
-        ]);
-        $promo->increment('used_count');
     }
 
     private function redeemVoucher(Invoice $invoice, string $code): void
@@ -236,12 +239,7 @@ class PublicBooking
      */
     private function customerNotes(array $data): ?string
     {
-        $notes = collect([
-            filled($data['arrival_date'] ?? null) ? 'Arrival date: '.$data['arrival_date'] : null,
-            filled($data['notes'] ?? null) ? $data['notes'] : null,
-        ])->filter()->implode("\n\n");
-
-        return $notes !== '' ? $notes : null;
+        return filled($data['notes'] ?? null) ? $data['notes'] : null;
     }
 
     /**

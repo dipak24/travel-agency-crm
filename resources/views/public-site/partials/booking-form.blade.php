@@ -8,6 +8,7 @@
 @php
     use App\Enums\PricingUnit;
     use App\Models\Country;
+    use App\Services\BookingSchedule;
     use App\Services\PublicBooking;
     use App\Support\Money;
     use App\Support\PublicSite;
@@ -55,15 +56,14 @@
                     @else
                         <div class="field">
                             <label for="start_date">Trip start date <span class="req">*</span></label>
-                            <input type="date" id="start_date" name="start_date" value="{{ old('start_date', $prefill['start_date'] ?? null) }}" min="{{ now()->addDay()->toDateString() }}" required>
+                            <input type="date" id="start_date" name="start_date" value="{{ old('start_date', $prefill['start_date'] ?? null) }}" min="{{ BookingSchedule::tomorrow() }}" required>
                             <div class="muted" id="end-date" data-days="{{ $days }}"></div>
                             @error('start_date') <div class="error">{{ $message }}</div> @enderror
                         </div>
                     @endif
                     <div class="field">
                         <label for="arrival_date">Arrival date <span class="muted">(optional)</span></label>
-                        <input type="date" id="arrival_date" name="arrival_date" value="{{ old('arrival_date') }}" min="{{ now()->toDateString() }}">
-                        <div class="muted">When you land, if different from the start date.</div>
+                        <input type="date" id="arrival_date" name="arrival_date" value="{{ old('arrival_date') }}" min="{{ BookingSchedule::today() }}" @if ($departure) max="{{ $departure->start_date->copy()->subDay()->toDateString() }}" @endif>
                         @error('arrival_date') <div class="error">{{ $message }}</div> @enderror
                     </div>
                 </div>
@@ -118,7 +118,8 @@
                 </div>
                 <div class="field">
                     <label for="notes">Special message / requirements <span class="muted">(optional)</span></label>
-                    <textarea id="notes" name="notes" placeholder="Dietary needs, flight times, questions…">{{ old('notes') }}</textarea>
+                    <textarea id="notes" name="notes" maxlength="2000" placeholder="Dietary needs, flight times, questions…" oninput="this.nextElementSibling.textContent = this.value.length + ' / 2000'">{{ old('notes') }}</textarea>
+                    <div class="muted">{{ mb_strlen(old('notes', '')) }} / 2000</div>
                 </div>
             </section>
 
@@ -351,6 +352,15 @@
             form[name].addEventListener('input', () => { if (applied[kind]) { applied[kind] = null; showMessage(kind, '', true); render(); } });
         }
 
+        // The arrival date has to fall before the chosen start date.
+        form.start_date?.addEventListener('change', () => {
+            if (!form.start_date.value) return;
+            const day = new Date(`${form.start_date.value}T00:00:00Z`);
+            day.setUTCDate(day.getUTCDate() - 1);
+            form.arrival_date.max = day.toISOString().slice(0, 10);
+        });
+        form.start_date?.dispatchEvent(new Event('change'));
+
         const endDate = document.getElementById('end-date');
         const renderEndDate = () => {
             if (!endDate) return;
@@ -362,9 +372,9 @@
 
         // Book now stays disabled until every required field is filled in and valid.
         const submit = document.getElementById('booking-submit');
-        const required = [...form.querySelectorAll('[required]')];
+        const required = [...form.querySelectorAll('[required], #arrival_date')];
         const refreshSubmit = () => {
-            const ready = required.every((field) => field.type === 'checkbox' ? field.checked : field.value.trim() !== '' && field.checkValidity());
+            const ready = required.every((field) => field.type === 'checkbox' ? field.checked : (!field.required || field.value.trim() !== '') && field.checkValidity());
             submit.disabled = !ready;
             document.getElementById('booking-hint').hidden = ready;
         };

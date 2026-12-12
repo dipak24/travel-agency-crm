@@ -46,7 +46,7 @@ class SubscriptionPlanResource extends Resource
                         'yearly' => 'Yearly',
                     ])->required()->default('monthly'),
                     Toggle::make('is_active')->label('Active')->default(true)
-                        ->helperText('Inactive plans are hidden from the tenant creation/assignment selects.'),
+                        ->info('Inactive plans are hidden from the tenant creation/assignment selects.'),
                 ])
                 ->columns(1),
             Section::make('Features')
@@ -71,7 +71,7 @@ class SubscriptionPlanResource extends Resource
         foreach (PlanFeatures::ALL as $key => $feature) {
             $toggles[] = Toggle::make("features.{$key}")
                 ->label($feature['label'])
-                ->helperText($feature['description'])
+                ->info($feature['description'])
                 ->default(true);
         }
 

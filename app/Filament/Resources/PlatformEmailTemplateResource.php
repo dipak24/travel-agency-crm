@@ -107,12 +107,12 @@ class PlatformEmailTemplateResource extends Resource
                         ->hidden(fn (?PlatformEmailTemplate $record): bool => (bool) $record?->isSystem()),
                     Select::make('status')
                         ->options(['draft' => 'Draft', 'active' => 'Active', 'archived' => 'Archived'])
-                        ->helperText('Only active templates can be picked for a campaign.')
+                        ->info('Only active templates can be picked for a campaign.')
                         ->default('draft')
                         ->required()
                         ->hidden(fn (?PlatformEmailTemplate $record): bool => (bool) $record?->isSystem()),
                     TextInput::make('subject')->required()->maxLength(255)->columnSpanFull(),
-                    ContentEditor::make('body_html', links: true)
+                    ContentEditor::make('body_html', links: true)->limit(50000)
                         ->label('Body')
                         ->required(),
                 ])

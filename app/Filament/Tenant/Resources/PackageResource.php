@@ -2,13 +2,13 @@
 
 namespace App\Filament\Tenant\Resources;
 
-use App\Filament\Forms\Components\WholeNumberInput;
-use App\Filament\Forms\Components\FormTabs;
 use App\Enums\PackageCategory;
 use App\Enums\PricingUnit;
 use App\Filament\Forms\Components\ContentEditor;
 use App\Filament\Forms\Components\DescriptionTextarea;
+use App\Filament\Forms\Components\FormTabs;
 use App\Filament\Forms\Components\MoneyInput;
+use App\Filament\Forms\Components\WholeNumberInput;
 use App\Filament\Tenant\Resources\PackageResource\PackageFormState;
 use App\Filament\Tenant\Resources\PackageResource\Pages;
 use App\Filament\Tenant\Resources\PackageResource\RelationManagers\DiscountTiersRelationManager;
@@ -98,12 +98,12 @@ class PackageResource extends Resource
                     ->readOnly()
                     ->dehydrated(false)
                     ->hiddenOn('create')
-                    ->helperText('Generated automatically; used in the public booking link.'),
+                    ->info('Generated automatically; used in the public booking link.'),
                 TextInput::make('slug')
                     ->required()
                     ->maxLength(255)
                     ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth('tenant')->user()->tenant_id))
-                    ->helperText('Filled from the name. Used by the public API; it must be unique within this agency.'),
+                    ->info('Filled from the name. Used by the public API; it must be unique within this agency.'),
                 Select::make('category')
                     ->options(PackageCategory::class)
                     ->default(PackageCategory::Trek->value)
@@ -113,9 +113,9 @@ class PackageResource extends Resource
                     ->required()
                     ->maxValue(365)
                     ->live(onBlur: true),
-                DescriptionTextarea::make(),
-                ContentEditor::make('itinerary')
-                    ->helperText('Copied into each new booking, where it can be changed for that booking only.'),
+                DescriptionTextarea::make(characters: 3000),
+                ContentEditor::make('itinerary')->limit(20000)
+                    ->info('Copied into each new booking, where it can be changed for that booking only.'),
             ])
             ->columns(2);
     }
@@ -135,7 +135,7 @@ class PackageResource extends Resource
                     ]),
                 MoneyInput::make('sales_price')
                     ->label('Selling price per person')
-                    ->helperText('You decide this price; it is never changed automatically. Customers see it and it covers every item marked "included in the price".')
+                    ->info('You decide this price; it is never changed automatically. Customers see it and it covers every item marked "included in the price".')
                     ->required(fn (Get $get): bool => $get('status') === 'published')
                     ->minValue(0)
                     ->dehydrateStateUsing(fn (mixed $state): int => Money::toCents($state) ?? 0),
@@ -144,7 +144,7 @@ class PackageResource extends Resource
                         ? static::statusOptions()
                         : array_diff_key(static::statusOptions(), ['archived' => true]))
                     ->default('draft')
-                    ->helperText('Only published packages are shown on your website and booking pages.')
+                    ->info('Only published packages are shown on your website and booking pages.')
                     ->required(),
             ]);
     }

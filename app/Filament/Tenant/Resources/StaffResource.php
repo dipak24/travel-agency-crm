@@ -44,7 +44,7 @@ class StaffResource extends Resource
         return $schema->components([
             TextInput::make('name')->required()->maxLength(255),
             TextInput::make('email')->email()->required()->maxLength(255)
-                ->helperText('Must be unique across the whole platform, not just this tenant — staff sign in from one shared login page.')
+                ->info('Must be unique across the whole platform, not just this tenant — staff sign in from one shared login page.')
                 ->rules(fn (?TenantUser $record): array => [
                     Rule::unique('tenant_users', 'email')->ignore($record?->getKey()),
                 ]),
@@ -62,7 +62,7 @@ class StaffResource extends Resource
                 ->preload()
                 ->searchable()
                 ->disabled(fn (?TenantUser $record): bool => $record?->id === auth('tenant')->id())
-                ->helperText(fn (?TenantUser $record): ?string => $record?->id === auth('tenant')->id()
+                ->info(fn (?TenantUser $record): ?string => $record?->id === auth('tenant')->id()
                     ? 'You cannot change your own role or permissions.'
                     : null)
                 ->saveRelationshipsUsing(function (TenantUser $record, array $state): void {

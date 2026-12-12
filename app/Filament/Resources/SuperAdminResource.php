@@ -57,7 +57,7 @@ class SuperAdminResource extends Resource
                             'inactive' => 'Inactive',
                         ])->required()->default('active')
                             ->disabled(fn (?SuperAdmin $record): bool => static::isEditingSelf($record))
-                            ->helperText(fn (?SuperAdmin $record): ?string => static::isEditingSelf($record)
+                            ->info(fn (?SuperAdmin $record): ?string => static::isEditingSelf($record)
                                 ? 'Only another platform admin can change your status.'
                                 : null),
                         TextInput::make('password')->password()->revealable()
@@ -67,7 +67,7 @@ class SuperAdminResource extends Resource
                             ->rules(fn (string $operation): array => $operation === 'create'
                                 ? [Password::min(8)->mixedCase()->numbers()->symbols()]
                                 : ['nullable', Password::min(8)->mixedCase()->numbers()->symbols()])
-                            ->helperText('At least 8 characters, including an uppercase letter, a lowercase letter, a number, and a symbol.')
+                            ->info('At least 8 characters, including an uppercase letter, a lowercase letter, a number, and a symbol.')
                             ->columnSpanFull(),
                     ])
                     ->columns(2),
@@ -86,7 +86,7 @@ class SuperAdminResource extends Resource
                             ->searchable()
                             ->required(fn (string $operation): bool => $operation === 'create')
                             ->disabled(fn (?SuperAdmin $record): bool => static::isEditingSelf($record))
-                            ->helperText(fn (?SuperAdmin $record): ?string => static::isEditingSelf($record)
+                            ->info(fn (?SuperAdmin $record): ?string => static::isEditingSelf($record)
                                 ? 'Only another platform admin can change your role.'
                                 : null)
                             ->saveRelationshipsUsing(function (SuperAdmin $record, array $state): void {

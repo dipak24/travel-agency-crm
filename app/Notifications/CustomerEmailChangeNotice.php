@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Contracts\UnstoredEmail;
 use App\Notifications\Concerns\RendersEmailTemplate;
 use App\Support\TransactionalEmailTypes;
 use Illuminate\Bus\Queueable;
@@ -11,7 +12,7 @@ use Illuminate\Notifications\Notification;
 /**
  * Warns the customer's *current* address that a change to a new address was requested.
  */
-class CustomerEmailChangeNotice extends Notification
+class CustomerEmailChangeNotice extends Notification implements UnstoredEmail
 {
     use Queueable, RendersEmailTemplate;
 

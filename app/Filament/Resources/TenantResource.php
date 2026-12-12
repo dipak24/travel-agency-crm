@@ -64,7 +64,7 @@ class TenantResource extends Resource
                         TextInput::make('slug')->label('Agency subdomain')->required()->maxLength(63)
                             ->prefix(fn (): string => parse_url((string) config('app.url'), PHP_URL_SCHEME).'://')
                             ->suffix(fn (): string => '.'.config('agency.domain'))
-                            ->helperText('The business\'s own address: its team signs in at /tenant and its customers at /portal on it. Lowercase letters, numbers and hyphens only. Changing it breaks links they already have.')
+                            ->info('The business\'s own address: its team signs in at /tenant and its customers at /portal on it. Lowercase letters, numbers and hyphens only. Changing it breaks links they already have.')
                             ->rules(fn (?Tenant $record): array => [
                                 // A valid DNS label: what an agency subdomain has to be.
                                 'regex:/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/',
@@ -109,14 +109,14 @@ class TenantResource extends Resource
                     ->schema([
                         ColorPicker::make('primary_color')->label('Primary color')
                             ->rules(['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'])
-                            ->helperText('Drives buttons, links, and active navigation.'),
+                            ->info('Drives buttons, links, and active navigation.'),
                         ColorPicker::make('secondary_color')->label('Secondary color')
                             ->rules(['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'])
-                            ->helperText('Available as an accent color.'),
+                            ->info('Available as an accent color.'),
                         // No SVG for either upload: an SVG served from the public disk can carry script.
                         FileUpload::make('logo')
                             ->image()
-                            ->helperText('Any shape works — horizontal or vertical. The logo is shown at the exact size you upload, never cropped, so upload it at the size you want it to appear (for example 200×50 px for the header). PNG with a transparent background looks best. Max 2 MB. Without a logo, the business name is shown.')
+                            ->info('Any shape works — horizontal or vertical. The logo is shown at the exact size you upload, never cropped, so upload it at the size you want it to appear (for example 200×50 px for the header). PNG with a transparent background looks best. Max 2 MB. Without a logo, the business name is shown.')
                             ->disk('public')
                             ->directory('tenant-logos')
                             ->visibility('public')
@@ -125,7 +125,7 @@ class TenantResource extends Resource
                             ->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp']),
                         FileUpload::make('favicon')
                             ->label('Favicon')
-                            ->helperText('The small icon in the browser tab. A square PNG or ICO works best (for example 32×32 or 512×512 px). Max 512 KB.')
+                            ->info('The small icon in the browser tab. A square PNG or ICO works best (for example 32×32 or 512×512 px). Max 512 KB.')
                             ->disk('public')
                             ->directory('tenant-favicons')
                             ->visibility('public')
@@ -165,7 +165,7 @@ class TenantResource extends Resource
                             ->default(fn (?Tenant $record): ?int => $record?->activeSubscription?->plan_id),
                         DateTimePicker::make('trial_ends_at')->label('Trial ends at')
                             ->minDate(now())
-                            ->helperText('Must be a future date and time.'),
+                            ->info('Must be a future date and time.'),
                     ])
                     ->columns(2),
             ]);
@@ -230,7 +230,7 @@ class TenantResource extends Resource
                                     ->mapWithKeys(fn (TenantUser $user): array => [$user->id => "{$user->name} ({$user->email})"])
                                     ->all())
                                 ->default(fn (Tenant $record): ?int => static::staffAccounts($record)->first()?->id)
-                                ->helperText('Defaults to the owner (the tenant\'s first account).')
+                                ->info('Defaults to the owner (the tenant\'s first account).')
                                 ->required(),
                         ])
                         ->action(function (Tenant $record, array $data): void {
@@ -254,7 +254,7 @@ class TenantResource extends Resource
                                     ->mapWithKeys(fn (TenantUser $user): array => [$user->id => "{$user->name} ({$user->email})"])
                                     ->all())
                                 ->default(fn (Tenant $record): ?int => static::staffAccounts($record)->first()?->id)
-                                ->helperText('Defaults to the owner (the tenant\'s first account).')
+                                ->info('Defaults to the owner (the tenant\'s first account).')
                                 ->required(),
                         ])
                         ->action(function (Tenant $record, array $data, Action $action): void {

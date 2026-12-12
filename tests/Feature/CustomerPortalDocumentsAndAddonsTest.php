@@ -42,9 +42,9 @@ test('a customer can see the upload/request actions and their existing documents
 
     Livewire::actingAs($customer, 'customer')
         ->test(ViewBooking::class, ['record' => $booking->getRouteKey()])
-        ->assertActionExists(TestAction::make('upload_passport')->schemaComponent('documents.documents-passport'))
+        ->assertActionExists('uploadDocument')
         ->assertSee('Passport')
-        ->assertSee('rejected')
+        ->assertSee('Rejected')
         ->assertSee('Blurry scan');
 });
 
@@ -120,14 +120,14 @@ test('requesting an add-on for an inactive service is rejected', function () {
         ->toThrow(LogicException::class, 'This add-on is no longer available.');
 });
 
-test('customer uploads are added per document type as pending, never replacing existing documents', function () {
+test('customer uploads are added per document type awaiting verification, never replacing existing documents', function () {
     $tenant = docsAddonsTenant('Northwind Travel', 'northwind-travel');
     app(TenantContext::class)->set($tenant);
     $customer = Customer::factory()->create();
     $booking = Booking::query()->create(['customer_id' => $customer->id, 'trip_name' => 'Everest Base Camp']);
     $approved = BookingDocument::query()->create([
         'booking_id' => $booking->id, 'doc_type' => 'passport', 'file_path' => 'booking-documents/old-passport.pdf',
-        'status' => 'approved', 'uploaded_by' => 'staff',
+        'status' => 'verified', 'uploaded_by' => 'staff',
     ]);
 
     $added = BookingDocument::addCustomerUploads($booking, [
@@ -138,13 +138,13 @@ test('customer uploads are added per document type as pending, never replacing e
     ], $customer->email);
 
     expect($added)->toBe(3)
-        ->and($approved->fresh()->status)->toBe('approved')
-        ->and($booking->documents()->where('status', 'pending')->pluck('doc_type')->sort()->values()->all())->toBe(['passport', 'visa', 'visa'])
+        ->and($approved->fresh()->status)->toBe('verified')
+        ->and($booking->documents()->where('status', 'uploaded')->pluck('doc_type')->sort()->values()->all())->toBe(['passport', 'visa', 'visa'])
         ->and($booking->documents()->where('file_path', 'booking-documents/evil.pdf')->exists())->toBeFalse()
-        ->and($booking->documents()->where('status', 'pending')->pluck('uploaded_by')->unique()->all())->toBe([$customer->email]);
+        ->and($booking->documents()->where('status', 'uploaded')->pluck('uploaded_by')->unique()->all())->toBe([$customer->email]);
 });
 
-test('only required document types get an upload card, unless something optional was already uploaded', function () {
+test('only required document types are on a traveller\'s checklist, unless something optional was already uploaded', function () {
     $tenant = docsAddonsTenant('Northwind Travel', 'northwind-travel');
     app(TenantContext::class)->set($tenant);
     $customer = Customer::factory()->create();
@@ -152,38 +152,37 @@ test('only required document types get an upload card, unless something optional
         'customer_id' => $customer->id, 'trip_name' => 'Everest Base Camp',
         'document_requirements' => ['passport' => true, 'pp_photo' => false, 'visa' => false, 'insurance' => false, 'other' => false],
     ]);
-    $booking->documents()->create(['doc_type' => 'other', 'file_path' => 'booking-documents/extra.pdf', 'status' => 'pending', 'uploaded_by' => $customer->email]);
+    $booking->travelers()->create(['name' => 'Ang Dorje']);
     Filament::setCurrentPanel('portal');
 
     Livewire::actingAs($customer, 'customer')->test(ViewBooking::class, ['record' => $booking->getRouteKey()])
-        ->assertActionVisible(TestAction::make('upload_passport')->schemaComponent('documents.documents-passport'))
-        ->assertActionVisible(TestAction::make('upload_other')->schemaComponent('documents.documents-other'))
-        ->assertDontSee('PP size photo');
+        ->assertSee('Ang Dorje')
+        ->assertSee('Passport')
+        ->assertDontSee('PP size photo')
+        ->assertActionVisible(TestAction::make('upload_other')->schemaComponent('documents.documents-other'));
 });
 
-test('each document type gets its own card with its own upload button and status summary', function () {
+test('each required document has a status for every traveller', function () {
     $tenant = docsAddonsTenant('Northwind Travel', 'northwind-travel');
     app(TenantContext::class)->set($tenant);
     $customer = Customer::factory()->create();
     $booking = Booking::query()->create([
         'customer_id' => $customer->id, 'trip_name' => 'Everest Base Camp',
-        'document_requirements' => array_fill_keys(array_keys(BookingDocument::TYPES), true),
+        'document_requirements' => ['passport' => true, 'pp_photo' => false, 'visa' => true, 'insurance' => false],
     ]);
-    Filament::setCurrentPanel('portal');
+    $traveler = $booking->travelers()->create(['name' => 'Ang Dorje']);
 
-    $page = Livewire::actingAs($customer, 'customer')->test(ViewBooking::class, ['record' => $booking->getRouteKey()])
-        ->assertSee('Travel documents')
-        ->assertSee('Nothing uploaded yet.');
+    expect($traveler->fresh()->document_status)->toBe('pending');
 
-    foreach (BookingDocument::TYPES as $docType => $label) {
-        $page->assertSee($label)->assertActionVisible(TestAction::make("upload_{$docType}")->schemaComponent("documents.documents-{$docType}"));
-    }
+    $document = $booking->documents()->create(['booking_traveler_id' => $traveler->id, 'doc_type' => 'passport', 'file_path' => 'booking-documents/p.pdf', 'status' => 'verified', 'uploaded_by' => 'staff']);
+    expect($traveler->fresh()->document_status)->toBe('pending');
 
-    BookingDocument::query()->create([
-        'booking_id' => $booking->id, 'doc_type' => 'pp_photo', 'file_path' => 'booking-documents/photo.jpg',
-        'status' => 'pending', 'uploaded_by' => $customer->email,
-    ]);
+    $visa = $booking->documents()->create(['booking_traveler_id' => $traveler->id, 'doc_type' => 'visa', 'file_path' => 'booking-documents/v.pdf', 'status' => 'uploaded', 'uploaded_by' => 'staff']);
+    expect($traveler->fresh()->document_status)->toBe('uploaded');
 
-    Livewire::actingAs($customer, 'customer')->test(ViewBooking::class, ['record' => $booking->getRouteKey()])
-        ->assertSee('1 pending review');
+    $visa->update(['status' => 'rejected', 'rejection_reason' => 'Blurred']);
+    expect($traveler->fresh()->document_status)->toBe('rejected');
+
+    $visa->update(['status' => 'verified']);
+    expect($traveler->fresh()->document_status)->toBe('verified');
 });

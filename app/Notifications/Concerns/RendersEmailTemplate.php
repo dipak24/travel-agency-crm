@@ -16,7 +16,7 @@ trait RendersEmailTemplate
     /**
      * @param  array<string, scalar|null>  $mergeData
      */
-    protected function transactionalMail(?int $tenantId, string $typeKey, array $mergeData): MailMessage
+    protected function transactionalMail(?int $tenantId, string $typeKey, array $mergeData, ?string $unsubscribeUrl = null): MailMessage
     {
         $tenant = $tenantId === null ? null : Tenant::query()->find($tenantId);
 
@@ -25,7 +25,7 @@ trait RendersEmailTemplate
             ...$mergeData,
         ]);
 
-        return $this->renderedMail($rendered, $tenant);
+        return $this->renderedMail($rendered, $tenant, $unsubscribeUrl);
     }
 
     /**

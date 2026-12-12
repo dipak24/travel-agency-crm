@@ -54,6 +54,9 @@
     <div class="summary">
         <h1>{{ $title }}</h1>
         <p><strong>Invoice Date:</strong> {{ $invoiceDate?->format('l, F jS, Y') ?? '—' }}</p>
+        @if ($bookingNumber ?? null)
+            <p><strong>Booking ID:</strong> {{ $bookingNumber }}</p>
+        @endif
         @if ($dueDate)
             <p><strong>Due Date:</strong> {{ $dueDate->format('l, F jS, Y') }}</p>
         @endif
@@ -103,6 +106,20 @@
             </tr>
         </tbody>
     </table>
+
+    @if ($breakdown ?? null)
+        <h2>Booking price summary</h2>
+        <table class="grid" style="margin-top: 12px;">
+            <tbody>
+                @foreach ($breakdown as $row)
+                    <tr @class(['strong' => $row['strong']])>
+                        <td>{{ $row['label'] }}@if ($row['detail']) ({{ $row['detail'] }})@endif</td>
+                        <td class="num" style="width: 160px;">{{ $row['value'] }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
 
     <h2>Transactions</h2>
     <table class="grid" style="margin-top: 12px;">

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Payments\PublicPaymentController;
 use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\Invoice;
@@ -158,11 +159,11 @@ test('the public return page reflects success, pending, and failure without need
     $customer = Customer::factory()->create();
     $invoice = publicPayInvoice($customer, ['total' => 50000]);
 
-    $this->get(route('public.pay.return', ['gateway' => 'hbl', 'invoice' => $invoice->id]).'?status=failed&orderNo=X')
+    $this->get(route('public.pay.return', ['gateway' => 'hbl', 'invoice' => $invoice->id, 'key' => PublicPaymentController::returnKey($invoice->id)]).'&status=failed&orderNo=X')
         ->assertRedirect()
         ->assertSessionHas('payment_error');
 
-    $this->get(route('public.pay.return', ['gateway' => 'hbl', 'invoice' => $invoice->id]).'?status=success&orderNo=NOTFOUNDYET')
+    $this->get(route('public.pay.return', ['gateway' => 'hbl', 'invoice' => $invoice->id, 'key' => PublicPaymentController::returnKey($invoice->id)]).'&status=success&orderNo=NOTFOUNDYET')
         ->assertRedirect()
         ->assertSessionHas('payment_pending');
 });

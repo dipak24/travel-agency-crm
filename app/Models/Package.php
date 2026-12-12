@@ -6,6 +6,7 @@ use App\Enums\PackageCategory;
 use App\Models\Concerns\BelongsToTenant;
 use App\Services\PackageCodeGenerator;
 use App\Services\PublicCatalogCache;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -92,6 +93,14 @@ class Package extends Model
     /**
      * Only published packages appear on the agency's public website and booking pages.
      */
+    /**
+     * @param  Builder<Package>  $query
+     */
+    public function scopePublished(Builder $query): void
+    {
+        $query->where($query->qualifyColumn('status'), 'published');
+    }
+
     public function isPublished(): bool
     {
         return $this->status === 'published';

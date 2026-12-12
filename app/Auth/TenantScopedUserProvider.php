@@ -2,8 +2,10 @@
 
 namespace App\Auth;
 
+use App\Models\Customer;
 use App\Support\AgencySubdomain;
 use Illuminate\Auth\EloquentUserProvider;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -14,6 +16,20 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class TenantScopedUserProvider extends EloquentUserProvider
 {
+    /**
+     * Customer emails are stored lowercased, so sign-in and "Forgot password" match them that way.
+     *
+     * @param  array<string, mixed>  $credentials
+     */
+    public function retrieveByCredentials(array $credentials): ?Authenticatable
+    {
+        if (isset($credentials['email']) && $this->createModel() instanceof Customer) {
+            $credentials['email'] = Customer::normaliseEmail($credentials['email']);
+        }
+
+        return parent::retrieveByCredentials($credentials);
+    }
+
     protected function newModelQuery($model = null): Builder
     {
         $query = ($model ?? $this->createModel())->newQueryWithoutScopes();

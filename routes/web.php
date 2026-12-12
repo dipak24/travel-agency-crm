@@ -12,6 +12,7 @@ use App\Http\Controllers\PublicSite\DepartureWidgetController;
 use App\Http\Controllers\PublicSite\GiftVoucherController;
 use App\Http\Controllers\PublicSite\PackageBookingController;
 use App\Http\Controllers\ReviewLinksController;
+use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\UnsubscribeController;
 use App\Http\Middleware\EnsurePlatformAvailable;
 use App\Http\Middleware\ResolveAgencySubdomain;
@@ -35,8 +36,8 @@ Route::get('/payment-details/{tenant}/{invoice?}', PaymentDetailsController::cla
     ->name('public.payment-details')
     ->middleware([EnsurePlatformAvailable::class, 'signed', 'throttle:30,1']);
 
-Route::get('/reviews/{booking}', ReviewLinksController::class)
-    ->whereNumber('booking')
+Route::get('/reviews/{token}', ReviewLinksController::class)
+    ->whereAlphaNumeric('token')
     ->name('public.reviews')
     ->middleware([EnsurePlatformAvailable::class, 'signed', 'throttle:30,1']);
 
@@ -51,11 +52,19 @@ Route::middleware([EnsurePlatformAvailable::class, 'throttle:30,1'])->group(func
     Route::post('/pay/{gateway}/{invoice}/return', PostedReturnController::class)->name('public.pay.return.posted');
 });
 
-Route::post('/webhooks/{gateway}/{invoice}', [WebhookController::class, 'handle'])->name('payments.webhook');
+Route::post('/webhooks/{gateway}/{invoice}', [WebhookController::class, 'handle'])->name('payments.webhook')->middleware('throttle:120,1');
 
 Route::middleware(['signed', 'throttle:20,1'])->group(function (): void {
     Route::get('/unsubscribe', [UnsubscribeController::class, 'show'])->name('email.unsubscribe');
     Route::post('/unsubscribe', [UnsubscribeController::class, 'store'])->name('email.unsubscribe.store');
+});
+
+// Links in subscriber emails, identified by the subscriber's secret token (no ids or addresses).
+Route::middleware('throttle:20,1')->prefix('subscribers')->name('subscribers.')->group(function (): void {
+    Route::get('/unsubscribe/{token}', [SubscriptionController::class, 'show'])->name('unsubscribe')->whereAlphaNumeric('token');
+    Route::post('/unsubscribe/{token}', [SubscriptionController::class, 'unsubscribe'])->name('unsubscribe.store')->whereAlphaNumeric('token');
+    Route::get('/confirm/{token}', [SubscriptionController::class, 'showConfirmation'])->name('confirm')->whereAlphaNumeric('token')->middleware('signed');
+    Route::post('/confirm/{token}', [SubscriptionController::class, 'confirm'])->name('confirm.store')->whereAlphaNumeric('token')->middleware('signed');
 });
 
 Route::middleware([ResolveAgencySubdomain::class])->prefix('impersonate')->name('impersonation.')->group(function (): void {

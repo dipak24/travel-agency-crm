@@ -2,28 +2,89 @@
 
 namespace App\Filament\Portal\Resources\BookingResource\Pages;
 
+use App\Filament\Concerns\ManagesBookingConversation;
+use App\Filament\Concerns\ManagesBookingDocuments;
 use App\Filament\Forms\Components\CountrySelect;
 use App\Filament\Forms\Components\PhoneInput;
 use App\Filament\Portal\Resources\BookingResource;
 use App\Filament\Tenant\Resources\BookingResource as TenantBookingResource;
 use App\Models\Booking;
-use App\Models\BookingDocument;
 use App\Models\Service;
 use App\Services\BookingAddonRequest;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Component;
 use LogicException;
 
 class ViewBooking extends ViewRecord
 {
+    use ManagesBookingConversation, ManagesBookingDocuments;
+
     protected static string $resource = BookingResource::class;
+
+    public function mount(int|string $record): void
+    {
+        parent::mount($record);
+
+        // The thread is part of this page, so opening it reads the replies.
+        $this->markConversationRead();
+    }
+
+    protected function documentUploader(): string
+    {
+        return auth('customer')->user()->email;
+    }
+
+    public function editTravellerAction(): Action
+    {
+        return Action::make('editTraveller')
+            ->label('Edit details')
+            ->icon('heroicon-m-pencil-square')
+            ->size('sm')
+            ->link()
+            ->modalHeading('Traveller details')
+            ->fillForm(fn (array $arguments): array => $this->getRecord()->travelers()->find($arguments['traveller'] ?? null)?->only([
+                'name', 'email', 'mobile_dial_code', 'mobile_number', 'dob', 'nationality_id', 'address',
+            ]) ?? [])
+            ->schema($this->travellerFields())
+            ->action(function (array $arguments, array $data): void {
+                $traveler = $this->getRecord()->travelers()->find($arguments['traveller'] ?? null);
+
+                if ($traveler === null) {
+                    Notification::make()->title('That traveller is not part of this booking.')->danger()->send();
+
+                    return;
+                }
+
+                $traveler->update($data);
+
+                Notification::make()->title('Traveller updated')->success()->send();
+            });
+    }
+
+    /**
+     * @return array<int, Component>
+     */
+    private function travellerFields(): array
+    {
+        return [
+            TextInput::make('name')->label('Full name')->required()->maxLength(255),
+            TextInput::make('email')->email()->required()->maxLength(255),
+            PhoneInput::make('mobile', 'Mobile number'),
+            DatePicker::make('dob')->label('Date of birth')->native(false)->maxDate(today()),
+            PhoneInput::preselectedBy(
+                CountrySelect::make('nationality_id', nationality: true)->label('Nationality')->required(),
+                fn (): array => ['mobile'],
+            ),
+            Textarea::make('address')->limit(500)->rows(2),
+        ];
+    }
 
     protected function getHeaderActions(): array
     {
@@ -40,7 +101,7 @@ class ViewBooking extends ViewRecord
                         ->options(fn (Booking $record): array => TenantBookingResource::serviceOptions($record->package_id))
                         ->searchable()
                         ->required(),
-                    TextInput::make('quantity')->numeric()->integer()->minValue(1)->default(1)->required(),
+                    TextInput::make('quantity')->numeric()->integer()->minValue(1)->maxValue(100)->default(1)->required(),
                 ])
                 ->action(function (Booking $record, array $data): void {
                     $service = Service::query()->where('is_active', true)->find($data['service_id']);
@@ -69,27 +130,24 @@ class ViewBooking extends ViewRecord
             Action::make('addTravelers')
                 ->label('Add travelers')
                 ->icon('heroicon-o-user-plus')
-                ->visible(fn (): bool => $this->managesTravelers())
+                ->visible(fn (Booking $record): bool => $this->travellerPlaces($record) > 0)
                 ->form([
                     Repeater::make('travelers')
+                        ->maxItems(fn (Booking $record): int => max(1, $this->travellerPlaces($record)))
                         ->label('Travelers')
-                        ->schema([
-                            TextInput::make('name')->label('Full name')->required()->maxLength(255),
-                            TextInput::make('email')->email()->required()->maxLength(255),
-                            PhoneInput::make('mobile', 'Mobile number'),
-                            DatePicker::make('dob')->label('Date of birth')->native(false)->maxDate(today()),
-                            PhoneInput::preselectedBy(
-                                CountrySelect::make('nationality_id', nationality: true)->label('Nationality')->required(),
-                                fn (): array => ['mobile'],
-                            ),
-                            Textarea::make('address')->rows(2),
-                        ])
+                        ->schema($this->travellerFields())
                         ->columns(2)
                         ->addActionLabel('Add another traveler')
                         ->minItems(1)
                         ->defaultItems(1),
                 ])
                 ->action(function (Booking $record, array $data): void {
+                    if (count($data['travelers']) > $this->travellerPlaces($record)) {
+                        Notification::make()->title('This booking only has room for '.$this->travellerPlaces($record).' more traveller(s).')->danger()->send();
+
+                        return;
+                    }
+
                     foreach ($data['travelers'] as $traveler) {
                         $record->travelers()->create([
                             'name' => $traveler['name'],
@@ -99,65 +157,16 @@ class ViewBooking extends ViewRecord
                             'dob' => $traveler['dob'] ?? null,
                             'nationality_id' => $traveler['nationality_id'],
                             'address' => $traveler['address'] ?? null,
-                            'document_status' => 'pending',
                         ]);
                     }
 
                     Notification::make()->title('Travelers added')->success()->send();
                 }),
-            Action::make('uploadTravelerDocuments')
-                ->label('Upload traveller documents')
-                ->icon('heroicon-o-document-arrow-up')
-                ->visible(fn (Booking $record): bool => $this->managesTravelers() && $record->travelers()->exists())
-                ->modalDescription('Upload a document for one traveller on this booking. '.BookingDocument::UPLOAD_RULES_HINT)
-                ->form([
-                    Select::make('booking_traveler_id')
-                        ->label('Traveller')
-                        ->options(fn (Booking $record): array => $record->travelers()->orderBy('name')->pluck('name', 'id')->all())
-                        ->required(),
-                    Select::make('doc_type')->label('Document type')
-                        ->options(fn (Booking $record): array => array_intersect_key(BookingDocument::TYPES, array_flip([...$record->requiredDocumentTypes(), 'other'])))
-                        ->required(),
-                    FileUpload::make('files')
-                        ->label('Files')
-                        ->disk('local')
-                        ->directory('booking-documents')
-                        ->visibility('private')
-                        ->multiple()
-                        ->maxFiles(BookingDocument::MAX_OTHER_FILES)
-                        ->required()
-                        ->acceptedFileTypes(BookingDocument::ACCEPTED_MIME_TYPES)
-                        ->minSize(BookingDocument::MIN_SIZE_KB)
-                        ->maxSize(BookingDocument::MAX_SIZE_KB)
-                        ->helperText('Select up to '.BookingDocument::MAX_OTHER_FILES.' files at once. PDF, JPG, PNG — 10 KB to 5 MB each.'),
-                ])
-                ->action(function (Booking $record, array $data): void {
-                    $traveler = $record->travelers()->find($data['booking_traveler_id']);
-
-                    if ($traveler === null) {
-                        Notification::make()->title('That traveller is not part of this booking.')->danger()->send();
-
-                        return;
-                    }
-
-                    $added = BookingDocument::addCustomerUploads(
-                        $record,
-                        [$data['doc_type'] => $data['files'] ?? []],
-                        auth('customer')->user()->email,
-                        $traveler,
-                    );
-
-                    Notification::make()->title("{$traveler->name}: {$added} file(s) uploaded — pending staff review")->success()->send();
-                }),
         ];
     }
 
-    /**
-     * Agencies and group leaders book on behalf of other people, so they manage each traveller's
-     * details and documents themselves.
-     */
-    private function managesTravelers(): bool
+    private function travellerPlaces(Booking $booking): int
     {
-        return in_array(auth('customer')->user()->type, ['agency', 'group_leader'], true);
+        return max(0, $booking->pax_count - $booking->travelers()->count());
     }
 }

@@ -57,7 +57,7 @@ class EmailTemplateResource extends Resource
                     // Transactional emails are always on — only their wording is editable.
                     Select::make('status')
                         ->options(['active' => 'Active', 'draft' => 'Draft', 'archived' => 'Archived'])
-                        ->helperText('Only active templates can be picked for a campaign.')
+                        ->info('Only active templates can be picked for a campaign.')
                         ->default('draft')
                         ->required()
                         ->hidden(fn (?EmailTemplate $record): bool => (bool) $record?->isTransactional()),
@@ -65,7 +65,7 @@ class EmailTemplateResource extends Resource
                         ->required()
                         ->maxLength(255)
                         ->columnSpanFull(),
-                    ContentEditor::make('body_html', links: true)
+                    ContentEditor::make('body_html', links: true)->limit(50000)
                         ->label('Body')
                         ->required(),
                 ])

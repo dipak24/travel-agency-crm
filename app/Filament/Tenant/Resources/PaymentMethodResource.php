@@ -58,7 +58,7 @@ class PaymentMethodResource extends Resource
             Select::make('currency')
                 ->options(fn (?TenantPaymentMethod $record): array => Currencies::options($record?->currency))
                 ->placeholder('Any currency')
-                ->helperText('Leave empty to show this method on invoices in every currency.'),
+                ->info('Leave empty to show this method on invoices in every currency.'),
             TextInput::make('sort_order')->label('Display order')->numeric()->minValue(0)->default(0)->required(),
             Repeater::make('details')
                 ->label('Account details')
@@ -69,9 +69,9 @@ class PaymentMethodResource extends Resource
                 ->columns(2)
                 ->defaultItems(0)
                 ->addActionLabel('Add detail')
-                ->helperText('Rows left without a value are not shown to customers.')
+                ->info('Rows left without a value are not shown to customers.')
                 ->columnSpanFull(),
-            Textarea::make('instructions')->label('Instructions for the customer')->rows(3)->maxLength(2000)->columnSpanFull(),
+            Textarea::make('instructions')->limit(2000)->label('Instructions for the customer')->rows(3)->columnSpanFull(),
             Toggle::make('is_active')->label('Show to customers')->default(true),
         ])->columns(2);
     }

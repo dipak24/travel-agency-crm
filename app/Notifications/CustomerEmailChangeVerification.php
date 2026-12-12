@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Contracts\UnstoredEmail;
 use App\Models\Customer;
 use App\Notifications\Concerns\RendersEmailTemplate;
 use App\Support\TransactionalEmailTypes;
@@ -13,7 +14,7 @@ use Illuminate\Notifications\Notification;
  * Sent to the *requested new* address (an on-demand notifiable) — the customer's email only
  * changes once this link is opened (see App\Services\Auth\CustomerEmailChange).
  */
-class CustomerEmailChangeVerification extends Notification
+class CustomerEmailChangeVerification extends Notification implements UnstoredEmail
 {
     use Queueable, RendersEmailTemplate;
 

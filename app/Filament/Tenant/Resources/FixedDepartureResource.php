@@ -7,6 +7,7 @@ use App\Filament\Tenant\Resources\FixedDepartureResource\Pages;
 use App\Filament\Tenant\Resources\FixedDepartureResource\RelationManagers\BookingsRelationManager;
 use App\Models\FixedDeparture;
 use App\Models\Package;
+use App\Services\BookingSchedule;
 use App\Support\PublicBookingLinks;
 use App\Support\StatusColor;
 use BackedEnum;
@@ -45,7 +46,11 @@ class FixedDepartureResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Select::make('package_id')->relationship('package', 'name')->searchable()->preload()->required()->live(),
+            Select::make('package_id')
+                ->relationship('package', 'name', fn (Builder $query, ?FixedDeparture $record): Builder => $query->where(fn (Builder $package): Builder => $package
+                    ->published()
+                    ->when($record?->package_id, fn (Builder $q, int $id): Builder => $q->orWhere('packages.id', $id))))
+                ->searchable()->preload()->required()->live(),
             ...static::departureFields(fn (Get $get): ?int => filled($get('package_id')) ? Package::query()->whereKey($get('package_id'))->value('duration_days') : null),
         ]);
     }
@@ -60,6 +65,10 @@ class FixedDepartureResource extends Resource
     {
         return [
             DatePicker::make('start_date')->required()
+                ->minDate(fn (?FixedDeparture $record): string => $record?->start_date === null
+                    ? BookingSchedule::tomorrow()
+                    : min($record->start_date->toDateString(), BookingSchedule::tomorrow()))
+                ->validationMessages(['after_or_equal' => 'A departure must start in the future.'])
                 ->live(onBlur: true)
                 ->afterStateUpdated(function (Get $get, Set $set, $state) use ($packageDurationDays): void {
                     $days = (int) app()->call($packageDurationDays, ['get' => $get]);
@@ -68,7 +77,7 @@ class FixedDepartureResource extends Resource
                         $set('end_date', CarbonImmutable::parse($state)->addDays($days - 1)->toDateString());
                     }
                 }),
-            DatePicker::make('end_date')->required()->afterOrEqual('start_date')->helperText('Filled from the package duration.'),
+            DatePicker::make('end_date')->required()->afterOrEqual('start_date')->info('Filled from the package duration.'),
             TextInput::make('total_slots')->numeric()->integer()->minValue(1)->required(),
             TextInput::make('overbooking_buffer')->numeric()->integer()->minValue(0)->default(0)->required(),
             Select::make('status')->options([
@@ -78,7 +87,7 @@ class FixedDepartureResource extends Resource
                 'cancelled' => 'Cancelled',
             ])->default('open')->required(),
             MoneyInput::make('price_override')->label('Price per person (override)')->minValue(0)
-                ->helperText('Leave empty to use the package price.'),
+                ->info('Leave empty to use the package price.'),
         ];
     }
 

@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers\Payments\Concerns;
 
+use App\Contracts\PaymentGateway;
 use App\Models\Invoice;
 use App\Services\PaymentGateways\BankCharges;
 use App\Services\PaymentGateways\PaymentGatewayResolver;
 use Filament\Notifications\Notification;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 use RuntimeException;
 
 /**
@@ -27,7 +30,7 @@ trait HandlesGatewayCheckout
             return redirect()->to($backTo)->with('payment_error', 'This invoice has no outstanding balance.');
         }
 
-        $gatewayInstance = $resolver->for($gateway);
+        $gatewayInstance = $this->gatewayOrAbort($gateway);
 
         if (! $gatewayInstance->isEnabledFor($invoice)) {
             return redirect()->to($backTo)->with('payment_error', 'That payment method is not available for this invoice.');
@@ -36,13 +39,22 @@ trait HandlesGatewayCheckout
         try {
             $bankCharge = app(BankCharges::class)->quote($invoice->tenant_id, $gateway, $amount)['charge'];
             $url = $gatewayInstance->startCheckout($invoice, $amount, $returnUrl, $bankCharge);
-        } catch (RuntimeException $e) {
+        } catch (RuntimeException|HttpClientException $e) {
             Log::error('Payment checkout failed to start.', ['gateway' => $gateway, 'invoice_id' => $invoice->id, 'message' => $e->getMessage()]);
 
-            return redirect()->to($backTo)->with('payment_error', 'Unable to start payment: '.$e->getMessage());
+            return redirect()->to($backTo)->with('payment_error', 'Unable to start the payment. Please try again, or contact us.');
         }
 
         return redirect()->away($url);
+    }
+
+    private function gatewayOrAbort(string $gateway): PaymentGateway
+    {
+        try {
+            return app(PaymentGatewayResolver::class)->for($gateway);
+        } catch (InvalidArgumentException) {
+            abort(404);
+        }
     }
 
     /**
@@ -53,7 +65,7 @@ trait HandlesGatewayCheckout
      */
     private function handleGatewayReturn(Request $request, Invoice $invoice, string $gateway, string $backTo): RedirectResponse
     {
-        $result = app(PaymentGatewayResolver::class)->for($gateway)->handleReturn($request, $invoice);
+        $result = $this->gatewayOrAbort($gateway)->handleReturn($request, $invoice);
 
         [$sessionKey, $message, $status] = match ($result->status) {
             'completed' => ['payment_success', 'Payment received — thank you!', 'success'],

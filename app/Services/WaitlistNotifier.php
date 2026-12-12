@@ -6,6 +6,7 @@ use App\Models\BookingWaitlist;
 use App\Models\TenantUser;
 use App\Notifications\WaitlistSeatAvailable;
 use App\Services\Mail\TenantMailer;
+use Illuminate\Support\Facades\Notification;
 use LogicException;
 
 /**
@@ -26,11 +27,13 @@ class WaitlistNotifier
             throw new LogicException('Only a waiting waitlist entry can be notified.');
         }
 
-        if ($entry->customer === null) {
-            throw new LogicException('This waitlist entry has no customer to notify.');
+        $recipient = $entry->customer ?? (filled($entry->contactEmail()) ? Notification::route('mail', $entry->contactEmail()) : null);
+
+        if ($recipient === null) {
+            throw new LogicException('This waitlist entry has no email address to notify.');
         }
 
-        $delivered = app(TenantMailer::class)->send($entry->tenant_id, $entry->customer, new WaitlistSeatAvailable($entry));
+        $delivered = app(TenantMailer::class)->send($entry->tenant_id, $recipient, new WaitlistSeatAvailable($entry));
 
         if ($delivered) {
             $entry->update([

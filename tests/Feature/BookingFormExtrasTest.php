@@ -3,16 +3,19 @@
 use App\Filament\Tenant\Resources\BookingResource\Pages\CreateBooking;
 use App\Filament\Tenant\Resources\BookingResource\Pages\EditBooking;
 use App\Models\Booking;
-use App\Models\BookingDocument;
 use App\Models\BookingIncludeExclude;
 use App\Models\Customer;
 use App\Models\IncludeExclude;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\TenantUser;
+use App\Notifications\BookingDocumentReviewed;
 use App\Support\TenantContext;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 
@@ -57,36 +60,56 @@ test('syncing rows snapshots catalog items onto the booking, and a later sync re
         ->and($booking->includeExcludes()->where('include_exclude_id', $transfer->id)->exists())->toBeFalse();
 });
 
-test('syncing a document type creates new pending documents and removes ones no longer present', function () {
+test('staff upload, verify, reject and remove a traveller\'s documents', function () {
+    Storage::fake('local');
+    Notification::fake();
     $tenant = bookingExtrasTenant('Northwind Travel', 'northwind-travel');
+    $this->seed();
     app(TenantContext::class)->set($tenant);
-    $booking = Booking::query()->create(['customer_id' => Customer::factory()->create()->id, 'trip_name' => 'Everest Base Camp']);
+    $owner = bookingExtrasOwner($tenant);
+    $customer = Customer::factory()->create();
+    $booking = Booking::query()->create(['customer_id' => $customer->id, 'trip_name' => 'Everest Base Camp']);
+    $traveler = $booking->travelers()->create(['name' => 'Ang Dorje']);
+    Filament::setCurrentPanel('tenant');
 
-    BookingDocument::syncForBookingDocType($booking, 'passport', ['booking-documents/p1.pdf', 'booking-documents/p2.pdf'], 'staff@example.com');
+    $page = Livewire::actingAs($owner, 'tenant')->test(EditBooking::class, ['record' => $booking->getRouteKey()])
+        ->callAction('uploadDocument', data: ['files' => [UploadedFile::fake()->create('passport.pdf', 50, 'application/pdf')]], arguments: ['traveller' => $traveler->id, 'type' => 'passport'])
+        ->assertHasNoActionErrors();
 
-    expect($booking->documents()->where('doc_type', 'passport')->count())->toBe(2)
-        ->and($booking->documents()->where('file_path', 'booking-documents/p1.pdf')->first()->status)->toBe('pending')
-        ->and($booking->documents()->where('file_path', 'booking-documents/p1.pdf')->first()->uploaded_by)->toBe('staff@example.com');
+    $document = $booking->documents()->sole();
 
-    // p2 removed, p3 added — p1 untouched, p2's row disappears, p3's row is new.
-    BookingDocument::syncForBookingDocType($booking, 'passport', ['booking-documents/p1.pdf', 'booking-documents/p3.pdf'], 'staff@example.com');
+    expect($document->booking_traveler_id)->toBe($traveler->id)
+        ->and($document->status)->toBe('uploaded')
+        ->and($document->uploaded_by)->toBe($owner->email);
 
-    $remaining = $booking->documents()->where('doc_type', 'passport')->pluck('file_path')->sort()->values()->all();
-    expect($remaining)->toBe(['booking-documents/p1.pdf', 'booking-documents/p3.pdf']);
+    $page->callAction('rejectDocument', data: ['note' => 'Blurred scan'], arguments: ['document' => $document->id]);
+
+    expect($document->fresh()->only(['status', 'rejection_reason', 'reviewed_by_staff_id']))
+        ->toBe(['status' => 'rejected', 'rejection_reason' => 'Blurred scan', 'reviewed_by_staff_id' => $owner->id]);
+
+    $page->callAction('verifyDocument', arguments: ['document' => $document->id]);
+
+    expect($document->fresh()->only(['status', 'rejection_reason']))->toBe(['status' => 'verified', 'rejection_reason' => null]);
+    Notification::assertSentToTimes($customer, BookingDocumentReviewed::class, 2);
+
+    $page->callAction('deleteDocument', arguments: ['document' => $document->id]);
+
+    expect($booking->documents()->count())->toBe(0);
 });
 
-test('syncing one document type never touches another document type\'s rows', function () {
+test('the person who booked becomes the first traveller, once', function () {
     $tenant = bookingExtrasTenant('Northwind Travel', 'northwind-travel');
     app(TenantContext::class)->set($tenant);
-    $booking = Booking::query()->create(['customer_id' => Customer::factory()->create()->id, 'trip_name' => 'Everest Base Camp']);
+    $customer = Customer::factory()->create(['full_name' => 'Mia Jones', 'passport_no' => 'X1234567']);
+    $booking = Booking::query()->create(['customer_id' => $customer->id, 'trip_name' => 'Everest Base Camp']);
 
-    BookingDocument::syncForBookingDocType($booking, 'passport', ['booking-documents/passport.pdf'], 'staff@example.com');
-    BookingDocument::syncForBookingDocType($booking, 'visa', [], 'staff@example.com');
+    $booking->ensureLeadTraveller();
+    $booking->ensureLeadTraveller();
 
-    expect($booking->documents()->where('doc_type', 'passport')->count())->toBe(1);
+    expect($booking->travelers()->sole()->only(['name', 'passport_no']))->toBe(['name' => 'Mia Jones', 'passport_no' => 'X1234567']);
 });
 
-test('the booking form has a rich-text itinerary field, inclusion and exclusion lists, and per-type upload fields', function () {
+test('the booking form has a rich-text itinerary field, inclusion and exclusion lists, and no upload fields before the first save', function () {
     $tenant = bookingExtrasTenant('Northwind Travel', 'northwind-travel');
     app(TenantContext::class)->set($tenant);
     $owner = bookingExtrasOwner($tenant);
@@ -96,9 +119,7 @@ test('the booking form has a rich-text itinerary field, inclusion and exclusion 
     Livewire::actingAs($owner, 'tenant')->test(CreateBooking::class)
         ->assertFormFieldExists('booked_itinerary')
         ->assertFormFieldExists('inclusion_rows')
-        ->assertFormFieldExists('exclusion_rows')
-        ->assertFormFieldExists('document_files.passport')
-        ->assertFormFieldExists('document_files.visa');
+        ->assertFormFieldExists('exclusion_rows');
 });
 
 test('the itinerary rich text is saved as-is and survives editing without any structured itinerary coupling', function () {

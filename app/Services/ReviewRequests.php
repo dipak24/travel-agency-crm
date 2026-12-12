@@ -10,6 +10,7 @@ use App\Services\Mail\TenantMailer;
 use App\Support\AgencySubdomain;
 use App\Support\TenantContext;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 
 /**
  * Asks customers to review a completed trip on the sites the agency chose
@@ -66,10 +67,15 @@ class ReviewRequests
     {
         $booking->loadMissing('tenant');
 
+        // The link names the booking by a random token, never its database id.
+        if ($booking->review_token === null) {
+            $booking->forceFill(['review_token' => Str::random(40)])->saveQuietly();
+        }
+
         return AgencySubdomain::within($booking->tenant, fn (): string => URL::temporarySignedRoute(
             'public.reviews',
             now()->addDays(self::LINK_VALID_DAYS),
-            ['booking' => $booking->getKey()],
+            ['token' => $booking->review_token],
         ));
     }
 
@@ -82,13 +88,34 @@ class ReviewRequests
             return false;
         }
 
-        $delivered = app(TenantMailer::class)->send($booking->tenant_id, $booking->customer, new ReviewRequest($booking, $this->url($booking)));
+        $delivered = app(TenantMailer::class)->send($booking->tenant_id, $booking->customer, new ReviewRequest($booking, $this->url($booking)), $booking);
 
         if ($delivered) {
             $booking->forceFill(['review_requested_at' => now()])->saveQuietly();
         }
 
         return $delivered;
+    }
+
+    /**
+     * Sends the request only if this booking was never invited. The booking is claimed first, so
+     * the scheduler and a bulk send running together can't both email it.
+     */
+    public function sendOnce(Booking $booking): bool
+    {
+        $claimed = Booking::query()->whereKey($booking->getKey())->whereNull('review_requested_at')->update(['review_requested_at' => now()]);
+
+        if ($claimed === 0) {
+            return false;
+        }
+
+        if ($this->send($booking)) {
+            return true;
+        }
+
+        Booking::query()->whereKey($booking->getKey())->update(['review_requested_at' => null]);
+
+        return false;
     }
 
     /**
@@ -123,7 +150,7 @@ class ReviewRequests
             ->whereHas('customer', fn ($query) => $query->whereNotNull('email'))
             ->with(['customer', 'tenant'])
             ->eachById(function (Booking $booking) use (&$sent): void {
-                $sent += (int) $this->send($booking);
+                $sent += (int) $this->sendOnce($booking);
             });
 
         return $sent;

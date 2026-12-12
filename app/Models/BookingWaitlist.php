@@ -29,6 +29,19 @@ class BookingWaitlist extends Model
         ];
     }
 
+    /**
+     * The person waiting: their customer account when they have one, otherwise what their lead says.
+     */
+    public function contactName(): string
+    {
+        return $this->customer?->full_name ?? $this->lead?->contactName() ?? '';
+    }
+
+    public function contactEmail(): ?string
+    {
+        return $this->customer?->email ?? $this->lead?->email;
+    }
+
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);

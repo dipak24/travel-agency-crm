@@ -146,8 +146,9 @@ class HblGateway implements PaymentGateway
 
     public function handleReturn(Request $request, Invoice $invoice): PaymentReturnResult
     {
-        $orderNo = (string) $request->input('orderNo');
-        $browserStatus = $request->input('status');
+        $orderNo = is_string($request->input('orderNo')) ? $request->input('orderNo') : '';
+        // Only a redirect that says nothing was charged is believed.
+        $browserStatus = in_array($request->input('status'), ['failed', 'cancelled'], true) ? $request->input('status') : null;
         $payment = null;
 
         if ($orderNo !== '') {

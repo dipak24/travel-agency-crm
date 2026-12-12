@@ -37,7 +37,7 @@ class GroupDiscountTierResource extends Resource
     {
         return $schema->components([
             Select::make('package_id')->relationship('package', 'name')->searchable()->preload()
-                ->helperText('Leave empty to apply to every package. A package\'s own tier wins over an all-package tier.'),
+                ->info('Leave empty to apply to every package. A package\'s own tier wins over an all-package tier.'),
             ...static::tierFields(),
         ]);
     }

@@ -60,6 +60,8 @@ class InvoiceResource extends Resource
         return $schema->components([
             Select::make('booking_id')
                 ->relationship('booking', 'trip_name')
+                ->getOptionLabelFromRecordUsing(fn (Booking $record): string => "{$record->booking_number} — {$record->trip_name}")
+                ->searchable(['booking_number', 'trip_name'])
                 ->searchable()
                 ->preload()
                 ->required()
@@ -83,7 +85,7 @@ class InvoiceResource extends Resource
             TextInput::make('invoice_no')
                 ->label('Invoice number')
                 ->readOnly()
-                ->helperText('Auto-generated when the invoice is created.')
+                ->info('Auto-generated when the invoice is created.')
                 ->hiddenOn('create'),
             MoneyInput::make('amount')
                 ->label('Amount')
@@ -152,6 +154,7 @@ class InvoiceResource extends Resource
                 ->color('gray'),
             TextColumn::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state))->sortable(),
             TextColumn::make('booking.trip_name')->label('Booking')->searchable()
+                ->description(fn (Invoice $record): ?string => $record->booking?->booking_number)
                 ->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('due_date')->date()->sortable()
                 ->toggleable(isToggledHiddenByDefault: true),

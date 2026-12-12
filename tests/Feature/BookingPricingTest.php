@@ -79,7 +79,7 @@ test('removing a default inclusion refunds it, adding a default exclusion or cus
         ->toBe(['Removed: Hotel in Kathmandu', 'Added: Porter', 'Added: Farewell dinner']);
 });
 
-test('only approved or booked add-ons count, and a manual adjustment never takes the total below zero', function () {
+test('only approved or booked add-ons count, and a staff discount never takes the total below zero', function () {
     $addons = [
         ['label' => 'Skydiving', 'price' => 20000, 'status' => 'approved'],
         ['label' => 'Rafting', 'price' => 8000, 'status' => 'requested'],
@@ -87,12 +87,12 @@ test('only approved or booked add-ons count, and a manual adjustment never takes
         ['label' => 'Spa', 'price' => 5000, 'status' => 'cancelled'],
     ];
 
-    $quote = $this->pricing->calculate(BookingType::Individual, null, 1, 1, 10000, addons: $addons, manualAdjustment: -2000, manualAdjustmentReason: 'Loyalty');
+    $quote = $this->pricing->calculate(BookingType::Individual, null, 1, 1, 10000, addons: $addons, staffDiscount: 2000, staffDiscountReason: 'Loyalty');
 
     expect($quote->addonsAmount)->toBe(35000)
         ->and($quote->total)->toBe(10000 + 35000 - 2000);
 
-    expect($this->pricing->calculate(BookingType::Individual, null, 1, 1, 10000, manualAdjustment: -50000)->total)->toBe(0);
+    expect($this->pricing->calculate(BookingType::Individual, null, 1, 1, 10000, staffDiscount: 50000)->total)->toBe(0);
 });
 
 test('recalculating a saved booking writes every amount column and the inclusion line totals', function () {

@@ -39,7 +39,7 @@ class IncludeExcludeResource extends Resource
             Select::make('type')
                 ->label('Usually')
                 ->options(['include' => 'Included', 'exclude' => 'Excluded'])
-                ->helperText('A default only — each package decides whether the item is in its price.')
+                ->info('A default only — each package decides whether the item is in its price.')
                 ->required(),
             TextInput::make('title')->required()->maxLength(255),
             MoneyInput::make('unit_price')->label('Unit price')->minValue(0)->default(0)->required(),

@@ -4,7 +4,10 @@ namespace App\Filament\Tenant\Resources;
 
 use App\Enums\LeadOrigin;
 use App\Enums\LeadStatus;
+use App\Filament\Forms\Components\CountrySelect;
+use App\Filament\Forms\Components\PhoneInput;
 use App\Filament\Tenant\Resources\LeadResource\Pages;
+use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\LeadCustomField;
 use App\Models\TenantUser;
@@ -21,6 +24,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -41,11 +45,39 @@ class LeadResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Select::make('customer_id')->relationship('customer', 'full_name')->searchable()->preload(),
+            Select::make('customer_id')
+                ->label('Existing customer')
+                ->relationship('customer', 'full_name')
+                ->searchable()
+                ->preload()
+                ->live()
+                ->info('Leave empty for a new enquiry. A matching email is linked automatically, and an account is only created on conversion.')
+                ->afterStateUpdated(function (mixed $state, Get $get, Set $set): void {
+                    $customer = blank($state) ? null : Customer::query()->find($state);
+
+                    if ($customer === null) {
+                        return;
+                    }
+
+                    foreach (['full_name' => 'full_name', 'email' => 'email', 'country_id' => 'country_of_residence_id', 'mobile_dial_code' => 'mobile_dial_code', 'mobile_number' => 'mobile_number'] as $field => $attribute) {
+                        if (blank($get($field))) {
+                            $set($field, $customer->getAttribute($attribute));
+                        }
+                    }
+                }),
+            TextInput::make('full_name')->label('Full name')->required()->maxLength(255),
+            TextInput::make('email')
+                ->email()
+                ->maxLength(255)
+                ->required(fn (Get $get): bool => blank($get('mobile_number')))
+                ->live(onBlur: true)
+                ->validationMessages(['required' => 'Enter an email address or a mobile number.']),
+            PhoneInput::make('mobile', 'Mobile number'),
+            CountrySelect::make('country_id')->label('Country'),
             Select::make('origin')->options(LeadOrigin::class)->required()->default(LeadOrigin::Manual->value)->live(),
             TextInput::make('source')->maxLength(255)
                 ->required(fn (Get $get): bool => static::isOtherOrigin($get('origin')))
-                ->helperText(fn (Get $get): ?string => static::isOtherOrigin($get('origin')) ? 'Say where this lead came from.' : null),
+                ->info(fn (Get $get): ?string => static::isOtherOrigin($get('origin')) ? 'Say where this lead came from.' : null),
             TextInput::make('destination')->maxLength(255),
             TextInput::make('trip_type')->maxLength(255),
             TextInput::make('pax_count')->numeric()->integer()->minValue(1)->required()->default(1),
@@ -76,7 +108,7 @@ class LeadResource extends Resource
                         ->addActionLabel('Add question'),
                 ])
                 ->columnSpanFull(),
-            Textarea::make('notes')->rows(4)->columnSpanFull(),
+            Textarea::make('notes')->limit(2000)->rows(4)->columnSpanFull(),
         ]);
     }
 
@@ -88,7 +120,16 @@ class LeadResource extends Resource
                 ->badge()
                 ->color(StatusColor::for('new'))
                 ->state(fn (Lead $record): ?string => $record->opened_at === null ? 'New' : null),
-            TextColumn::make('customer.full_name')->label('Customer')->searchable(),
+            TextColumn::make('full_name')
+                ->label('Name')
+                ->state(fn (Lead $record): string => $record->contactName())
+                ->description(fn (Lead $record): ?string => $record->email)
+                ->searchable(['full_name', 'email']),
+            TextColumn::make('customer_id')
+                ->label('Customer')
+                ->badge()
+                ->color('success')
+                ->state(fn (Lead $record): ?string => $record->customer_id === null ? null : 'Customer'),
             TextColumn::make('destination')->searchable(),
             TextColumn::make('origin')->badge()->color('gray')
                 ->formatStateUsing(fn (string $state): string => LeadOrigin::tryFrom($state)?->getLabel() ?? $state),

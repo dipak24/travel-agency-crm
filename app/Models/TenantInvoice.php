@@ -6,6 +6,7 @@ use App\Contracts\PlatformBillingRecord;
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\LogsPlatformActivity;
 use App\Models\Concerns\TracksInvoicePayments;
+use App\Services\TenantSequence;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -98,11 +99,16 @@ class TenantInvoice extends Model implements PlatformBillingRecord
         $tenantSlug = Str::slug($tenant?->slug ?? 'tenant', '');
         $prefix = strtoupper($tenantSlug ?: 'TENANT');
         $year = now()->year;
-        $sequence = static::withoutGlobalScopes()
-            ->where('tenant_id', $this->tenant_id)
-            ->whereYear('created_at', $year)
-            ->count() + 1;
+        $format = fn (int $number): string => sprintf('PB-%s-%s-%04d', $prefix, $year, $number);
 
-        return sprintf('PB-%s-%s-%04d', $prefix, $year, $sequence);
+        return $format(app(TenantSequence::class)->next(
+            (int) $this->tenant_id,
+            'invoice_sequences',
+            "platform-{$year}",
+            fn (int $number): bool => static::withoutGlobalScopes()
+                ->where('tenant_id', $this->tenant_id)
+                ->where('invoice_no', $format($number))
+                ->exists(),
+        ));
     }
 }

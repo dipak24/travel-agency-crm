@@ -145,7 +145,7 @@ class BookingFormState
      *
      * @param  array<string, mixed>  $state
      */
-    public static function quote(array $state): BookingQuote
+    public static function quote(array $state, ?Booking $record = null): BookingQuote
     {
         $rows = self::stateToRows($state[self::INCLUSIONS] ?? [], $state[self::EXCLUSIONS] ?? []);
 
@@ -160,16 +160,25 @@ class BookingFormState
             'status' => (string) ($addon['status'] ?? 'requested'),
         ], $addonRows);
 
-        return app(BookingPricing::class)->calculate(
+        $pricing = app(BookingPricing::class);
+        $packageId = filled($state['package_id'] ?? null) ? (int) $state['package_id'] : null;
+        // The booking's own rates, unless it is new, has moved package or staff asked for today's.
+        $keepsRates = $record !== null && $record->package_id === $packageId && ! ($state['refresh_rates'] ?? false);
+
+        return $pricing->calculate(
             bookingType: self::bookingType($state['booking_type'] ?? null),
-            packageId: filled($state['package_id'] ?? null) ? (int) $state['package_id'] : null,
+            packageId: $packageId,
             pax: (int) ($state['pax_count'] ?? 1),
             days: (int) ($state['duration_days'] ?? 1),
             perPersonPrice: Money::toCents($state['per_person_price'] ?? 0) ?? 0,
             items: $rows,
             addons: $addons,
-            manualAdjustment: Money::toCents($state['manual_adjustment'] ?? 0) ?? 0,
-            manualAdjustmentReason: $state['manual_adjustment_reason'] ?? null,
+            tiers: $keepsRates ? $pricing->tiersFor($record) : null,
+            surcharge: Money::toCents($state['surcharge_amount'] ?? 0) ?? 0,
+            surchargeReason: $state['surcharge_reason'] ?? null,
+            staffDiscount: Money::toCents($state['staff_discount_amount'] ?? 0) ?? 0,
+            staffDiscountReason: $state['staff_discount_reason'] ?? null,
+            promo: $pricing->promoTerms($state['promo_code'] ?? null, $record),
             currency: self::currency(),
         );
     }

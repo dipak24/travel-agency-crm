@@ -2,20 +2,25 @@
 
 namespace App\Services\Mail;
 
+use App\Enums\SubscriberStatus;
 use App\Jobs\SendEmailCampaign;
 use App\Models\Customer;
 use App\Models\EmailCampaign;
 use App\Models\EmailCampaignRecipient;
 use App\Models\EmailTemplate;
 use App\Models\EmailUnsubscribe;
+use App\Models\Lead;
 use App\Models\PlatformEmailTemplate;
 use App\Models\SaasLead;
+use App\Models\Subscriber;
 use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Notifications\CampaignEmail;
+use App\Services\Subscriptions;
 use App\Support\TenantContext;
 use Carbon\CarbonInterface;
 use Filament\Models\Contracts\HasName;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
@@ -40,7 +45,12 @@ class CampaignSender
      * Audience types each owner may target.
      */
     public const AUDIENCES = [
-        EmailCampaign::OWNER_TENANT => ['customers' => 'All customers', 'staff' => 'All active staff'],
+        EmailCampaign::OWNER_TENANT => [
+            'subscribers' => 'Subscribers',
+            'customers' => 'Customers',
+            'staff' => 'Active staff',
+            'leads' => 'Leads (not yet customers)',
+        ],
         EmailCampaign::OWNER_PLATFORM => ['tenants' => 'All active tenants', 'saas_leads' => 'SaaS leads'],
     ];
 
@@ -117,8 +127,45 @@ class CampaignSender
         return app(TenantContext::class)->wrap($tenant, fn (): bool => $this->sendBatchFor($campaign, $tenant));
     }
 
+    /**
+     * The people a tenant campaign can reach for an audience and its filter, within the current
+     * tenant context. Also feeds the "selected people" picker, so both always agree.
+     *
+     * @param  array<string, mixed>  $filter
+     */
+    public function tenantAudienceQuery(string $audience, array $filter = []): ?Builder
+    {
+        return match ($audience) {
+            'subscribers' => Subscriber::query()
+                ->where('status', SubscriberStatus::Active)
+                ->when(! empty($filter['country_ids']), fn (Builder $query) => $query->whereIn('country_id', $filter['country_ids'])),
+            'customers' => Customer::query()
+                ->when(! empty($filter['customer_types']), fn (Builder $query) => $query->whereIn('type', $filter['customer_types'])),
+            'staff' => TenantUser::query()->where('status', 'active'),
+            'leads' => Lead::query()
+                ->whereNull('customer_id')
+                ->whereNotNull('email')
+                ->when(! empty($filter['lead_statuses']), fn (Builder $query) => $query->whereIn('status', $filter['lead_statuses'])),
+            default => null,
+        };
+    }
+
+    /**
+     * A subscriber's link carries their token; anyone else's is signed and carries the address.
+     */
     public function unsubscribeUrl(?int $tenantId, string $email): string
     {
+        $subscriber = $tenantId === null ? null : Subscriber::query()
+            ->withoutGlobalScopes()
+            ->with('tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('email', Str::lower($email))
+            ->first();
+
+        if ($subscriber !== null) {
+            return app(Subscriptions::class)->unsubscribeUrl($subscriber);
+        }
+
         return URL::signedRoute('email.unsubscribe', [
             'scope' => $tenantId ?? 'platform',
             'email' => Str::lower($email),
@@ -161,6 +208,13 @@ class CampaignSender
      */
     private function deliver(EmailCampaign $campaign, ?Tenant $tenant, array $template, EmailCampaignRecipient $recipient): void
     {
+        // They may have unsubscribed after the recipient list was built.
+        if (app(Subscriptions::class)->isSuppressed($campaign->tenant_id, $recipient->email)) {
+            $recipient->update(['status' => 'skipped']);
+
+            return;
+        }
+
         $unsubscribeUrl = $this->unsubscribeUrl($campaign->tenant_id, $recipient->email);
 
         $rendered = app(EmailTemplates::class)->render(
@@ -178,6 +232,7 @@ class CampaignSender
             $campaign->tenant_id,
             Notification::route('mail', $recipient->email),
             new CampaignEmail($rendered, $tenant, $unsubscribeUrl),
+            $recipient,
         );
 
         $recipient->update(['status' => $delivered ? 'sent' : 'failed', 'sent_at' => $delivered ? now() : null]);
@@ -236,15 +291,39 @@ class CampaignSender
     {
         $filter = $campaign->audience_filter ?? [];
 
-        return match ($campaign->audience_type) {
-            'customers' => Customer::query()
-                ->when(! empty($filter['customer_types']), fn ($query) => $query->whereIn('type', $filter['customer_types']))
-                ->get(['id', 'email'])
-                ->map(fn (Customer $customer): array => ['recipient_type' => 'customer', 'recipient_id' => $customer->id, 'email' => $customer->email]),
-            'staff' => TenantUser::query()
-                ->where('status', 'active')
-                ->get(['id', 'email'])
-                ->map(fn (TenantUser $user): array => ['recipient_type' => 'staff', 'recipient_id' => $user->id, 'email' => $user->email]),
+        if ($campaign->isPlatform()) {
+            return $this->platformAudience($campaign->audience_type, $filter);
+        }
+
+        $query = $this->tenantAudienceQuery($campaign->audience_type, $filter);
+
+        if ($query === null) {
+            return collect();
+        }
+
+        if (($filter['selection'] ?? 'all') === 'selected') {
+            $query->whereKey($filter['selected_ids'] ?? []);
+        }
+
+        $type = match ($campaign->audience_type) {
+            'subscribers' => 'subscriber',
+            'customers' => 'customer',
+            'leads' => 'lead',
+            default => 'staff',
+        };
+
+        return $query->get(['id', 'email'])
+            ->map(fn ($person): array => ['recipient_type' => $type, 'recipient_id' => $person->id, 'email' => $person->email])
+            ->toBase();
+    }
+
+    /**
+     * @param  array<string, mixed>  $filter
+     * @return Collection<int, array{recipient_type: string, recipient_id: int, email: ?string}>
+     */
+    private function platformAudience(string $audience, array $filter): Collection
+    {
+        return match ($audience) {
             'tenants' => Tenant::query()
                 ->where('status', '!=', 'suspended')
                 ->get()
@@ -255,11 +334,13 @@ class CampaignSender
                         ->where('tenant_id', $tenant->id)
                         ->orderBy('id')
                         ->value('email'),
-                ]),
+                ])
+                ->toBase(),
             'saas_leads' => SaasLead::query()
                 ->when(! empty($filter['lead_statuses']), fn ($query) => $query->whereIn('status', $filter['lead_statuses']))
                 ->get(['id', 'email'])
-                ->map(fn (SaasLead $lead): array => ['recipient_type' => 'saas_lead', 'recipient_id' => $lead->id, 'email' => $lead->email]),
+                ->map(fn (SaasLead $lead): array => ['recipient_type' => 'saas_lead', 'recipient_id' => $lead->id, 'email' => $lead->email])
+                ->toBase(),
             default => collect(),
         };
     }
@@ -271,10 +352,12 @@ class CampaignSender
             'staff' => TenantUser::query()->withoutGlobalScopes()->find($recipient->recipient_id),
             'tenant' => Tenant::query()->find($recipient->recipient_id),
             'saas_lead' => SaasLead::query()->find($recipient->recipient_id),
+            'subscriber' => Subscriber::query()->withoutGlobalScopes()->find($recipient->recipient_id),
+            'lead' => Lead::query()->withoutGlobalScopes()->find($recipient->recipient_id),
             default => null,
         };
 
-        return ($model instanceof HasName ? $model->getFilamentName() : $model?->name) ?? 'there';
+        return ($model instanceof HasName ? $model->getFilamentName() : ($model?->full_name ?? $model?->name)) ?: 'there';
     }
 
     /**

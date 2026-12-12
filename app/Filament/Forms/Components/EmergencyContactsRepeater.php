@@ -27,7 +27,7 @@ class EmergencyContactsRepeater
                     defaultDialCode: fn (Get $get): ?string => Country::dialCodeFor($get('../../nationality_id'))),
                 Toggle::make('is_primary')
                     ->label('Primary contact')
-                    ->helperText('Called first in an emergency.')
+                    ->info('Called first in an emergency.')
                     ->inline(false)
                     ->live()
                     ->afterStateUpdated(function (Toggle $component, bool $state, Get $get, Set $set): void {

@@ -192,7 +192,7 @@
                     @endif
                     <div>
                         <div class="label">Booking reference</div>
-                        <div class="value">#{{ $booking->id }}</div>
+                        <div class="value">{{ $booking->booking_number }}</div>
                     </div>
                 </div>
             </div>

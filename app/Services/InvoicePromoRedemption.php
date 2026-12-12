@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Booking;
 use App\Models\Invoice;
 use App\Models\PromoCode;
 use Illuminate\Support\Facades\DB;
@@ -39,8 +40,22 @@ class InvoicePromoRedemption
 
         $lineDescription = "Promo code: {$code}";
 
+        // On a priced booking the code belongs to the booking, so both totals stay in step.
+        $booking = $invoice->booking;
+        $booking = $booking !== null && $booking->total_amount > 0 ? $booking : null;
+
+        if ($booking !== null && filled($booking->promo_code)) {
+            throw new LogicException('A promo code has already been applied to this booking.');
+        }
+
         if ($invoice->items()->where('description', $lineDescription)->exists()) {
             throw new LogicException('That promo code has already been applied to this invoice.');
+        }
+
+        if ($booking !== null) {
+            $this->applyToBooking($invoice, $booking, $promo, $lineDescription);
+
+            return $promo;
         }
 
         $discount = $promo->discountOn($invoice->total);
@@ -68,5 +83,46 @@ class InvoicePromoRedemption
         });
 
         return $promo;
+    }
+
+    /**
+     * Records the code on the booking and re-prices it. A draft built from the booking rebuilds
+     * itself; any other invoice has the same amount taken off, up to what is still owed on it.
+     */
+    private function applyToBooking(Invoice $invoice, Booking $booking, PromoCode $promo, string $lineDescription): void
+    {
+        DB::transaction(function () use ($invoice, $booking, $promo, $lineDescription): void {
+            $rebuilt = app(BookingInvoicing::class)->draftFor($booking)?->is($invoice) ?? false;
+            $before = (int) $booking->total_amount;
+
+            $booking->forceFill([
+                'promo_code' => $promo->code,
+                'promo_discount_type' => $promo->discount_type,
+                'promo_discount_value' => $promo->discount_value,
+            ])->save();
+
+            $discount = $before - app(BookingPricing::class)->recalculate($booking)->total;
+
+            if ($discount <= 0) {
+                throw new LogicException('This booking has no balance left to discount.');
+            }
+
+            $invoice->refresh();
+            $invoice->items()->create(['description' => $lineDescription, 'qty' => 1, 'unit_price' => 0, 'total' => 0]);
+
+            if (! $rebuilt) {
+                $reduction = min($discount, max(0, $invoice->balanceDue()));
+                // Its price summary is taken again, to show the code.
+                $invoice->forceFill([
+                    'discount' => $invoice->discount + $reduction,
+                    'total' => max(0, $invoice->total - $reduction),
+                    'booking_breakdown' => null,
+                ])->save();
+            }
+
+            $promo->increment('used_count');
+
+            $invoice->recalculateStatus();
+        });
     }
 }

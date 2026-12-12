@@ -92,7 +92,7 @@ class ReminderSettings extends Page
                     TagsInput::make("{$type}.days_before")
                         ->label('Days before the trip starts')
                         ->placeholder('e.g. 14')
-                        ->helperText('Each number is one reminder. The customer only gets the most recent one that applies, and never the same one twice.')
+                        ->info('Each number is one reminder. The customer only gets the most recent one that applies, and never the same one twice.')
                         ->nestedRecursiveRules(['integer', 'between:1,365'])
                         ->required(fn (Get $get): bool => (bool) $get("{$type}.enabled")),
                 ]))->values()->all(),

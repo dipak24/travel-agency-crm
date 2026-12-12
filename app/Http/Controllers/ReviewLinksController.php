@@ -16,10 +16,14 @@ use Illuminate\Support\Facades\Storage;
  */
 class ReviewLinksController extends Controller
 {
-    public function __invoke(int $booking): View
+    public function __invoke(string $token): View
     {
-        $bookingModel = Booking::query()->withoutGlobalScope(TenantScope::class)->findOrFail($booking);
+        $bookingModel = Booking::query()->withoutGlobalScope(TenantScope::class)->where('review_token', $token)->firstOrFail();
         $tenant = $bookingModel->tenant;
+
+        if ($bookingModel->review_link_opened_at === null) {
+            $bookingModel->forceFill(['review_link_opened_at' => now()])->saveQuietly();
+        }
 
         return app(TenantContext::class)->wrap($tenant, fn (): View => view('reviews.show', [
             'tenant' => $tenant,

@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\PublicLeadPage;
 use App\Models\Tenant;
+use App\Services\BookingSchedule;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 
@@ -87,7 +88,7 @@ class PublicSite
             : null;
 
         return [
-            'start_date' => $startDate instanceof CarbonImmutable && $startDate->toDateString() === $request->query('start_date') && $startDate->isAfter(today())
+            'start_date' => $startDate instanceof CarbonImmutable && $startDate->toDateString() === $request->query('start_date') && $startDate->toDateString() > BookingSchedule::today()
                 ? $startDate->toDateString()
                 : null,
             'pax' => is_string($pax) && ctype_digit($pax) && (int) $pax >= 1

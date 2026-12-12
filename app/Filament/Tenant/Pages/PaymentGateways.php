@@ -122,7 +122,7 @@ class PaymentGateways extends Page
                         TextInput::make('client_secret')->label('Client secret')->password()->revealable()->maxLength(255)
                             ->required(fn (Get $get): bool => (bool) $get('enabled')),
                         TextInput::make('webhook_id')->label('Webhook ID')
-                            ->helperText('From the webhook you configure in your PayPal app to point at this invoice\'s webhook URL.')
+                            ->info('From the webhook you configure in your PayPal app to point at this invoice\'s webhook URL.')
                             ->maxLength(255),
                         ...$this->bankChargeFields(),
                     ])
@@ -159,7 +159,7 @@ class PaymentGateways extends Page
                             ->required(fn (Get $get): bool => (bool) $get('enabled')),
                         Textarea::make('merchant_signing_private_key')
                             ->label('Merchant signing private key')
-                            ->helperText('Base64 key body only, or a full PEM block — either is accepted.')
+                            ->info('Base64 key body only, or a full PEM block — either is accepted.')
                             ->rows(4)->columnSpanFull()
                             ->required(fn (Get $get): bool => (bool) $get('enabled')),
                         Textarea::make('merchant_decryption_private_key')
@@ -212,7 +212,7 @@ class PaymentGateways extends Page
         return [
             TextInput::make('bank_charge_percent')->label('Bank charge')->numeric()->step(0.01)->minValue(0)->maxValue(20)
                 ->default(0)->required()->suffix('%')->columnSpanFull()
-                ->helperText('Added on top of every payment through this provider and paid by the customer, for example 4. Not refunded. 0 means no charge.'),
+                ->info('Added on top of every payment through this provider and paid by the customer, for example 4. Not refunded. 0 means no charge.'),
             $this->customerMessageField(),
         ];
     }
@@ -220,7 +220,7 @@ class PaymentGateways extends Page
     private function customerMessageField(): Textarea
     {
         return Textarea::make('customer_message')->label('Message shown to customers')->rows(2)->maxLength(500)->columnSpanFull()
-            ->helperText('Shown on your public booking page and with this payment option.');
+            ->info('Shown on your public booking page and with this payment option.');
     }
 
     public function savePaypal(): void

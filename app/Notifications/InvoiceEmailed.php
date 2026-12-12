@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Contracts\UnstoredEmail;
 use App\Models\Invoice;
 use App\Notifications\Concerns\RendersEmailTemplate;
 use App\Services\InvoicePdf;
@@ -10,7 +11,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class InvoiceEmailed extends Notification
+class InvoiceEmailed extends Notification implements UnstoredEmail
 {
     use Queueable, RendersEmailTemplate;
 

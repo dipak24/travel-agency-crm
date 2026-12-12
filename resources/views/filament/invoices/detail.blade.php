@@ -57,6 +57,9 @@
             </x-filament::badge>
         </div>
         <p style="margin:6px 0 0;{{ $muted }}">Invoice number: {{ $record->invoice_no }}</p>
+        @if ($record->booking)
+            <p style="margin:2px 0 0;{{ $muted }}">Booking ID: {{ $record->booking->booking_number }}</p>
+        @endif
     </x-filament::section>
 
     @if ($record->purpose === 'gift_voucher_purchase')
@@ -79,6 +82,12 @@
                     <div style="margin-top:2px;font-size:14px;">{{ $record->formattedPhone('purchaser_mobile') ?? '—' }}</div>
                 </div>
             </div>
+        </x-filament::section>
+    @endif
+
+    @if ($breakdown = $record->bookingBreakdown())
+        <x-filament::section heading="Booking price summary">
+            {{ \App\Support\BookingQuote::rowsToHtml($breakdown) }}
         </x-filament::section>
     @endif
 

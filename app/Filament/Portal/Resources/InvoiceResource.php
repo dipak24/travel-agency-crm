@@ -63,7 +63,8 @@ class InvoiceResource extends Resource
                     ->badge()
                     ->color(fn (?string $state): string => $state === 'gift_voucher_purchase' ? 'warning' : 'gray')
                     ->formatStateUsing(fn (?string $state): string => $state === 'gift_voucher_purchase' ? 'Gift voucher' : 'Standard'),
-                TextColumn::make('booking.trip_name')->label('Booking')->placeholder('—'),
+                TextColumn::make('booking.trip_name')->label('Booking')->placeholder('—')
+                    ->description(fn (Invoice $record): ?string => $record->booking?->booking_number),
                 TextColumn::make('created_at')->label('Date')->date()->sortable(),
                 TextColumn::make('total')->label('Amount')->currencyAmount(fn (Invoice $record): string => $record->currency)->sortable(),
                 TextColumn::make('mode')

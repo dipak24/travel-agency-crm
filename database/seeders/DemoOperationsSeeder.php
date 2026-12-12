@@ -149,7 +149,6 @@ class DemoOperationsSeeder extends Seeder
             'end_date' => now()->addMonths(5)->startOfWeek()->addDays($everest->duration_days - 1),
             'pax_count' => 1,
             'status' => 'cancelled',
-            'customer_notes' => 'Changed travel plans.',
         ]);
 
         BookingWaitlist::query()->create([
@@ -216,17 +215,19 @@ class DemoOperationsSeeder extends Seeder
     private function seedLeads(array $customers, TenantUser $staff): void
     {
         $leads = [
-            ['Everest Base Camp', 'public_website', 'website form', 2, 'new', null, 'Asked about October departures.'],
-            ['Annapurna Base Camp', 'whatsapp', 'WhatsApp', 4, 'negotiating', $customers['anna']->id, 'Family of four, wants private guide.'],
-            ['Chitwan safari', 'referral', 'Bikash Rai', 3, 'contacted', null, 'Short add-on after a trek.'],
-            ['Upper Mustang', 'agent', 'Partner agency', 6, 'lost', null, 'Budget too low for restricted-area permits.'],
-            ['Kathmandu Valley tour', 'manual', 'walk-in', 1, 'won', $customers['bikash']->id, 'Converted to a booking.'],
+            ['Everest Base Camp', 'Sarah Mitchell', 'sarah.mitchell@example.com', 'public_website', 'website form', 2, 'new', null, 'Asked about October departures.'],
+            ['Annapurna Base Camp', null, null, 'whatsapp', 'WhatsApp', 4, 'negotiating', $customers['anna']->id, 'Family of four, wants private guide.'],
+            ['Chitwan safari', 'Bikash Rai Jr', 'bikash.jr@example.com', 'referral', 'Bikash Rai', 3, 'contacted', null, 'Short add-on after a trek.'],
+            ['Upper Mustang', 'Tom Keller', 'tom.keller@example.com', 'agent', 'Partner agency', 6, 'lost', null, 'Budget too low for restricted-area permits.'],
+            ['Kathmandu Valley tour', null, null, 'manual', 'walk-in', 1, 'won', $customers['bikash']->id, 'Converted to a booking.'],
         ];
 
-        foreach ($leads as [$destination, $origin, $source, $pax, $status, $customerId, $notes]) {
+        foreach ($leads as [$destination, $name, $email, $origin, $source, $pax, $status, $customerId, $notes]) {
             Lead::query()->updateOrCreate(
                 ['destination' => $destination, 'origin' => $origin],
                 [
+                    // Leads of a known customer take that customer's name and email.
+                    ...array_filter(['full_name' => $name, 'email' => $email]),
                     'customer_id' => $customerId, 'source' => $source, 'trip_type' => 'Trek', 'pax_count' => $pax,
                     'budget_range' => '$1,000 – $2,500 pp', 'status' => $status, 'assigned_staff_id' => $staff->id,
                     'follow_up_date' => in_array($status, ['new', 'contacted', 'negotiating'], true) ? now()->addDays(3) : null,
@@ -267,7 +268,6 @@ class DemoOperationsSeeder extends Seeder
             'booking_id' => $booking->id,
             'name' => $name,
             'email' => $email,
-            'document_status' => 'pending',
         ]);
     }
 

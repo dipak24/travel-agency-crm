@@ -7,17 +7,19 @@ use App\Models\Booking;
 use App\Models\BookingDocument;
 use App\Models\BookingIncludeExclude;
 use App\Models\BookingTraveler;
+use App\Services\BookingInvoicing;
 use App\Services\BookingPricing;
+use App\Support\Money;
 use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Textarea;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -65,6 +67,7 @@ class BookingResource extends Resource
     {
         return $table
             ->columns([
+                TextColumn::make('booking_number')->label('Booking ID')->searchable()->sortable(),
                 TextColumn::make('trip_name')->label('Trip')->searchable()->sortable(),
                 TextColumn::make('start_date')->date()->sortable(),
                 TextColumn::make('end_date')->date()->sortable(),
@@ -80,10 +83,12 @@ class BookingResource extends Resource
         return $schema->components([
             Section::make('Trip overview')
                 ->schema([
+                    TextEntry::make('booking_number')->label('Booking ID')->copyable(),
                     TextEntry::make('trip_name')->label('Trip'),
                     TextEntry::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state)),
                     TextEntry::make('start_date')->date(),
                     TextEntry::make('end_date')->date(),
+                    TextEntry::make('arrival_date')->date()->placeholder('—'),
                     TextEntry::make('pax_count')->label('Travelers'),
                     TextEntry::make('total_amount')->label('Total')->currencyAmount(fn (Booking $record): string => $record->tenant?->currency ?? 'USD'),
                     TextEntry::make('description')->columnSpanFull(),
@@ -100,6 +105,21 @@ class BookingResource extends Resource
                 ])
                 ->visible(fn (Booking $record): bool => $record->per_person_price > 0)
                 ->collapsible()
+                ->columnSpanFull(),
+            Section::make('Payment summary')
+                ->schema(collect(['due' => 'Total', 'paid' => 'Amount paid', 'balance' => 'Remaining balance'])
+                    ->map(fn (string $label, string $key): TextEntry => TextEntry::make("payment_{$key}")
+                        ->label($label)
+                        ->state(fn (Booking $record): string => Money::format(app(BookingInvoicing::class)->paymentSummary($record)[$key], $record->tenant?->currency ?? 'USD')))
+                    ->values()
+                    ->push(TextEntry::make('payment_status')
+                        ->label('Payment status')
+                        ->badge()
+                        ->state(fn (Booking $record): string => app(BookingInvoicing::class)->paymentSummary($record)['status'])
+                        ->color(fn (string $state): string => BookingInvoicing::paymentStatusColor($state)))
+                    ->all())
+                ->columns(4)
+                ->visible(fn (Booking $record): bool => $record->total_amount > 0)
                 ->columnSpanFull(),
             Section::make('Itinerary')
                 ->schema([
@@ -121,29 +141,21 @@ class BookingResource extends Resource
                             TextEntry::make('dob')->label('Date of birth')->date()->placeholder('—'),
                             TextEntry::make('nationality.nationality')->label('Nationality')->placeholder('—'),
                             TextEntry::make('address')->placeholder('—'),
-                            TextEntry::make('document_status')->badge()->color(fn (?string $state): string => StatusColor::for($state)),
-                            TextEntry::make('documents_summary')->label('Documents')
-                                ->state(fn (BookingTraveler $record): string => $record->documents->isEmpty()
-                                    ? 'None uploaded yet'
-                                    : $record->documents
-                                        ->map(fn (BookingDocument $document): string => (BookingDocument::TYPES[$document->doc_type] ?? 'Document')." ({$document->status})")
-                                        ->implode(', ')),
                         ])
                         ->columns(4),
                 ])
-                ->visible(fn (Booking $record): bool => $record->travelers->isNotEmpty())
+                // A lone traveller is the customer themselves.
+                ->visible(fn (Booking $record): bool => $record->travelers->count() > 1 || ($record->pax_count > 1 && $record->travelers->isNotEmpty()))
                 ->columnSpanFull(),
-            // One card per document type, mirroring the tenant booking form's per-type upload
-            // fields. Uploads are add-only (BookingDocument::addCustomerUploads()): customers can't
-            // remove or replace a document staff are reviewing or have approved.
+            // A checklist per traveller, then the booking-wide extras. Uploads are add-only: customers
+            // can't remove or replace a file staff are reviewing or have verified.
             Section::make('Travel documents')
                 ->key('documents')
-                ->description('Upload the documents your trip requires — one file (or several) per document type. '.BookingDocument::UPLOAD_RULES_HINT)
-                ->schema(collect(BookingDocument::TYPES)
-                    ->map(fn (string $label, string $docType): Section => static::documentTypeCard($docType, $label))
-                    ->values()
-                    ->all())
-                ->columns(2)
+                ->description('Upload the documents each traveller needs. '.BookingDocument::UPLOAD_RULES_HINT)
+                ->schema([
+                    View::make('filament.bookings.documents')->columnSpanFull(),
+                    static::documentTypeCard('other', BookingDocument::TYPES['other']),
+                ])
                 ->columnSpanFull(),
             Section::make('Add-ons')
                 ->schema([
@@ -160,13 +172,10 @@ class BookingResource extends Resource
                 ])
                 ->visible(fn (Booking $record): bool => $record->addons->isNotEmpty())
                 ->columnSpanFull(),
-            Section::make('Your note to staff')
-                ->key('note')
-                ->description('Anything our team should know about this trip — dietary needs, seat preferences, questions.')
-                ->afterHeader([static::editNoteAction()])
-                ->schema([
-                    TextEntry::make('customer_notes')->hiddenLabel()->placeholder('You haven\'t left a note yet.'),
-                ])
+            Section::make('Messages and requests')
+                ->key('conversation')
+                ->description('Ask a question or for a change. Everything sent here is kept.')
+                ->schema([View::make('filament.bookings.conversation')])
                 ->columnSpanFull(),
         ]);
     }
@@ -227,6 +236,7 @@ class BookingResource extends Resource
                     ->schema([
                         TextEntry::make('created_at')->label('Uploaded')->since(),
                         TextEntry::make('status')->badge()
+                            ->formatStateUsing(fn (string $state): string => BookingDocument::STATUSES[$state] ?? $state)
                             ->color(fn (string $state): string => StatusColor::for($state)),
                         TextEntry::make('rejection_reason')->label('Reason')
                             ->visible(fn (BookingDocument $record): bool => $record->status === 'rejected')
@@ -253,7 +263,7 @@ class BookingResource extends Resource
             return 'Not uploaded';
         }
 
-        return collect(['approved' => 'approved', 'pending' => 'pending review', 'rejected' => 'rejected'])
+        return collect(['verified' => 'verified', 'uploaded' => 'awaiting review', 'rejected' => 'rejected'])
             ->map(fn (string $label, string $status): ?string => ($count = $documents->where('status', $status)->count()) > 0 ? "{$count} {$label}" : null)
             ->filter()
             ->implode(' · ');
@@ -285,33 +295,14 @@ class BookingResource extends Resource
                     ->acceptedFileTypes(BookingDocument::ACCEPTED_MIME_TYPES)
                     ->minSize(BookingDocument::MIN_SIZE_KB)
                     ->maxSize(BookingDocument::MAX_SIZE_KB)
-                    ->helperText($isOther
+                    ->info($isOther
                         ? BookingDocument::OTHER_UPLOAD_HINT
                         : 'Select one or several files. PDF, JPG, PNG — 10 KB to 5 MB each.'),
             ])
             ->action(function (Booking $record, array $data) use ($docType, $label): void {
                 $added = BookingDocument::addCustomerUploads($record, [$docType => $data['files'] ?? []], auth('customer')->user()->email);
 
-                Notification::make()->title("{$label}: {$added} file(s) uploaded — pending staff review")->success()->send();
-            });
-    }
-
-    public static function editNoteAction(): Action
-    {
-        return Action::make('editNote')
-            ->label(fn (Booking $record): string => filled($record->customer_notes) ? 'Edit note' : 'Add a note')
-            ->icon('heroicon-o-chat-bubble-left-right')
-            ->form([
-                Textarea::make('customer_notes')
-                    ->label('Note to staff')
-                    ->rows(4)
-                    ->maxLength(2000),
-            ])
-            ->fillForm(fn (Booking $record): array => ['customer_notes' => $record->customer_notes])
-            ->action(function (Booking $record, array $data): void {
-                $record->update(['customer_notes' => $data['customer_notes']]);
-
-                Notification::make()->title('Note saved')->success()->send();
+                Notification::make()->title("{$label}: {$added} file(s) uploaded — awaiting verification")->success()->send();
             });
     }
 

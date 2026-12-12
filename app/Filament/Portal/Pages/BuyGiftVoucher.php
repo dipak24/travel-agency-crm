@@ -126,7 +126,7 @@ class BuyGiftVoucher extends Page
                     ->schema([
                         Checkbox::make('send_to_self')
                             ->label('Send to myself')
-                            ->helperText('Uses your purchase info above as the recipient.')
+                            ->info('Uses your purchase info above as the recipient.')
                             ->live()
                             ->columnSpanFull(),
                         Repeater::make('recipients')

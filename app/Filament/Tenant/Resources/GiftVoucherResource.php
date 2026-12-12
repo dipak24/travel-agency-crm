@@ -95,7 +95,7 @@ class GiftVoucherResource extends Resource
                         ->label('Linked customer account')
                         ->relationship('issuedTo', 'full_name')
                         ->disabled()
-                        ->helperText('Only set when the recipient email matches an existing customer account.'),
+                        ->info('Only set when the recipient email matches an existing customer account.'),
                 ])
                 ->columns(2),
         ]);

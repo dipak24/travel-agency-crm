@@ -18,7 +18,7 @@
         @include('public-site.partials.booking-form', [
             'action' => route('public.departures.join', $departure->id),
             'minPax' => 1,
-            'maxPax' => $seats,
+            'maxPax' => min($seats, \App\Services\BookingSchedule::MAX_PAX),
             'currency' => $currency,
             'prefill' => $prefill,
         ])

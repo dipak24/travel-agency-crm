@@ -213,7 +213,7 @@ test('a promo code comes off the trip total and a gift voucher pays towards the 
     $startDate = now()->addMonth()->toDateString();
 
     $this->post(portalUrl($this->tenant, '/book/EBC-10'), travellerForm([
-        'pax_count' => 1, 'start_date' => $startDate, 'arrival_date' => $startDate,
+        'pax_count' => 1, 'start_date' => $startDate, 'arrival_date' => $arrivalDate = now()->addWeeks(2)->toDateString(),
         'promo_code' => 'save10', 'gift_voucher' => 'gv-50',
         'city' => 'Pokhara', 'address' => 'Lakeside 6', 'emergency_contact_full_name' => 'Ram Gurung', 'emergency_contact_mobile_dial_code' => '+977', 'emergency_contact_mobile_number' => '9800000009',
         'notes' => 'Vegetarian',
@@ -224,9 +224,10 @@ test('a promo code comes off the trip total and a gift voucher pays towards the 
 
     // 1000 − 10% promo = 900; 20% deposit = 180, of which the 50 voucher is already paid.
     expect($booking->total_amount)->toBe(90000)
-        ->and($booking->manual_adjustment)->toBe(-10000)
-        ->and($booking->manual_adjustment_reason)->toBe('Promo code SAVE10')
-        ->and($booking->customer_notes)->toBe("Arrival date: {$startDate}\n\nVegetarian")
+        ->and($booking->promo_code)->toBe('SAVE10')
+        ->and($booking->promo_discount_amount)->toBe(10000)
+        ->and($booking->arrival_date->toDateString())->toBe($arrivalDate)
+        ->and($booking->messages()->sole()->only(['sender_type', 'body']))->toBe(['sender_type' => 'customer', 'body' => 'Vegetarian'])
         ->and($invoice->total)->toBe(18000)
         ->and($invoice->balanceDue())->toBe(13000)
         ->and($invoice->status)->toBe('partially_paid')

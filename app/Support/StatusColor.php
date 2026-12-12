@@ -14,12 +14,12 @@ class StatusColor
      * @var array<string, list<string>>
      */
     private const MAP = [
-        'info' => ['new', 'issued', 'ongoing', 'scheduled', 'demo_scheduled', 'queued', 'sending', 'notified', 'received', 'unredeemed'],
+        'info' => ['new', 'issued', 'ongoing', 'scheduled', 'demo_scheduled', 'queued', 'sending', 'notified', 'received', 'unredeemed', 'uploaded'],
         'primary' => ['contacted'],
         'warning' => ['pending', 'waiting', 'negotiating', 'partially_paid', 'partially_redeemed', 'past_due', 'refunded', 'full', 'requested', 'trial', 'trialing'],
-        'success' => ['won', 'confirmed', 'completed', 'paid', 'active', 'approved', 'published', 'converted', 'sent', 'open', 'verified', 'redeemed', 'booked'],
+        'success' => ['won', 'confirmed', 'completed', 'paid', 'active', 'approved', 'published', 'converted', 'sent', 'opened', 'open', 'verified', 'redeemed', 'booked'],
         'danger' => ['lost', 'cancelled', 'overdue', 'failed', 'declined', 'rejected', 'suspended'],
-        'gray' => ['draft', 'inactive', 'archived', 'expired', 'voided', 'closed', 'removed'],
+        'gray' => ['draft', 'not_sent', 'skipped', 'unsubscribed', 'inactive', 'archived', 'expired', 'voided', 'closed', 'removed'],
     ];
 
     public static function for(BackedEnum|string|null $status): string

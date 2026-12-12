@@ -94,7 +94,7 @@ class WebsiteSettings extends Page
                 ->schema([
                     Toggle::make('is_active')
                         ->label('Website published')
-                        ->helperText('While unpublished, the public API returns no site details for your agency.'),
+                        ->info('While unpublished, the public API returns no site details for your agency.'),
                     Placeholder::make('default_address')
                         ->label('Your website address')
                         ->content(fn (): string => AgencySubdomain::rootFor(auth('tenant')->user()->tenant)),
@@ -105,7 +105,7 @@ class WebsiteSettings extends Page
                     Select::make('theme.template')->label('Theme')->options(PublicLeadPage::THEMES)->required(),
                     ColorPicker::make('theme.accent_color')->label('Accent colour')
                         ->regex('/^#[0-9a-fA-F]{6}$/')
-                        ->helperText('Optional — defaults to your brand colour.'),
+                        ->info('Optional — defaults to your brand colour.'),
                     TextInput::make('theme.hero_title')->label('Headline')->maxLength(120),
                     TextInput::make('theme.hero_subtitle')->label('Tagline')->maxLength(255),
                 ])
@@ -116,12 +116,12 @@ class WebsiteSettings extends Page
                     TextInput::make('contact_settings.website_url')->label('Marketing website')
                         ->url()->regex('/^https?:\/\//i')->maxLength(255)
                         ->placeholder('https://www.youragency.com')
-                        ->helperText('Your main website. Your logo on the booking pages links back to it.')
+                        ->info('Your main website. Your logo on the booking pages links back to it.')
                         ->columnSpanFull(),
                     TextInput::make('contact_settings.terms_url')->label('Terms & conditions page')
                         ->url()->regex('/^https?:\/\//i')->maxLength(255)
                         ->placeholder('https://www.youragency.com/terms-and-conditions')
-                        ->helperText('The booking and gift voucher pages link "terms and conditions" to this page on your marketing site.')
+                        ->info('The booking and gift voucher pages link "terms and conditions" to this page on your marketing site.')
                         ->columnSpanFull(),
                     TextInput::make('contact_settings.email')->label('Email')->email()->maxLength(255),
                     PhoneInput::make('contact_settings.phone', 'Phone'),
@@ -147,20 +147,20 @@ class WebsiteSettings extends Page
                 ))
                 ->schema([
                     Toggle::make('booking_settings.trip_booking')->label('Trip booking')
-                        ->helperText('Travellers book a package on their own dates (private group or individual) from its booking link.'),
+                        ->info('Travellers book a package on their own dates (private group or individual) from its booking link.'),
                     Toggle::make('booking_settings.group_joining')->label('Group departure joining')
-                        ->helperText('Travellers join a fixed departure and take seats.'),
+                        ->info('Travellers join a fixed departure and take seats.'),
                     Toggle::make('booking_settings.gift_vouchers')->label('Gift voucher purchase'),
                     TextInput::make('booking_settings.deposit_percent')
                         ->label('Minimum to pay when booking')
                         ->numeric()->integer()->minValue(1)->maxValue(100)->required()
                         ->suffix('%')
-                        ->helperText('The smallest share of the trip price a traveller can pay when booking online. Send the balance later with a payment link.'),
+                        ->info('The smallest share of the trip price a traveller can pay when booking online. Send the balance later with a payment link.'),
                     TagsInput::make('booking_settings.payment_options')
                         ->label('Payment options offered (%)')
                         ->placeholder('Add a percentage')
                         ->nestedRecursiveRules(['integer', 'min:1', 'max:100'])
-                        ->helperText('Travellers can choose any of these that is above the minimum. The minimum and 100% are always offered.'),
+                        ->info('Travellers can choose any of these that is above the minimum. The minimum and 100% are always offered.'),
                     TextEntry::make('departures_widget')
                         ->label('Group departures widget')
                         ->state(fn (): string => PublicBookingLinks::widgetSnippet(auth('tenant')->user()->tenant))

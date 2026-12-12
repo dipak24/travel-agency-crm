@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
-    <title>Unsubscribe — {{ $senderName }}</title>
+    <title>Email preferences — {{ $senderName }}</title>
     <style>
         :root { color-scheme: light; }
         body {
@@ -43,7 +43,19 @@
     <div class="card">
         <div class="sender">{{ $senderName }}</div>
 
-        @if ($unsubscribed)
+        @if (($intent ?? 'unsubscribe') === 'subscribe')
+            @if ($unsubscribed)
+                <h1>You're subscribed</h1>
+                <p class="alert">{{ $email }} will receive news and offers from {{ $senderName }} again.</p>
+            @else
+                <h1>Subscribe again?</h1>
+                <p>{{ $email }} will receive news and offers from {{ $senderName }}.</p>
+                <form method="POST" action="{{ $actionUrl }}">
+                    @csrf
+                    <button type="submit">Confirm my subscription</button>
+                </form>
+            @endif
+        @elseif ($unsubscribed)
             <h1>You're unsubscribed</h1>
             <p class="alert">{{ $email }} will no longer receive marketing emails from {{ $senderName }}.</p>
             <p>You'll still receive emails about your own bookings and invoices.</p>

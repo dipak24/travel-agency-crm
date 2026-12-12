@@ -13,7 +13,7 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-test('descriptions accept 500 words and reject 501', function (string $page) {
+test('a description accepts its character limit and rejects one more', function (string $page, int $limit) {
     $tenant = Tenant::query()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']);
     $this->seed();
     app(TenantContext::class)->set($tenant);
@@ -22,11 +22,14 @@ test('descriptions accept 500 words and reject 501', function (string $page) {
     Filament::setCurrentPanel('tenant');
 
     Livewire::actingAs($owner, 'tenant')->test($page)
-        ->set('data.description', trim(str_repeat('word ', 501)))
+        ->set('data.description', str_repeat('a', $limit + 1))
         ->call('create')
-        ->assertHasFormErrors(['description'])
-        ->assertSee('may not be longer than 500 words (currently 501)')
-        ->set('data.description', trim(str_repeat('word ', 500)))
+        ->assertHasFormErrors(['description' => 'max'])
+        ->set('data.description', str_repeat('a', $limit))
         ->call('create')
         ->assertHasNoFormErrors(['description']);
-})->with([CreatePackage::class, CreateIncludeExclude::class, CreateService::class]);
+})->with([
+    'package' => [CreatePackage::class, 3000],
+    'include / exclude item' => [CreateIncludeExclude::class, 2000],
+    'service' => [CreateService::class, 2000],
+]);

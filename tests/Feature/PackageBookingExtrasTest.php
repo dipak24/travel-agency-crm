@@ -3,6 +3,7 @@
 use App\Enums\BookingType;
 use App\Filament\Tenant\Resources\BookingResource;
 use App\Filament\Tenant\Resources\BookingResource\BookingFormState;
+use App\Filament\Tenant\Resources\BookingResource\Pages\EditBooking;
 use App\Filament\Tenant\Resources\PackageResource\PackageFormState;
 use App\Filament\Tenant\Resources\PackageResource\Pages\CreatePackage;
 use App\Filament\Tenant\Resources\PackageResource\Pages\EditPackage;
@@ -24,7 +25,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 
 uses(RefreshDatabase::class);
 
@@ -162,13 +162,27 @@ test('staff can download only documents that belong to the booking', function ()
     Storage::fake('local');
     Storage::disk('local')->put('booking-documents/mine.pdf', 'pdf');
     Storage::disk('local')->put('booking-documents/theirs.pdf', 'pdf');
+    $this->seed();
+    app(TenantContext::class)->set($this->tenant);
+    $owner = TenantUser::factory()->create(['tenant_id' => $this->tenant->id]);
+    $owner->assignRole(Role::query()->where('name', 'Tenant Owner')->where('guard_name', 'tenant')->where('team_id', $this->tenant->id)->firstOrFail());
+    Filament::setCurrentPanel('tenant');
     $booking = Booking::factory()->create();
-    $otherBooking = Booking::factory()->create();
-    $booking->documents()->create(['doc_type' => 'passport', 'file_path' => 'booking-documents/mine.pdf', 'status' => 'pending', 'uploaded_by' => 'staff']);
-    $otherBooking->documents()->create(['doc_type' => 'passport', 'file_path' => 'booking-documents/theirs.pdf', 'status' => 'pending', 'uploaded_by' => 'staff']);
+    $mine = $booking->documents()->create(['doc_type' => 'passport', 'file_path' => 'booking-documents/mine.pdf', 'status' => 'uploaded', 'uploaded_by' => 'staff']);
+    $theirs = Booking::factory()->create()->documents()->create(['doc_type' => 'passport', 'file_path' => 'booking-documents/theirs.pdf', 'status' => 'uploaded', 'uploaded_by' => 'staff']);
 
-    expect(BookingResource::downloadDocument($booking, 'booking-documents/mine.pdf'))->toBeInstanceOf(StreamedResponse::class)
-        ->and(BookingResource::downloadDocument($booking, 'booking-documents/theirs.pdf'))->toBeNull();
+    Livewire::actingAs($owner, 'tenant')->test(EditBooking::class, ['record' => $booking->getRouteKey()])
+        ->callAction('downloadDocument', arguments: ['document' => $mine->id])
+        ->assertFileDownloaded('mine.pdf')
+        ->callAction('verifyDocument', arguments: ['document' => $theirs->id])
+        ->assertNotified('That document is not part of this booking.')
+        ->callAction('downloadDocument', arguments: ['document' => $theirs->id])
+        ->assertNotified('That file is not available.')
+        ->callAction('rejectDocument', data: ['note' => ''], arguments: ['document' => $mine->id])
+        ->assertHasActionErrors(['note']);
+
+    expect($theirs->fresh()->status)->toBe('uploaded')
+        ->and($mine->fresh()->status)->toBe('uploaded');
 });
 
 test('other documents are always optional and capped at five booking-level files', function () {

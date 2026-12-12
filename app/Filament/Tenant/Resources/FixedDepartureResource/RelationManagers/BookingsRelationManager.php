@@ -24,6 +24,7 @@ class BookingsRelationManager extends RelationManager
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('customer')->withCount('travelers'))
             ->columns([
+                TextColumn::make('booking_number')->label('Booking ID')->searchable(),
                 TextColumn::make('customer.full_name')->label('Customer')
                     ->description(fn (Booking $record): string => collect([$record->customer?->email, $record->customer?->formattedPhone('mobile')])->filter()->implode(' · ')),
                 TextColumn::make('pax_count')->label('Pax'),

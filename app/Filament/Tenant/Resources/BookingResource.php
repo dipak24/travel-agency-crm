@@ -2,61 +2,42 @@
 
 namespace App\Filament\Tenant\Resources;
 
-use App\Filament\Forms\Components\WholeNumberInput;
-use App\Enums\BookingStatus;
 use App\Enums\BookingType;
-use App\Enums\DocumentType;
-use App\Enums\PricingUnit;
-use App\Filament\Forms\Components\ContentEditor;
-use App\Filament\Forms\Components\MoneyInput;
+use App\Filament\Forms\Components\FormTabs;
 use App\Filament\Tenant\Resources\BookingResource\BookingFormState;
 use App\Filament\Tenant\Resources\BookingResource\Pages;
-use App\Filament\Tenant\Resources\BookingResource\RelationManagers\PaymentsRelationManager;
-use App\Filament\Tenant\Resources\BookingResource\RelationManagers\TravelersRelationManager;
+use App\Filament\Tenant\Resources\BookingResource\Schemas\AddonsTab;
+use App\Filament\Tenant\Resources\BookingResource\Schemas\BookingInformationTab;
+use App\Filament\Tenant\Resources\BookingResource\Schemas\ConversationTab;
+use App\Filament\Tenant\Resources\BookingResource\Schemas\DocumentsTab;
+use App\Filament\Tenant\Resources\BookingResource\Schemas\IncludesExcludesTab;
+use App\Filament\Tenant\Resources\BookingResource\Schemas\PaymentSummaryTab;
 use App\Models\Booking;
-use App\Models\BookingDocument;
-use App\Models\BookingIncludeExclude;
-use App\Models\BookingTraveler;
 use App\Models\Customer;
 use App\Models\FixedDeparture;
-use App\Models\IncludeExclude;
 use App\Models\Package;
+use App\Models\PromoCode;
 use App\Models\Service;
+use App\Services\BookingCancellation;
 use App\Services\BookingPricing;
 use App\Services\BookingSchedule;
-use App\Services\FixedDepartureCapacity;
 use App\Support\Money;
 use BackedEnum;
-use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Hidden;
-use Filament\Forms\Components\Repeater;
-use Filament\Forms\Components\Repeater\TableColumn;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
-use Filament\Forms\Components\ToggleButtons;
-use Filament\Infolists\Components\TextEntry;
 use Filament\Resources\Resource;
-use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 class BookingResource extends Resource
@@ -72,471 +53,56 @@ class BookingResource extends Resource
     protected static ?int $navigationSort = 5;
 
     /**
-     * @return array<string, string>
+     * Bookings with a customer message nobody on the staff has read.
      */
-    public static function documentTypes(): array
+    public static function getNavigationBadge(): ?string
     {
-        return BookingDocument::TYPES;
+        $count = static::getEloquentQuery()
+            ->whereHas('messages', fn (Builder $messages): Builder => $messages->unreadByStaff())
+            ->count();
+
+        return $count > 0 ? (string) $count : null;
+    }
+
+    public static function getNavigationBadgeColor(): string
+    {
+        return 'danger';
     }
 
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            static::tripSection(),
-            Section::make('Itinerary')
-                ->description('Copied from the package when you pick one. Change it freely for this booking — the package itself is not affected.')
-                ->schema([
-                    ContentEditor::make('booked_itinerary')
-                        ->label(''),
-                ])
-                ->collapsible()
-                ->columnSpanFull(),
-            static::lineItemsSection(BookingFormState::INCLUSIONS),
-            static::lineItemsSection(BookingFormState::EXCLUSIONS),
-            static::addonsSection(),
-            static::documentRequirementsSection(),
-            Section::make('Upload travel documents')
-                ->description('Upload per document type. '.BookingDocument::UPLOAD_RULES_HINT.' "Other documents" takes up to '.BookingDocument::MAX_OTHER_FILES.' files.')
-                ->schema(collect(static::documentTypes())
-                    ->map(fn (string $label, string $docType): FileUpload => FileUpload::make("document_files.{$docType}")
-                        ->label($docType === DocumentType::Other->value ? "{$label} (optional)" : $label)
-                        ->disk('local')
-                        ->directory('booking-documents')
-                        ->visibility('private')
-                        ->multiple()
-                        ->maxFiles($docType === DocumentType::Other->value ? BookingDocument::MAX_OTHER_FILES : null)
-                        ->acceptedFileTypes(BookingDocument::ACCEPTED_MIME_TYPES)
-                        ->minSize(BookingDocument::MIN_SIZE_KB)
-                        ->maxSize(BookingDocument::MAX_SIZE_KB)
-                        ->helperText($docType === DocumentType::Other->value
-                            ? BookingDocument::OTHER_UPLOAD_HINT
-                            : 'Select one or several files. PDF, JPG, PNG — 10 KB to 5 MB each.')
-                        ->afterStateHydrated(function (FileUpload $component, ?Model $record) use ($docType): void {
-                            $component->state($record?->documents()->where('doc_type', $docType)->whereNull('booking_traveler_id')->pluck('file_path')->all() ?? []);
-                        })
-                        ->dehydrated(false))
-                    ->values()
-                    ->all())
-                ->columns(2)
-                ->collapsible()
-                ->columnSpanFull(),
-            Section::make('Uploaded documents — review')
-                ->description('Approve, reject or download an uploaded document. New files are added above, per document type.')
-                ->schema([
-                    Repeater::make('documents')
-                        ->relationship('documents')
-                        ->label('')
-                        ->schema([
-                            Select::make('doc_type')
-                                ->label('Type')
-                                ->options(static::documentTypes())
-                                ->disabled()
-                                ->dehydrated(),
-                            Hidden::make('booking_traveler_id'),
-                            FileUpload::make('file_path')
-                                ->label('File')
-                                ->disk('local')
-                                ->directory('booking-documents')
-                                ->visibility('private')
-                                ->disabled()
-                                ->dehydrated(),
-                            Select::make('status')->options([
-                                'pending' => 'Pending',
-                                'approved' => 'Approved',
-                                'rejected' => 'Rejected',
-                            ])->default('pending')->required(),
-                            TextInput::make('rejection_reason')->label('Rejection reason')->maxLength(255),
-                        ])
-                        ->itemLabel(fn (array $state): ?string => (static::documentTypes()[$state['doc_type'] ?? ''] ?? 'Document')
-                            .(filled($state['booking_traveler_id'] ?? null)
-                                ? ' — '.BookingTraveler::query()->whereKey($state['booking_traveler_id'])->value('name')
-                                : ''))
-                        ->extraItemActions([
-                            Action::make('download')
-                                ->icon('heroicon-o-arrow-down-tray')
-                                ->tooltip('Download')
-                                ->action(function (array $arguments, Repeater $component): ?StreamedResponse {
-                                    $filePath = $component->getRawItemState($arguments['item'])['file_path'] ?? null;
-                                    $filePath = is_array($filePath) ? reset($filePath) : $filePath;
-
-                                    return static::downloadDocument($component->getRecord(), $filePath);
-                                }),
-                        ])
-                        ->addable(false)
-                        ->deletable(false)
-                        ->reorderable(false)
-                        ->defaultItems(0)
-                        ->columns(4)
-                        ->columnSpanFull(),
-                ])
-                ->collapsible()
-                ->columnSpanFull(),
-            static::priceSummarySection(),
+            FormTabs::make('Booking')
+                ->tabs([
+                    FormTabs::tab('information', 'Booking Information')->schema(BookingInformationTab::components()),
+                    FormTabs::tab('inclusions', 'Includes / Excludes')->schema(IncludesExcludesTab::components()),
+                    FormTabs::tab('add-ons', 'Add-ons')->schema(AddonsTab::components()),
+                    FormTabs::tab('documents', 'Documents')->schema(DocumentsTab::components()),
+                    FormTabs::tab('conversation', 'Conversation')->schema(ConversationTab::components()),
+                    FormTabs::tab('payment', 'Payment Summary')->schema(PaymentSummaryTab::components()),
+                ]),
         ]);
-    }
-
-    /**
-     * Booking type, customer, package/departure, dates and pax. Picking a package fills the trip
-     * name, duration, price, itinerary, inclusion/exclusion lists and document requirements;
-     * picking a departure fills its dates and price.
-     */
-    private static function tripSection(): Section
-    {
-        $isFixedGroup = fn (Get $get): bool => BookingFormState::bookingType($get('booking_type')) === BookingType::FixedGroup;
-
-        return Section::make('Trip')
-            ->schema([
-                ToggleButtons::make('booking_type')
-                    ->label('Booking type')
-                    ->options(BookingType::class)
-                    ->default(BookingType::Individual->value)
-                    ->inline()
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(function (Get $get, Set $set): void {
-                        if (BookingFormState::bookingType($get('booking_type')) !== BookingType::FixedGroup) {
-                            $set('fixed_departure_id', null);
-                        }
-                    })
-                    ->columnSpanFull(),
-                Select::make('customer_id')
-                    ->relationship('customer', 'full_name')
-                    ->searchable()
-                    ->preload()
-                    ->required()
-                    ->createOptionForm(CustomerResource::quickCreateSchema())
-                    ->createOptionAction(fn (Action $action) => $action
-                        ->visible(fn (): bool => (bool) auth('tenant')->user()?->can('create', Customer::class))
-                        ->modalHeading('Add guest customer')),
-                Select::make('fixed_departure_id')
-                    ->label('Fixed departure')
-                    ->options(fn (?Booking $record): array => static::departureOptions($record))
-                    ->searchable()
-                    ->visible($isFixedGroup)
-                    ->required($isFixedGroup)
-                    ->helperText('The departure sets the package, price, days and dates.')
-                    ->live()
-                    ->afterStateUpdated(fn (Get $get, Set $set, $state) => static::fillFromDeparture($get, $set, $state)),
-                TextEntry::make('departure_package')
-                    ->label('Package')
-                    ->state(fn (Get $get): ?string => filled($get('package_id')) ? Package::query()->whereKey($get('package_id'))->value('name') : null)
-                    ->placeholder('Choose a departure')
-                    ->visible($isFixedGroup),
-                Select::make('package_id')
-                    ->label('Package')
-                    ->options(fn (): array => static::packageOptions())
-                    ->searchable()
-                    ->hidden($isFixedGroup)
-                    ->helperText('Optional. Choosing a package fills the details below and replaces the inclusion/exclusion lists. If the trip isn\'t in your packages, leave this empty and type its name below.')
-                    ->live()
-                    ->afterStateUpdated(fn (Get $get, Set $set, $state) => static::fillFromPackage($get, $set, $state)),
-                TextInput::make('trip_name')->required()->maxLength(255),
-                DatePicker::make('start_date')
-                    ->label('Trip start date')
-                    ->required(fn (Get $get): bool => ! $isFixedGroup($get))
-                    ->rules(fn (string $operation): array => $operation === 'create' ? ['after:today'] : [])
-                    ->validationMessages(['after' => 'The trip must start in the future.'])
-                    ->disabled($isFixedGroup)
-                    ->dehydrated()
-                    ->live(onBlur: true)
-                    ->afterStateUpdated(fn (Get $get, Set $set) => static::fillEndDate($get, $set)),
-                WholeNumberInput::make('duration_days')
-                    ->label('Days')
-                    ->maxValue(365)
-                    ->required()
-                    ->disabled($isFixedGroup)
-                    ->dehydrated()
-                    ->live(onBlur: true)
-                    ->afterStateUpdated(fn (Get $get, Set $set) => static::fillEndDate($get, $set)),
-                DatePicker::make('end_date')
-                    ->label('Trip end date')
-                    ->helperText('Start date + days.')
-                    ->disabled()
-                    ->dehydrated(),
-                TextInput::make('pax_count')
-                    ->label('Travellers (pax)')
-                    ->numeric()->integer()->minValue(1)->required()->default(1)
-                    ->helperText(fn (Get $get): ?string => static::seatsHint($get('fixed_departure_id')))
-                    ->live(onBlur: true),
-                MoneyInput::make('per_person_price')
-                    ->label('Price per person')
-                    ->minValue(0)
-                    ->default(0)
-                    ->helperText(fn (Get $get): string => $isFixedGroup($get)
-                        ? 'Set by the departure. Use a manual adjustment below for a special rate.'
-                        : 'From the package. Change it only for a negotiated rate.')
-                    ->readOnly($isFixedGroup)
-                    ->live(onBlur: true),
-                Select::make('status')->options(BookingStatus::class)->default(BookingStatus::Pending->value)->required(),
-                Textarea::make('description')->rows(3)->columnSpanFull(),
-                Textarea::make('customer_notes')
-                    ->label('Customer\'s note to staff')
-                    ->rows(3)
-                    ->disabled()
-                    ->dehydrated(false)
-                    ->visibleOn('edit')
-                    ->helperText('Read-only — written by the customer from their portal.')
-                    ->columnSpanFull(),
-            ])
-            ->columns(3)
-            ->columnSpanFull();
-    }
-
-    /**
-     * "Inclusions" lists what the package covers — untick an item to take it out (and refund it).
-     * "Exclusions" lists what it doesn't — tick an item to add it to this trip (and charge it).
-     * Both accept custom items for this booking only.
-     */
-    /**
-     * A row copied from the package (it has the package's included/excluded default), as opposed
-     * to a catalog item or custom line CST added to this booking only.
-     */
-    private static function isPackageRow(Get $get): bool
-    {
-        return ! in_array($get('default_included'), [null, ''], true);
-    }
-
-    /**
-     * The booking's inclusions or exclusions as a table, like the package form: rows copied from the
-     * package, plus any catalog item or custom line CST adds for this booking. A catalog row keeps
-     * the catalog's title and unit; its price can change for this booking. A custom row is typed in.
-     */
-    private static function lineItemsSection(string $statePath): Section
-    {
-        $isInclusions = $statePath === BookingFormState::INCLUSIONS;
-
-        return Section::make($isInclusions ? 'Inclusions' : 'Exclusions')
-            ->description(($isInclusions
-                ? 'Covered by the package price. Untick an item this customer doesn\'t need — the price drops by its cost.'
-                : 'Not covered by the package price. Tick an item to add it to this trip — the price goes up by its cost.')
-                .' Pick more items from the Include / Exclude catalog, or leave "Custom item" to type your own line for this booking.')
-            ->schema([
-                Repeater::make($statePath)
-                    ->hiddenLabel()
-                    ->table([
-                        TableColumn::make('Catalog item')->width('220px'),
-                        TableColumn::make('Item')->markAsRequired(),
-                        TableColumn::make($isInclusions ? 'Included' : 'Add to trip')->width('100px'),
-                        TableColumn::make('Unit price')->width('160px'),
-                        TableColumn::make('Per')->width('190px'),
-                        TableColumn::make('Price effect')->width('150px'),
-                    ])
-                    ->schema([
-                        Hidden::make('default_included'),
-                        Hidden::make('description'),
-                        Select::make('include_exclude_id')
-                            ->hiddenLabel()
-                            ->options(fn (): array => IncludeExclude::query()->orderBy('sort_order')->pluck('title', 'id')->all())
-                            ->searchable()
-                            ->placeholder('Custom item')
-                            ->disabled(fn (Get $get): bool => static::isPackageRow($get))
-                            ->live()
-                            ->afterStateUpdated(function (Set $set, $state): void {
-                                $item = filled($state) ? IncludeExclude::query()->find($state) : null;
-
-                                if ($item !== null) {
-                                    $set('title', $item->title);
-                                    $set('description', $item->description);
-                                    $set('unit_price', Money::toDecimal($item->unit_price));
-                                    $set('pricing_unit', $item->pricing_unit?->value);
-                                }
-                            }),
-                        TextInput::make('title')
-                            ->hiddenLabel()
-                            ->placeholder('Describe the item')
-                            ->required()
-                            ->maxLength(255)
-                            ->readOnly(fn (Get $get): bool => filled($get('include_exclude_id'))),
-                        Toggle::make('selected')
-                            ->hiddenLabel()
-                            ->default($isInclusions)
-                            ->live(),
-                        TextInput::make('unit_price')
-                            ->hiddenLabel()
-                            ->numeric()->step(0.01)->minValue(0)->default(0)
-                            ->prefix(fn (): string => BookingFormState::currency())
-                            ->live(onBlur: true),
-                        Select::make('pricing_unit')
-                            ->hiddenLabel()
-                            ->options(PricingUnit::class)
-                            ->default(PricingUnit::PerPerson->value)
-                            ->selectablePlaceholder(false)
-                            ->disabled(fn (Get $get): bool => filled($get('include_exclude_id')))
-                            ->live(),
-                        TextEntry::make('price_effect')
-                            ->hiddenLabel()
-                            ->state(function (Get $get): string {
-                                $delta = BookingFormState::rowDelta([
-                                    'selected' => $get('selected'),
-                                    'default_included' => $get('default_included'),
-                                    'unit_price' => $get('unit_price'),
-                                    'pricing_unit' => $get('pricing_unit'),
-                                ], (int) $get('../../pax_count'), (int) $get('../../duration_days'));
-
-                                return match (true) {
-                                    $delta > 0 => '+ '.Money::format($delta, BookingFormState::currency()),
-                                    $delta < 0 => '− '.Money::format(-$delta, BookingFormState::currency()),
-                                    default => 'In package price',
-                                };
-                            })
-                            ->color(fn (string $state): string => str_starts_with($state, '+') ? 'warning' : (str_starts_with($state, '−') ? 'success' : 'gray'))
-                            ->badge(),
-                    ])
-                    ->addActionLabel($isInclusions ? 'Add inclusion' : 'Add exclusion')
-                    ->afterStateHydrated(function (Repeater $component, ?Booking $record) use ($statePath): void {
-                        $component->state(BookingFormState::stateForBooking($record)[$statePath]);
-                    })
-                    ->dehydrated(false)
-                    ->reorderable(false)
-                    ->defaultItems(0)
-                    ->columnSpanFull(),
-            ])
-            ->collapsible()
-            ->columnSpanFull();
-    }
-
-    /**
-     * Add-ons as a table: a service from the services list (the package's own are listed first, at
-     * the package price) or a custom add-on typed in for this booking. Staff-added add-ons are
-     * approved by default and count toward the total straight away; a customer's portal request
-     * only counts once it is approved here.
-     */
-    private static function addonsSection(): Section
-    {
-        $linePrice = fn (Get $get, Set $set) => $set('price', round(((float) $get('unit_price')) * max(1, (int) $get('quantity')), 2));
-        $serviceName = fn (array $data): array => [
-            ...$data,
-            'name' => filled($data['service_id'] ?? null)
-                ? (Service::query()->whereKey($data['service_id'])->value('name') ?? $data['name'])
-                : $data['name'],
-        ];
-
-        return Section::make('Add-ons')
-            ->description('Extra services for this booking. Pick from your services (the package\'s own are listed first, at the package price), or leave "Custom service" to type your own add-on.')
-            ->schema([
-                Repeater::make('addons')
-                    ->relationship('addons')
-                    ->hiddenLabel()
-                    ->mutateRelationshipDataBeforeCreateUsing(fn (array $data): array => [
-                        ...$serviceName($data),
-                        'added_by' => optional(auth('tenant')->user())->email ?? 'staff',
-                    ])
-                    ->mutateRelationshipDataBeforeSaveUsing($serviceName)
-                    ->table([
-                        TableColumn::make('Service')->width('240px'),
-                        TableColumn::make('Name')->markAsRequired(),
-                        TableColumn::make('Qty')->width('90px'),
-                        TableColumn::make('Unit price')->width('160px'),
-                        TableColumn::make('Line total')->width('160px'),
-                        TableColumn::make('Status')->width('150px'),
-                    ])
-                    ->schema([
-                        Select::make('service_id')
-                            ->hiddenLabel()
-                            ->options(fn (Get $get): array => static::serviceOptions($get('../../package_id')))
-                            ->searchable()
-                            ->placeholder('Custom service')
-                            ->live()
-                            ->afterStateUpdated(function (Get $get, Set $set, $state) use ($linePrice): void {
-                                $service = filled($state) ? Service::query()->find($state) : null;
-
-                                if ($service !== null) {
-                                    $packageId = $get('../../package_id');
-                                    $set('name', $service->name);
-                                    $set('unit_price', Money::toDecimal($service->unitPriceFor(filled($packageId) ? (int) $packageId : null)));
-                                    $linePrice($get, $set);
-                                }
-                            }),
-                        TextInput::make('name')
-                            ->hiddenLabel()
-                            ->placeholder('Describe the add-on')
-                            ->required()
-                            ->maxLength(255)
-                            ->readOnly(fn (Get $get): bool => filled($get('service_id'))),
-                        TextInput::make('quantity')->hiddenLabel()->numeric()->integer()->minValue(1)->default(1)->required()
-                            ->live(onBlur: true)
-                            ->afterStateUpdated($linePrice),
-                        MoneyInput::make('unit_price')->hiddenLabel()->minValue(0)->default(0)
-                            ->live(onBlur: true)
-                            ->afterStateUpdated($linePrice),
-                        MoneyInput::make('price')->hiddenLabel()->minValue(0)->readOnly(),
-                        Select::make('status')->hiddenLabel()->options([
-                            'requested' => 'Requested',
-                            'approved' => 'Approved',
-                            'booked' => 'Booked',
-                            'cancelled' => 'Cancelled',
-                        ])->default('approved')->selectablePlaceholder(false)->required()->live(),
-                    ])
-                    ->addActionLabel('Add add-on')
-                    ->reorderable(false)
-                    ->defaultItems(0)
-                    ->columnSpanFull(),
-            ])
-            ->collapsible()
-            ->columnSpanFull();
-    }
-
-    private static function documentRequirementsSection(): Section
-    {
-        return Section::make('Travel document requirements')
-            ->description('Customers are asked to upload only the required documents. "Other documents" is always optional — customers can add up to '.BookingDocument::MAX_OTHER_FILES.' extra files.')
-            ->schema(collect(DocumentType::requirable())
-                ->map(fn (DocumentType $type): Toggle => Toggle::make("document_requirements.{$type->value}")
-                    ->label($type->getLabel())
-                    ->onIcon('heroicon-m-check')
-                    ->helperText(fn ($state): string => $state ? 'Required' : 'Optional')
-                    ->live()
-                    ->default(DocumentType::defaultRequirements()[$type->value])
-                    ->afterStateHydrated(function (Toggle $component, ?Booking $record) use ($type): void {
-                        if ($record !== null) {
-                            $component->state($record->documentRequirements()[$type->value] ?? false);
-                        }
-                    }))
-                ->all())
-            ->columns(5)
-            ->collapsible()
-            ->columnSpanFull();
-    }
-
-    private static function priceSummarySection(): Section
-    {
-        return Section::make('Price summary')
-            ->description('Recalculated as you edit. Saved totals are recalculated again on the server.')
-            ->schema([
-                TextEntry::make('price_breakdown')
-                    ->hiddenLabel()
-                    ->state(fn ($livewire): HtmlString => static::renderQuote($livewire->data ?? []))
-                    ->html()
-                    ->columnSpanFull(),
-                MoneyInput::make('manual_adjustment')
-                    ->label('Manual adjustment')
-                    ->helperText('Negative for a discount, positive for a surcharge.')
-                    ->default(0)
-                    ->live(onBlur: true),
-                TextInput::make('manual_adjustment_reason')
-                    ->label('Reason for adjustment')
-                    ->maxLength(255)
-                    ->required(fn (Get $get): bool => (float) $get('manual_adjustment') !== 0.0),
-            ])
-            ->columns(2)
-            ->columnSpanFull();
     }
 
     /**
      * @param  array<string, mixed>  $state
      */
-    public static function renderQuote(array $state): HtmlString
+    public static function renderQuote(array $state, ?Booking $record = null): HtmlString
     {
-        return BookingFormState::quote($state)->toHtml(BookingFormState::currency());
+        return BookingFormState::quote($state, $record)->toHtml(BookingFormState::currency());
     }
 
     /**
+     * Published packages, plus the one this booking already has.
+     *
      * @return array<string, array<int, string>>
      */
-    public static function packageOptions(): array
+    public static function packageOptions(?Booking $record = null): array
     {
         return Package::query()
-            ->where('status', '!=', 'archived')
+            ->where(fn (Builder $query): Builder => $query
+                ->published()
+                ->when($record?->package_id, fn (Builder $q, int $id): Builder => $q->orWhere('id', $id)))
             ->orderBy('name')
             ->get()
             ->groupBy(fn (Package $package): string => $package->category?->getLabel() ?? 'Other')
@@ -545,7 +111,7 @@ class BookingResource extends Resource
     }
 
     /**
-     * Every open, future departure, grouped by package and labelled with dates, price and seats
+     * Every open, future departure of a published package, grouped by package and labelled with dates, price and seats
      * left. The booking's current departure is always listed so an existing booking still shows it.
      *
      * @return array<string, array<int, string>>
@@ -557,7 +123,10 @@ class BookingResource extends Resource
         return FixedDeparture::query()
             ->with('package')
             ->where(fn (Builder $query): Builder => $query
-                ->where(fn (Builder $open): Builder => $open->where('status', 'open')->whereDate('start_date', '>', today()))
+                ->where(fn (Builder $open): Builder => $open
+                    ->where('status', 'open')
+                    ->whereDate('start_date', '>', BookingSchedule::today())
+                    ->whereHas('package', fn (Builder $package): Builder => $package->published()))
                 ->when($record?->fixed_departure_id, fn (Builder $q, int $id): Builder => $q->orWhere('id', $id)))
             ->orderBy('start_date')
             ->get()
@@ -590,103 +159,72 @@ class BookingResource extends Resource
         return array_filter($options);
     }
 
-    private static function fillFromPackage(Get $get, Set $set, mixed $packageId): void
-    {
-        $package = filled($packageId) ? Package::query()->find($packageId) : null;
-        $set('fixed_departure_id', null);
-
-        if ($package !== null) {
-            static::applyPackage($get, $set, $package);
-
-            return;
-        }
-
-        // The lists were copied from the package just removed; name, days and price stay editable.
-        $set(BookingFormState::INCLUSIONS, []);
-        $set(BookingFormState::EXCLUSIONS, []);
-    }
-
     /**
-     * Copies a package's details into the form: name, days, price, itinerary and its
-     * inclusion/exclusion lists.
-     */
-    private static function applyPackage(Get $get, Set $set, Package $package): void
-    {
-        $set('trip_name', $package->name);
-        $set('duration_days', $package->duration_days);
-        $set('per_person_price', Money::toDecimal(app(BookingPricing::class)->defaultPerPersonPrice($package)));
-        $set('booked_itinerary', $package->itineraryHtml());
-
-        $rows = BookingFormState::rowsToState(BookingIncludeExclude::rowsFromPackage($package));
-        $set(BookingFormState::INCLUSIONS, $rows[BookingFormState::INCLUSIONS]);
-        $set(BookingFormState::EXCLUSIONS, $rows[BookingFormState::EXCLUSIONS]);
-
-        static::fillEndDate($get, $set);
-    }
-
-    private static function fillFromDeparture(Get $get, Set $set, mixed $departureId): void
-    {
-        $departure = filled($departureId) ? FixedDeparture::query()->with('package')->find($departureId) : null;
-
-        if ($departure === null || $departure->package === null) {
-            return;
-        }
-
-        $set('package_id', $departure->package_id);
-        static::applyPackage($get, $set, $departure->package);
-
-        $set('start_date', $departure->start_date->toDateString());
-        $set('end_date', $departure->end_date->toDateString());
-        $set('duration_days', (int) $departure->start_date->diffInDays($departure->end_date) + 1);
-        $set('per_person_price', Money::toDecimal(app(BookingPricing::class)->defaultPerPersonPrice($departure->package, $departure)));
-    }
-
-    private static function fillEndDate(Get $get, Set $set): void
-    {
-        $start = $get('start_date');
-        $days = (int) $get('duration_days');
-
-        if (filled($start) && $days > 0) {
-            $set('end_date', CarbonImmutable::parse($start)->addDays($days - 1)->toDateString());
-        }
-    }
-
-    private static function seatsHint(mixed $departureId): ?string
-    {
-        $departure = filled($departureId) ? FixedDeparture::query()->find($departureId) : null;
-
-        return $departure ? "{$departure->remainingSlots()} seats left on this departure (including overbooking buffer)." : null;
-    }
-
-    /**
-     * Streams one of the booking's private documents to staff. Only files that belong to this
-     * booking can be downloaded.
-     */
-    public static function downloadDocument(?Model $booking, ?string $filePath): ?StreamedResponse
-    {
-        if (! $booking instanceof Booking || blank($filePath)
-            || ! $booking->documents()->where('file_path', $filePath)->exists()
-            || ! Storage::disk('local')->exists($filePath)) {
-            return null;
-        }
-
-        return Storage::disk('local')->download($filePath);
-    }
-
-    /**
-     * Applies the booking-type rules to form data before it is saved (see BookingSchedule).
+     * Applies the booking-type rules (see BookingSchedule) and the pricing rules to form data
+     * before it is saved: a package's price is never typed, and a promo code must be usable.
      *
      * @param  array<string, mixed>  $data
+     * @param  bool  $refreshRates  Staff asked for today's package price.
      * @return array<string, mixed>
+     *
+     * @throws ValidationException
      */
-    public static function prepareFormData(array $data): array
+    public static function prepareFormData(array $data, ?Booking $existing = null, bool $refreshRates = false): array
     {
-        return app(BookingSchedule::class)->normalize($data, 'data.');
+        $data = app(BookingSchedule::class)->normalize($data, 'data.', $existing);
+        $package = filled($data['package_id'] ?? null) ? Package::query()->find($data['package_id']) : null;
+
+        if ($package !== null) {
+            $keepsPrice = $existing !== null && ! $refreshRates
+                && $existing->package_id === $package->getKey()
+                && (int) $existing->fixed_departure_id === (int) ($data['fixed_departure_id'] ?? 0);
+
+            $data['per_person_price'] = $keepsPrice
+                ? $existing->per_person_price
+                : app(BookingPricing::class)->defaultPerPersonPrice($package, FixedDeparture::query()->find($data['fixed_departure_id'] ?? null));
+        }
+
+        $data['staff_discount_amount'] ??= 0;
+        $data['surcharge_amount'] ??= 0;
+
+        if ($data['staff_discount_amount'] > (int) ($data['per_person_price'] ?? 0) * (int) $data['pax_count']) {
+            throw ValidationException::withMessages(['data.staff_discount_amount' => 'The discount cannot be more than the subtotal.']);
+        }
+
+        return [...$data, ...static::promoData($data['promo_code'] ?? null, $package?->getKey(), $existing)];
+    }
+
+    /**
+     * @return array{promo_code: ?string, promo_discount_type: ?string, promo_discount_value: int}
+     *
+     * @throws ValidationException when a newly entered code can't be used for this booking.
+     */
+    private static function promoData(?string $code, ?int $packageId, ?Booking $existing): array
+    {
+        $code = Str::upper(trim((string) $code));
+
+        if ($code !== '' && $code !== $existing?->promo_code) {
+            $promo = PromoCode::query()->where('code', $code)->first();
+            $reason = $promo === null ? 'That promo code is not valid.' : $promo->rejectionReason($packageId);
+
+            if ($reason !== null) {
+                throw ValidationException::withMessages(['data.promo_code' => $reason]);
+            }
+        }
+
+        $terms = app(BookingPricing::class)->promoTerms($code, $existing);
+
+        return [
+            'promo_code' => $terms['code'] ?? null,
+            'promo_discount_type' => $terms['type'] ?? null,
+            'promo_discount_value' => $terms['value'] ?? 0,
+        ];
     }
 
     public static function table(Table $table): Table
     {
         return $table->columns([
+            TextColumn::make('booking_number')->label('Booking ID')->searchable()->sortable()->copyable(),
             TextColumn::make('trip_name')->searchable()->sortable()->weight('bold')
                 ->description(fn (Booking $record): ?string => $record->booking_type?->getLabel()),
             TextColumn::make('customer.full_name')->label('Customer')
@@ -706,11 +244,23 @@ class BookingResource extends Resource
             TextColumn::make('pax_count')->label('Pax'),
             TextColumn::make('total_amount')->label('Total')->currencyAmount(fn (): string => auth('tenant')->user()->tenant->currency ?? 'USD'),
             TextColumn::make('status')->badge()->sortable(),
+            TextColumn::make('unread_messages_count')
+                ->label('Messages')
+                ->formatStateUsing(fn (int $state): string => "{$state} unread")
+                ->state(fn (Booking $record): ?int => $record->unread_messages_count ?: null)
+                ->badge()
+                ->color('danger')
+                ->icon('heroicon-m-chat-bubble-left-ellipsis'),
         ])
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['customer', 'fixedDeparture']))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['customer', 'fixedDeparture'])
+                ->withCount(['messages as unread_messages_count' => fn (Builder $messages): Builder => $messages->unreadByStaff()]))
             ->defaultSort('created_at', 'desc')
-            ->searchPlaceholder('Search trip, customer name, email or phone')
+            ->searchPlaceholder('Search Booking ID, trip, customer name, email or phone')
             ->filters([
+                Filter::make('unread_messages')
+                    ->label('Unread messages')
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => $query->whereHas('messages', fn (Builder $messages): Builder => $messages->unreadByStaff())),
                 SelectFilter::make('booking_type')
                     ->label('Booking type')
                     ->options(BookingType::class),
@@ -748,18 +298,9 @@ class BookingResource extends Resource
                         ->color('danger')
                         ->requiresConfirmation()
                         ->modalDescription('This releases any fixed-departure slot the booking was holding. It does not automatically cancel or refund existing invoices/payments.')
-                        ->visible(fn (Booking $record): bool => ! in_array($record->status, ['cancelled', 'completed'], true)
+                        ->visible(fn (Booking $record): bool => app(BookingCancellation::class)->canCancel($record)
                             && (bool) auth('tenant')->user()?->can('update', $record))
-                        ->action(function (Booking $record): void {
-                            $schedule = app(BookingSchedule::class);
-                            $held = $schedule->seatsHeld($record);
-
-                            if ($held[0] !== null) {
-                                app(FixedDepartureCapacity::class)->release($held[0], $held[1]);
-                            }
-
-                            $record->update(['status' => 'cancelled']);
-                        }),
+                        ->action(fn (Booking $record) => app(BookingCancellation::class)->cancel($record)),
                 ])
                     ->label('Actions')
                     ->icon('heroicon-m-ellipsis-vertical')
@@ -783,14 +324,6 @@ class BookingResource extends Resource
             ->orWhere(fn (Builder $viaDeparture): Builder => $viaDeparture
                 ->whereNull('start_date')
                 ->whereHas('fixedDeparture', fn (Builder $departure): Builder => $departure->whereDate('start_date', $operator, $date))));
-    }
-
-    public static function getRelations(): array
-    {
-        return [
-            TravelersRelationManager::class,
-            PaymentsRelationManager::class,
-        ];
     }
 
     public static function getPages(): array

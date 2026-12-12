@@ -145,7 +145,7 @@ test('cached catalog responses are refreshed when a package changes', function (
     $this->getJson('/api/v1/packages?tenant=himalaya')->assertJsonPath('data.0.name', 'Everest Base Camp Trek');
 });
 
-test('an inquiry creates a public website lead and a new customer', function () {
+test('an inquiry creates a public website lead with its own contact details and no customer', function () {
     $tenant = publicApiTenant('himalaya');
     publicApiPackage($tenant, 'everest-base-camp');
 
@@ -157,17 +157,16 @@ test('an inquiry creates a public website lead and a new customer', function () 
     ])->assertCreated();
 
     $lead = Lead::withoutGlobalScopes()->sole();
-    $customer = Customer::withoutGlobalScopes()->sole();
 
     expect($lead->tenant_id)->toBe($tenant->id)
         ->and($lead->origin)->toBe('public_website')
         ->and($lead->status)->toBe('new')
         ->and($lead->pax_count)->toBe(3)
         ->and($lead->destination)->toBe('Everest Base Camp')
-        ->and($lead->customer_id)->toBe($customer->id)
         ->and($lead->notes)->toContain('Is October a good time?')
-        ->and($customer->tenant_id)->toBe($tenant->id)
-        ->and($customer->email)->toBe('asha@example.com');
+        ->and($lead->only('full_name', 'email', 'mobile_number'))->toBe(['full_name' => 'Asha Gurung', 'email' => 'asha@example.com', 'mobile_number' => '9800000000'])
+        ->and($lead->customer_id)->toBeNull()
+        ->and(Customer::withoutGlobalScopes()->count())->toBe(0);
 });
 
 test('an inquiry stores the country and custom question answers', function () {
@@ -191,7 +190,7 @@ test('an inquiry stores the country and custom question answers', function () {
     ])
         ->and($lead->notes)->toContain('Country: Australia')
         ->and($lead->notes)->not->toContain('Is this your first visit?')
-        ->and(Customer::withoutGlobalScopes()->sole()->country_of_residence_id)->toBe($country->id);
+        ->and($lead->country_id)->toBe($country->id);
 });
 
 test('an inquiry rejects an unknown country', function () {
@@ -281,7 +280,9 @@ test('visitors can join the waitlist of a full departure in order, once each', f
         ->and($entry->tenant_id)->toBe($tenant->id)
         ->and($entry->status)->toBe('waiting')
         ->and($entry->pax_requested)->toBe(2)
-        ->and(Lead::withoutGlobalScopes()->find($entry->lead_id)->origin)->toBe('public_website');
+        ->and($entry->customer_id)->toBeNull()
+        ->and(Lead::withoutGlobalScopes()->find($entry->lead_id)->origin)->toBe('public_website')
+        ->and(Customer::withoutGlobalScopes()->count())->toBe(0);
 });
 
 test('the waitlist is refused while a departure still has enough seats', function () {

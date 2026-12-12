@@ -26,7 +26,13 @@ class InvoiceGiftVoucherRedemption
 
         $code = strtoupper(trim($code));
 
-        $voucher = GiftVoucher::query()->where('code', $code)->first();
+        // The voucher row stays locked until its balance is written.
+        return DB::transaction(fn (): Payment => $this->apply($invoice, $code));
+    }
+
+    private function apply(Invoice $invoice, string $code): Payment
+    {
+        $voucher = GiftVoucher::query()->where('code', $code)->lockForUpdate()->first();
 
         if (! $voucher) {
             throw new LogicException('That gift voucher is not valid or has already been fully redeemed.');
@@ -52,29 +58,27 @@ class InvoiceGiftVoucherRedemption
             throw new LogicException('This invoice has no outstanding balance to apply the voucher to.');
         }
 
-        return DB::transaction(function () use ($invoice, $voucher, $amount, $transactionRef): Payment {
-            $payment = $invoice->payments()->create([
-                'amount' => $amount,
-                // Fall back to the schema default: an Invoice created via
-                // `create([...])` without an explicit `currency` keeps a
-                // stale null in memory for any column the DB default filled
-                // in, until the model is refreshed.
-                'currency' => $invoice->currency ?? 'USD',
-                'method' => 'gift_voucher',
-                'type' => 'installment',
-                'status' => 'completed',
-                'transaction_ref' => $transactionRef,
-                'paid_at' => now(),
-            ]);
+        $payment = $invoice->payments()->create([
+            'amount' => $amount,
+            // Fall back to the schema default: an Invoice created via
+            // `create([...])` without an explicit `currency` keeps a
+            // stale null in memory for any column the DB default filled
+            // in, until the model is refreshed.
+            'currency' => $invoice->currency ?? 'USD',
+            'method' => 'gift_voucher',
+            'type' => 'installment',
+            'status' => 'completed',
+            'transaction_ref' => $transactionRef,
+            'paid_at' => now(),
+        ]);
 
-            $remaining = $voucher->value - $amount;
+        $remaining = $voucher->value - $amount;
 
-            $voucher->update([
-                'value' => $remaining,
-                'status' => $remaining > 0 ? 'partially_redeemed' : 'redeemed',
-            ]);
+        $voucher->update([
+            'value' => $remaining,
+            'status' => $remaining > 0 ? 'partially_redeemed' : 'redeemed',
+        ]);
 
-            return $payment;
-        });
+        return $payment;
     }
 }

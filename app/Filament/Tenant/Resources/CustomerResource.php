@@ -2,7 +2,6 @@
 
 namespace App\Filament\Tenant\Resources;
 
-use App\Filament\Forms\Components\FormTabs;
 use App\Enums\ContactMethod;
 use App\Enums\CustomerSpecialDateType;
 use App\Enums\CustomerStatus;
@@ -11,8 +10,10 @@ use App\Filament\Concerns\SendsAccountLinks;
 use App\Filament\Forms\Components\CountrySelect;
 use App\Filament\Forms\Components\CustomerNationalitySelect;
 use App\Filament\Forms\Components\EmergencyContactsRepeater;
+use App\Filament\Forms\Components\FormTabs;
 use App\Filament\Forms\Components\PhoneInput;
 use App\Filament\Tenant\Resources\CustomerResource\Pages;
+use App\Filament\Tenant\Resources\CustomerResource\ReviewInvitationActions;
 use App\Models\Booking;
 use App\Models\Customer;
 use App\Models\CustomerEmergencyContact;
@@ -105,7 +106,7 @@ class CustomerResource extends Resource
                                     ->schema([
                                         static::emailField()
                                             ->disabled(fn (?Customer $record): bool => $record?->isEmailVerified() ?? false)
-                                            ->helperText(fn (?Customer $record): ?string => $record?->isEmailVerified()
+                                            ->info(fn (?Customer $record): ?string => $record?->isEmailVerified()
                                                 ? 'Verified emails can only be changed with the "Change email" action, which asks the customer to confirm the new address.'
                                                 : null),
                                         static::mobileField(),
@@ -113,7 +114,7 @@ class CustomerResource extends Resource
                                         PhoneInput::make('whatsapp', 'WhatsApp number')
                                             ->hidden(fn (Get $get): bool => (bool) $get('whatsapp_same_as_mobile')),
                                         Select::make('preferred_contact_method')->options(ContactMethod::class),
-                                        Textarea::make('address')->rows(2)->columnSpanFull(),
+                                        Textarea::make('address')->limit(500)->rows(2)->columnSpanFull(),
                                     ])
                                     ->columns(2),
                                 Section::make('Emergency contacts')
@@ -130,8 +131,8 @@ class CustomerResource extends Resource
                                     ->schema([
                                         TagsInput::make('travel_interests')->placeholder('e.g. trekking, wildlife, culture'),
                                         TextInput::make('preferred_activity')->label('Preferred trek / activity type')->maxLength(255),
-                                        Textarea::make('dietary_preferences')->rows(3)->maxLength(500)->helperText('Up to 500 characters.'),
-                                        Textarea::make('special_requirements')->rows(3)->maxLength(500)->helperText('Up to 500 characters.'),
+                                        Textarea::make('dietary_preferences')->limit(500)->rows(3),
+                                        Textarea::make('special_requirements')->limit(500)->rows(3),
                                     ])
                                     ->columns(2),
                             ]),
@@ -156,7 +157,7 @@ class CustomerResource extends Resource
                                 Section::make('Internal notes')
                                     ->description('Only visible to agency staff.')
                                     ->schema([
-                                        Textarea::make('notes')->hiddenLabel()->rows(6)->maxLength(500)->helperText('Up to 500 characters.'),
+                                        Textarea::make('notes')->limit(500)->hiddenLabel()->rows(6),
                                     ]),
                             ]),
                     ]),
@@ -396,13 +397,14 @@ class CustomerResource extends Resource
                 ->state(fn (Customer $record): bool => $record->isEmailVerified())
                 ->boolean()
                 ->tooltip(fn (Customer $record): string => $record->isEmailVerified() ? 'Verified' : 'Pending verification'),
+            ReviewInvitationActions::column(),
             TextColumn::make('nationality.nationality')->label('Nationality')->placeholder('—')->toggleable(),
             TextColumn::make('type')->badge()->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('last_login_at')->label('Last login')->dateTime('M j, Y g:i A')->sortable()
                 ->placeholder('Never')->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('created_at')->dateTime()->sortable()->toggleable(isToggledHiddenByDefault: true),
         ])
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('nationality'))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['nationality', 'latestCompletedBooking.latestReviewLog']))
             ->defaultSort('full_name')
             ->filters([
                 SelectFilter::make('status')->options(CustomerStatus::class),
@@ -419,12 +421,14 @@ class CustomerResource extends Resource
                     ->relationship('nationality', 'nationality')
                     ->searchable()
                     ->preload(),
+                ReviewInvitationActions::filter(),
             ])
             ->recordUrl(fn (Customer $record): string => static::getUrl('view', ['record' => $record]))
             ->recordActions([
                 ActionGroup::make([
                     ViewAction::make(),
                     EditAction::make(),
+                    ReviewInvitationActions::action(),
                     ...static::accountActions(),
                     static::deleteAction(),
                 ])
@@ -433,7 +437,8 @@ class CustomerResource extends Resource
                     ->color('gray')
                     ->size('sm')
                     ->tooltip('Actions'),
-            ]);
+            ])
+            ->toolbarActions([ReviewInvitationActions::bulkAction()]);
     }
 
     /**
@@ -568,6 +573,7 @@ class CustomerResource extends Resource
     private static function emailField(): TextInput
     {
         return TextInput::make('email')->email()->required()->maxLength(255)
+            ->mutateStateForValidationUsing(fn (?string $state): ?string => Customer::normaliseEmail($state))
             ->rules(fn (?Customer $record): array => [
                 Rule::unique('customers', 'email')
                     ->where('tenant_id', app(TenantContext::class)->id())
@@ -597,7 +603,7 @@ class CustomerResource extends Resource
             DatePicker::make('date')->label('Date of occasion')->required()
                 ->maxDate(fn (Get $get) => static::specialDateType($get)?->requiresPastDate() ? today() : null)
                 ->validationMessages(['before_or_equal' => 'An anniversary date cannot be in the future.'])
-                ->helperText('Reminders repeat every year on this day and month.'),
+                ->info('Reminders repeat every year on this day and month.'),
             Toggle::make('remind')->label('Remind our team')->live()->inline(false),
             Select::make('remind_days_before')->label('Remind this many days before')
                 ->options(ReminderLeadTime::class)

@@ -6,15 +6,18 @@ use App\Enums\ContactMethod;
 use App\Enums\CustomerStatus;
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\HasPhoneNumbers;
+use App\Models\Concerns\NormalisesEmail;
 use App\Support\AgencySubdomain;
 use App\Support\PlanFeatures;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasAvatar;
 use Filament\Models\Contracts\HasName;
 use Filament\Panel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
@@ -22,7 +25,7 @@ use Spatie\Permission\Traits\HasRoles;
 
 class Customer extends Authenticatable implements FilamentUser, HasAvatar, HasName
 {
-    use BelongsToTenant, HasFactory, HasPhoneNumbers, HasRoles, Notifiable;
+    use BelongsToTenant, HasFactory, HasPhoneNumbers, HasRoles, NormalisesEmail, Notifiable;
 
     /**
      * `status`, `email_verified_at`, `pending_email*` and `last_login_at` are deliberately not
@@ -48,6 +51,23 @@ class Customer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
 
     protected static function booted(): void
     {
+        // Enquiries made with this email before the account existed now belong to it.
+        static::created(function (Customer $customer): void {
+            $leadIds = Lead::query()
+                ->withoutGlobalScopes()
+                ->where('tenant_id', $customer->tenant_id)
+                ->whereNull('customer_id')
+                ->where('email', $customer->email)
+                ->pluck('id');
+
+            if ($leadIds->isEmpty()) {
+                return;
+            }
+
+            Lead::query()->withoutGlobalScopes()->whereKey($leadIds)->update(['customer_id' => $customer->getKey()]);
+            BookingWaitlist::query()->withoutGlobalScopes()->whereIn('lead_id', $leadIds)->whereNull('customer_id')->update(['customer_id' => $customer->getKey()]);
+        });
+
         static::saving(function (Customer $customer): void {
             if ($customer->whatsapp_same_as_mobile) {
                 $customer->whatsapp_dial_code = $customer->mobile_dial_code;
@@ -100,6 +120,14 @@ class Customer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
     public function bookings(): HasMany
     {
         return $this->hasMany(Booking::class);
+    }
+
+    public function latestCompletedBooking(): HasOne
+    {
+        return $this->hasOne(Booking::class)->ofMany(
+            ['completed_at' => 'max', 'id' => 'max'],
+            fn (Builder $query) => $query->where('status', 'completed'),
+        );
     }
 
     public function invoices(): HasMany

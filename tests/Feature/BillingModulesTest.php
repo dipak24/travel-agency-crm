@@ -1,7 +1,6 @@
 <?php
 
 use App\Filament\Tenant\Resources\BookingResource\Pages\EditBooking;
-use App\Filament\Tenant\Resources\BookingResource\RelationManagers\PaymentsRelationManager as BookingPaymentsRelationManager;
 use App\Filament\Tenant\Resources\InvoiceResource\Pages\CreateInvoice;
 use App\Filament\Tenant\Resources\InvoiceResource\Pages\EditInvoice;
 use App\Filament\Tenant\Resources\InvoiceResource\Pages\ListInvoices;
@@ -17,6 +16,7 @@ use App\Models\TenantUser;
 use App\Notifications\InvoiceEmailed;
 use App\Policies\InvoicePolicy;
 use App\Policies\PaymentPolicy;
+use App\Services\BookingInvoicing;
 use App\Services\InvoicePdf;
 use App\Services\Mail\TenantMailer;
 use App\Support\TenantContext;
@@ -589,10 +589,10 @@ test('a booking surfaces payments across all of its invoices via its nested rela
 
     Filament::setCurrentPanel('tenant');
 
-    Livewire::actingAs($owner, 'tenant')->test(BookingPaymentsRelationManager::class, [
-        'ownerRecord' => $booking,
-        'pageClass' => EditBooking::class,
-    ])
+    Livewire::actingAs($owner, 'tenant')->test(EditBooking::class, ['record' => $booking->getRouteKey()])
         ->assertOk()
-        ->assertCanSeeTableRecords($booking->payments);
+        ->assertSee($invoice->invoice_no)
+        ->assertSee('Partially Paid');
+
+    expect(app(BookingInvoicing::class)->paymentSummary($booking))->toMatchArray(['due' => 5000, 'paid' => 2000, 'balance' => 3000, 'status' => 'Partially paid']);
 });
