@@ -3,6 +3,7 @@
 namespace App\Filament\Tenant\Resources;
 
 use App\Enums\PricingUnit;
+use App\Filament\Forms\Components\DescriptionTextarea;
 use App\Filament\Forms\Components\MoneyInput;
 use App\Filament\Tenant\Resources\IncludeExcludeResource\Pages;
 use App\Models\IncludeExclude;
@@ -11,7 +12,6 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -48,7 +48,7 @@ class IncludeExcludeResource extends Resource
                 ->options(PricingUnit::class)
                 ->default(PricingUnit::PerPerson->value)
                 ->required(),
-            Textarea::make('description')->rows(4)->columnSpanFull(),
+            DescriptionTextarea::make(),
             TextInput::make('sort_order')->numeric()->integer()->minValue(0)->default(0),
         ])->columns(2);
     }

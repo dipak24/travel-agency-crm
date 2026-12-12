@@ -27,7 +27,6 @@ function publicApiPackage(Tenant $tenant, string $slug, array $attributes = []):
         'slug' => $slug,
         'package_code' => strtoupper($slug),
         'duration_days' => 5,
-        'base_price' => 50000,
         'sales_price' => 80000,
         'status' => 'published',
         ...$attributes,
@@ -88,7 +87,6 @@ test('the package list only shows the tenant\'s published packages without inter
     $response
         ->assertJsonPath('data.0.slug', 'everest-base-camp')
         ->assertJsonPath('data.0.price', ['amount' => 80000, 'currency' => 'NPR'])
-        ->assertJsonMissingPath('data.0.base_price')
         ->assertJsonPath('meta.total', 1);
 });
 

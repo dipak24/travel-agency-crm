@@ -3,6 +3,7 @@
 namespace App\Filament\Tenant\Resources;
 
 use App\Enums\PricingUnit;
+use App\Filament\Forms\Components\DescriptionTextarea;
 use App\Filament\Forms\Components\MoneyInput;
 use App\Filament\Tenant\Resources\ServiceResource\Pages;
 use App\Models\Service;
@@ -13,7 +14,6 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
@@ -38,7 +38,7 @@ class ServiceResource extends Resource
         return $schema->components([
             TextInput::make('name')->required()->maxLength(255),
             TextInput::make('category')->maxLength(100)->placeholder('e.g. Activity, Transport, Flight'),
-            Textarea::make('description')->rows(4)->columnSpanFull(),
+            DescriptionTextarea::make(),
             MoneyInput::make('price')->label('Price')->minValue(0)->required(),
             Select::make('pricing_unit')->label('Priced per')->options(PricingUnit::class)->default(PricingUnit::PerTrip->value)->required(),
             Select::make('currency')->options(fn (?Service $record): array => Currencies::options($record?->currency ?? DisplayCurrency::current()))->required()->live()->default(fn (): string => DisplayCurrency::current()),

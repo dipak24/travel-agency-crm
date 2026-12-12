@@ -2,6 +2,7 @@
 
 namespace App\Filament\Tenant\Resources;
 
+use App\Filament\Forms\Components\FormTabs;
 use App\Enums\ContactMethod;
 use App\Enums\CustomerSpecialDateType;
 use App\Enums\CustomerStatus;
@@ -78,12 +79,10 @@ class CustomerResource extends Resource
         return $schema
             ->columns(1)
             ->components([
-                Tabs::make('Customer')
+                FormTabs::make('Customer')
                     ->vertical()
-                    ->persistTabInQueryString()
-                    ->columnSpanFull()
                     ->tabs([
-                        Tab::make('Profile details')
+                        FormTabs::tab('profile', 'Profile details')
                             ->icon('heroicon-o-user-circle')
                             ->schema([
                                 Section::make('Profile details')
@@ -98,7 +97,7 @@ class CustomerResource extends Resource
                                     ])
                                     ->columns(2),
                             ]),
-                        Tab::make('Contact')
+                        FormTabs::tab('contact', 'Contact')
                             ->icon('heroicon-o-phone')
                             ->schema([
                                 Section::make('Contact')
@@ -123,7 +122,7 @@ class CustomerResource extends Resource
                                         EmergencyContactsRepeater::make(),
                                     ]),
                             ]),
-                        Tab::make('Travel preferences')
+                        FormTabs::tab('preferences', 'Travel preferences')
                             ->icon('heroicon-o-globe-asia-australia')
                             ->schema([
                                 Section::make('Travel preferences')
@@ -136,7 +135,7 @@ class CustomerResource extends Resource
                                     ])
                                     ->columns(2),
                             ]),
-                        Tab::make('Special dates')
+                        FormTabs::tab('dates', 'Special dates')
                             ->icon('heroicon-o-gift')
                             ->schema([
                                 Section::make('Special dates')
@@ -151,7 +150,7 @@ class CustomerResource extends Resource
                                             ->addActionLabel('Add special date'),
                                     ]),
                             ]),
-                        Tab::make('Notes')
+                        FormTabs::tab('notes', 'Notes')
                             ->icon('heroicon-o-pencil-square')
                             ->schema([
                                 Section::make('Internal notes')

@@ -19,7 +19,6 @@ return new class extends Migration
             $table->string('package_code');
             $table->text('description')->nullable();
             $table->longText('itinerary')->nullable();
-            $table->unsignedInteger('base_price')->default(0);
             $table->unsignedInteger('sales_price')->default(0);
             $table->unsignedSmallInteger('duration_days');
             $table->string('category')->default('trek');

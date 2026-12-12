@@ -65,7 +65,9 @@ use App\Support\TenantContext;
 use Closure;
 use Filament\Auth\Notifications\ResetPassword as FilamentResetPasswordNotification;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Support\Facades\FilamentView;
 use Filament\Tables\Columns\TextColumn;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -143,6 +145,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(PlatformEmailTemplate::class, PlatformEmailTemplatePolicy::class);
         Gate::policy(SaasLead::class, PlatformMarketingPolicy::class);
         Gate::policy(BookingWaitlist::class, BookingWaitlistPolicy::class);
+
+        // Every panel's rich text editors share one fixed-height, scrolling layout.
+        FilamentView::registerRenderHook(PanelsRenderHook::HEAD_END, fn (): string => view('filament.rich-editor-styles')->render());
 
         // Money columns/entries (stored in cents) show the currency code, e.g. "AUD 100.00" —
         // Filament's own ->money() prints symbols that don't say which dollar or rupee it is.

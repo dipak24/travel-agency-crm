@@ -2,6 +2,7 @@
 
 namespace App\Filament\Tenant\Resources;
 
+use App\Filament\Forms\Components\ContentEditor;
 use App\Filament\Tenant\Resources\EmailTemplateResource\Pages;
 use App\Models\EmailTemplate;
 use App\Support\StatusColor;
@@ -10,7 +11,6 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Placeholder;
-use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
@@ -65,16 +65,9 @@ class EmailTemplateResource extends Resource
                         ->required()
                         ->maxLength(255)
                         ->columnSpanFull(),
-                    RichEditor::make('body_html')
+                    ContentEditor::make('body_html', links: true)
                         ->label('Body')
-                        ->required()
-                        ->toolbarButtons([
-                            ['bold', 'italic', 'underline', 'strike', 'link'],
-                            ['h2', 'h3'],
-                            ['bulletList', 'orderedList', 'blockquote'],
-                            ['undo', 'redo'],
-                        ])
-                        ->columnSpanFull(),
+                        ->required(),
                 ])
                 ->columns(2)
                 ->columnSpanFull(),

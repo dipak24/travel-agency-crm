@@ -13,6 +13,7 @@ use App\Models\PackageService;
 use App\Models\PromoCode;
 use App\Models\Service;
 use App\Models\Tenant;
+use App\Services\PackageCodeGenerator;
 use Illuminate\Database\Seeder;
 
 /**
@@ -43,12 +44,10 @@ class DemoCatalogSeeder extends Seeder
 
         $everest = $this->seedPackage([
             'slug' => 'everest-base-camp-trek',
-            'package_code' => 'EBC-14',
             'name' => 'Everest Base Camp Trek',
             'category' => PackageCategory::Trek,
             'description' => 'The classic trek to the foot of Everest via Namche Bazaar and Tengboche.',
             'duration_days' => 14,
-            'base_price' => 95000,
             'sales_price' => 140000,
             'status' => 'published',
             'itinerary' => '<h2>Day 1: Arrive in Kathmandu</h2><p>Airport pick-up and transfer to the hotel.</p>'
@@ -59,12 +58,10 @@ class DemoCatalogSeeder extends Seeder
 
         $annapurna = $this->seedPackage([
             'slug' => 'annapurna-base-camp-trek',
-            'package_code' => 'ABC-10',
             'name' => 'Annapurna Base Camp Trek',
             'category' => PackageCategory::Trek,
             'description' => 'Through Gurung villages and rhododendron forest into the Annapurna Sanctuary.',
             'duration_days' => 10,
-            'base_price' => 60000,
             'sales_price' => 89000,
             'status' => 'published',
             'itinerary' => '<h2>Day 1: Kathmandu to Pokhara</h2><p>Tourist bus or flight to the lakeside.</p>'
@@ -74,12 +71,10 @@ class DemoCatalogSeeder extends Seeder
 
         $this->seedPackage([
             'slug' => 'chitwan-jungle-safari',
-            'package_code' => 'CHT-3',
             'name' => 'Chitwan Jungle Safari',
             'category' => PackageCategory::Tour,
             'description' => 'Jeep safari, canoe ride and a Tharu village walk in Chitwan National Park.',
             'duration_days' => 3,
-            'base_price' => 18000,
             'sales_price' => 29000,
             'status' => 'draft',
             'itinerary' => '<p><strong>Day 1:</strong> Drive to Sauraha, sunset by the Rapti river.</p><p><strong>Day 2:</strong> Jeep safari and canoe ride.</p><p><strong>Day 3:</strong> Bird watching and return.</p>',
@@ -87,12 +82,10 @@ class DemoCatalogSeeder extends Seeder
 
         $this->seedPackage([
             'slug' => 'langtang-valley-trek',
-            'package_code' => 'LNG-7',
             'name' => 'Langtang Valley Trek',
             'category' => PackageCategory::Trek,
             'description' => 'A short trek north of Kathmandu, retired from sale this season.',
             'duration_days' => 7,
-            'base_price' => 40000,
             'sales_price' => 62000,
             'status' => 'archived',
             'itinerary' => '<p>Syabrubesi – Lama Hotel – Langtang village – Kyanjin Gompa and back.</p>',
@@ -180,10 +173,11 @@ class DemoCatalogSeeder extends Seeder
      */
     private function seedPackage(array $attributes, array $items, array $included, array $excluded): Package
     {
-        $package = Package::query()->withoutGlobalScopes()->updateOrCreate(
-            [...$this->scoped, 'package_code' => $attributes['package_code']],
-            $attributes,
-        );
+        $package = Package::query()->withoutGlobalScopes()->firstOrNew([...$this->scoped, 'slug' => $attributes['slug']]);
+        $package->fill($attributes);
+        // DatabaseSeeder runs without model events, so the code is not generated on its own.
+        $package->package_code ??= app(PackageCodeGenerator::class)->generate($this->scoped['tenant_id'], $package->name);
+        $package->save();
 
         $rows = [...array_fill_keys($included, true), ...array_fill_keys($excluded, false)];
 

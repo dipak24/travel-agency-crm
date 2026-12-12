@@ -6,7 +6,7 @@ paths:
 # App Filament
 
 ## Every money field must go through App\Support\Money / App\Filament\Forms\Components\MoneyInput — never raw cents in the UI
-Every money column in this app (Invoice.total, Payment.amount, Booking.total_amount, Package.base_price/sales_price, TenantInvoice.*, etc.) is stored as an integer in minor units (cents). As of 2026-09-12, no Filament form/table/infolist may show or accept raw cents — staff and customers always type/see normal decimal amounts (e.g. "100.00").
+Every money column in this app (Invoice.total, Payment.amount, Booking.total_amount, Package.sales_price, TenantInvoice.*, etc.) is stored as an integer in minor units (cents). As of 2026-09-12, no Filament form/table/infolist may show or accept raw cents — staff and customers always type/see normal decimal amounts (e.g. "100.00").
 
 - Form input: use `App\Filament\Forms\Components\MoneyInput::make($name)` instead of `TextInput::make($name)->numeric()` for any plain money field — it's a drop-in TextInput factory that converts cents→dollars on hydrate and dollars→cents on dehydrate via `App\Support\Money`, fully chainable (`->label()`, `->required()`, `->live()`, etc.).
 - Every amount shows its currency code (NPR, AUD…), inputs and customer-facing output alike. `MoneyInput` adds the code as its prefix on its own.

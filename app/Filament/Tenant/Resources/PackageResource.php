@@ -2,13 +2,21 @@
 
 namespace App\Filament\Tenant\Resources;
 
+use App\Filament\Forms\Components\WholeNumberInput;
+use App\Filament\Forms\Components\FormTabs;
 use App\Enums\PackageCategory;
+use App\Enums\PricingUnit;
+use App\Filament\Forms\Components\ContentEditor;
+use App\Filament\Forms\Components\DescriptionTextarea;
 use App\Filament\Forms\Components\MoneyInput;
 use App\Filament\Tenant\Resources\PackageResource\PackageFormState;
 use App\Filament\Tenant\Resources\PackageResource\Pages;
 use App\Filament\Tenant\Resources\PackageResource\RelationManagers\DiscountTiersRelationManager;
 use App\Filament\Tenant\Resources\PackageResource\RelationManagers\FixedDeparturesRelationManager;
 use App\Models\Package;
+use App\Services\PackageCosting;
+use App\Support\DisplayCurrency;
+use App\Support\Money;
 use App\Support\PublicBookingLinks;
 use App\Support\StatusColor;
 use BackedEnum;
@@ -19,19 +27,16 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
-use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Tabs;
-use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -55,18 +60,19 @@ class PackageResource extends Resource
         return $schema
             ->columns(1)
             ->components([
-                Tabs::make('Package')
-                    ->columnSpanFull()
-                    ->persistTabInQueryString()
+                FormTabs::make('Package')
                     ->tabs([
-                        Tab::make('Details')
+                        FormTabs::tab('details', 'Details')
                             ->icon('heroicon-o-map')
                             ->schema([static::detailsSection()]),
-                        Tab::make('Inclusions & exclusions')
+                        FormTabs::tab('inclusions', 'Inclusions & exclusions')
                             ->icon('heroicon-o-check-circle')
                             ->badge(fn (Get $get): ?int => static::tickedCount($get(PackageFormState::INCLUSIONS)))
                             ->schema([static::inclusionsList()]),
-                        Tab::make('Add-on services')
+                        FormTabs::tab('pricing', 'Price calculation')
+                            ->icon('heroicon-o-calculator')
+                            ->schema([static::priceCalculationSection()]),
+                        FormTabs::tab('services', 'Add-on services')
                             ->icon('heroicon-o-sparkles')
                             ->badge(fn (Get $get): ?int => static::tickedCount($get(PackageFormState::SERVICES)))
                             ->schema([static::servicesList()]),
@@ -89,36 +95,50 @@ class PackageResource extends Resource
                     }),
                 TextInput::make('package_code')
                     ->label('Package code')
-                    ->required()
-                    ->maxLength(30)
-                    ->regex('/^[A-Za-z0-9_-]+$/')
-                    ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth('tenant')->user()->tenant_id))
-                    ->validationMessages(['regex' => 'Use only letters, numbers, dashes and underscores.'])
-                    ->helperText('Short code used in the public booking link, e.g. EBC-14.'),
+                    ->readOnly()
+                    ->dehydrated(false)
+                    ->hiddenOn('create')
+                    ->helperText('Generated automatically; used in the public booking link.'),
                 TextInput::make('slug')
                     ->required()
                     ->maxLength(255)
+                    ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', auth('tenant')->user()->tenant_id))
                     ->helperText('Filled from the name. Used by the public API; it must be unique within this agency.'),
                 Select::make('category')
                     ->options(PackageCategory::class)
                     ->default(PackageCategory::Trek->value)
                     ->required(),
-                TextInput::make('duration_days')
+                WholeNumberInput::make('duration_days')
                     ->label('Duration (days)')
                     ->required()
-                    ->numeric()
-                    ->minValue(1)
-                    ->integer(),
-                MoneyInput::make('base_price')
-                    ->label('Cost price per person')
-                    ->helperText('Internal cost, not shown to customers.')
-                    ->required()
-                    ->minValue(0),
+                    ->maxValue(365)
+                    ->live(onBlur: true),
+                DescriptionTextarea::make(),
+                ContentEditor::make('itinerary')
+                    ->helperText('Copied into each new booking, where it can be changed for that booking only.'),
+            ])
+            ->columns(2);
+    }
+
+    /**
+     * The calculated cost of one traveller, next to the selling price the admin decides on.
+     */
+    private static function priceCalculationSection(): Section
+    {
+        return Section::make('Price calculation')
+            ->description('The cost of one person from the items ticked as included in the price. Shared items (per trip, per day) are counted in full.')
+            ->schema([
+                View::make('filament.package-price-calculation')
+                    ->viewData(fn (Get $get): array => [
+                        ...app(PackageCosting::class)->calculate($get(PackageFormState::INCLUSIONS) ?? [], (int) $get('duration_days')),
+                        'currency' => DisplayCurrency::current(),
+                    ]),
                 MoneyInput::make('sales_price')
-                    ->label('Price per person')
-                    ->helperText('Covers every item marked "included in the price".')
-                    ->required()
-                    ->minValue(0),
+                    ->label('Selling price per person')
+                    ->helperText('You decide this price; it is never changed automatically. Customers see it and it covers every item marked "included in the price".')
+                    ->required(fn (Get $get): bool => $get('status') === 'published')
+                    ->minValue(0)
+                    ->dehydrateStateUsing(fn (mixed $state): int => Money::toCents($state) ?? 0),
                 Select::make('status')
                     ->options(fn (?Package $record): array => $record?->status === 'archived'
                         ? static::statusOptions()
@@ -126,20 +146,7 @@ class PackageResource extends Resource
                     ->default('draft')
                     ->helperText('Only published packages are shown on your website and booking pages.')
                     ->required(),
-                Textarea::make('description')
-                    ->columnSpanFull()
-                    ->rows(4),
-                RichEditor::make('itinerary')
-                    ->toolbarButtons([
-                        ['bold', 'italic', 'underline', 'strike'],
-                        ['h2', 'h3'],
-                        ['bulletList', 'orderedList', 'blockquote'],
-                        ['undo', 'redo'],
-                    ])
-                    ->helperText('Copied into each new booking, where it can be changed for that booking only.')
-                    ->columnSpanFull(),
-            ])
-            ->columns(2);
+            ]);
     }
 
     /**
@@ -166,14 +173,16 @@ class PackageResource extends Resource
                     ->hiddenLabel()
                     ->options(['include' => 'Included in the price', 'exclude' => 'Excluded (optional extra)'])
                     ->selectablePlaceholder(false)
+                    ->live()
                     ->disabled(fn (Get $get): bool => ! $get('selected')),
                 TextInput::make('unit_price')
                     ->hiddenLabel()
                     ->numeric()->step(0.01)->minValue(0)
                     ->prefix(fn (): string => static::currency())
                     ->required(fn (Get $get): bool => (bool) $get('selected'))
-                    ->disabled(fn (Get $get): bool => ! $get('selected')),
-                TextEntry::make('pricing_unit_label')->hiddenLabel()->state(fn (Get $get): ?string => $get('pricing_unit'))->color('gray'),
+                    ->disabled(fn (Get $get): bool => ! $get('selected'))
+                    ->live(onBlur: true),
+                TextEntry::make('pricing_unit_label')->hiddenLabel()->state(fn (Get $get): ?string => PricingUnit::tryFrom((string) $get('pricing_unit'))?->getLabel())->color('gray'),
             ])
             ->afterStateHydrated(fn (Repeater $component, ?Package $record) => $component->state(PackageFormState::inclusionState($record)))
             ->dehydrated(false)
@@ -295,7 +304,15 @@ class PackageResource extends Resource
                         ->icon('heroicon-o-eye')
                         ->color('gray')
                         ->visible(fn (Package $record): bool => $record->status === 'draft')
-                        ->action(fn (Package $record) => $record->update(['status' => 'published'])),
+                        ->action(function (Package $record): void {
+                            if (! $record->sales_price) {
+                                Notification::make()->danger()->title('Set a selling price before publishing')->send();
+
+                                return;
+                            }
+
+                            $record->update(['status' => 'published']);
+                        }),
                     Action::make('archive')
                         ->label('Archive')
                         ->icon('heroicon-o-archive-box')

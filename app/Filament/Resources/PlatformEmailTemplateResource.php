@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Concerns\ChecksPlatformPermission;
+use App\Filament\Forms\Components\ContentEditor;
 use App\Filament\Resources\PlatformEmailTemplateResource\Pages;
 use App\Models\PlatformEmailTemplate;
 use App\Support\StatusColor;
@@ -12,7 +13,6 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Placeholder;
-use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
@@ -112,16 +112,9 @@ class PlatformEmailTemplateResource extends Resource
                         ->required()
                         ->hidden(fn (?PlatformEmailTemplate $record): bool => (bool) $record?->isSystem()),
                     TextInput::make('subject')->required()->maxLength(255)->columnSpanFull(),
-                    RichEditor::make('body_html')
+                    ContentEditor::make('body_html', links: true)
                         ->label('Body')
-                        ->required()
-                        ->toolbarButtons([
-                            ['bold', 'italic', 'underline', 'strike', 'link'],
-                            ['h2', 'h3'],
-                            ['bulletList', 'orderedList', 'blockquote'],
-                            ['undo', 'redo'],
-                        ])
-                        ->columnSpanFull(),
+                        ->required(),
                 ])
                 ->columns(3)
                 ->columnSpanFull(),

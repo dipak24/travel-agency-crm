@@ -29,6 +29,7 @@ return new class extends Migration
             $table->timestamp('trial_ends_at')->nullable();
             $table->jsonb('reminder_settings')->nullable();
             $table->jsonb('review_settings')->nullable();
+            $table->unsignedInteger('last_package_number')->default(0);
             $table->timestamps();
             $table->softDeletes();
             $table->unique(['phone_dial_code', 'phone_number']);

@@ -9,8 +9,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * Public view of a published package. Internal pricing (`base_price`) is never exposed — only
- * the sales price, in minor units of the tenant's currency.
+ * Public view of a published package. Costing is never exposed — only the sales price, in minor
+ * units of the tenant's currency.
  *
  * @mixin Package
  */

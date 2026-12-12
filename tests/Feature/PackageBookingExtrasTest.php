@@ -63,8 +63,8 @@ test('the package form lists the whole catalog and saves the ticked items and se
         ->and($form->get('data.'.PackageFormState::INCLUSIONS.".item-{$porter->id}"))->toMatchArray(['selected' => false, 'placement' => 'exclude', 'unit_price' => 20.0]);
 
     foreach ([
-        'name' => 'Annapurna Circuit', 'slug' => 'annapurna-circuit', 'package_code' => 'ANN-15', 'category' => 'trek',
-        'duration_days' => 15, 'base_price' => '900.00', 'sales_price' => '1200.00', 'status' => 'draft',
+        'name' => 'Annapurna Circuit', 'slug' => 'annapurna-circuit', 'category' => 'trek',
+        'duration_days' => 15, 'sales_price' => '1200.00', 'status' => 'draft',
         PackageFormState::INCLUSIONS.".item-{$hotel->id}.selected" => true,
         PackageFormState::INCLUSIONS.".item-{$hotel->id}.unit_price" => '60.00',
         PackageFormState::INCLUSIONS.".item-{$porter->id}.selected" => true,
@@ -76,7 +76,7 @@ test('the package form lists the whole catalog and saves the ticked items and se
     }
     $form->call('create')->assertHasNoFormErrors();
 
-    $package = Package::query()->where('package_code', 'ANN-15')->sole();
+    $package = Package::query()->where('slug', 'annapurna-circuit')->sole();
     expect($package->includeExcludeItems()->get()->map->only(['include_exclude_id', 'is_included', 'unit_price'])->all())->toBe([
         ['include_exclude_id' => $hotel->id, 'is_included' => true, 'unit_price' => 6000],
         ['include_exclude_id' => $porter->id, 'is_included' => false, 'unit_price' => 2000],

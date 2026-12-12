@@ -2,10 +2,12 @@
 
 namespace App\Filament\Tenant\Resources;
 
+use App\Filament\Forms\Components\WholeNumberInput;
 use App\Enums\BookingStatus;
 use App\Enums\BookingType;
 use App\Enums\DocumentType;
 use App\Enums\PricingUnit;
+use App\Filament\Forms\Components\ContentEditor;
 use App\Filament\Forms\Components\MoneyInput;
 use App\Filament\Tenant\Resources\BookingResource\BookingFormState;
 use App\Filament\Tenant\Resources\BookingResource\Pages;
@@ -34,7 +36,6 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
-use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -85,15 +86,8 @@ class BookingResource extends Resource
             Section::make('Itinerary')
                 ->description('Copied from the package when you pick one. Change it freely for this booking — the package itself is not affected.')
                 ->schema([
-                    RichEditor::make('booked_itinerary')
-                        ->label('')
-                        ->toolbarButtons([
-                            ['bold', 'italic', 'underline', 'strike'],
-                            ['h2', 'h3'],
-                            ['bulletList', 'orderedList', 'blockquote'],
-                            ['undo', 'redo'],
-                        ])
-                        ->columnSpanFull(),
+                    ContentEditor::make('booked_itinerary')
+                        ->label(''),
                 ])
                 ->collapsible()
                 ->columnSpanFull(),
@@ -246,9 +240,9 @@ class BookingResource extends Resource
                     ->dehydrated()
                     ->live(onBlur: true)
                     ->afterStateUpdated(fn (Get $get, Set $set) => static::fillEndDate($get, $set)),
-                TextInput::make('duration_days')
+                WholeNumberInput::make('duration_days')
                     ->label('Days')
-                    ->numeric()->integer()->minValue(1)
+                    ->maxValue(365)
                     ->required()
                     ->disabled($isFixedGroup)
                     ->dehydrated()

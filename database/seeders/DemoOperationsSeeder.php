@@ -85,8 +85,8 @@ class DemoOperationsSeeder extends Seeder
             return;
         }
 
-        $everest = Package::query()->where('package_code', 'EBC-14')->firstOrFail();
-        $annapurna = Package::query()->where('package_code', 'ABC-10')->firstOrFail();
+        $everest = Package::query()->where('slug', 'everest-base-camp-trek')->firstOrFail();
+        $annapurna = Package::query()->where('slug', 'annapurna-base-camp-trek')->firstOrFail();
         $everestDeparture = FixedDeparture::query()->where('package_id', $everest->id)->orderBy('start_date')->firstOrFail();
         $annapurnaDeparture = FixedDeparture::query()->where('package_id', $annapurna->id)->orderBy('start_date')->firstOrFail();
         $skydiving = Service::query()->where('name', 'Tandem skydiving in Pokhara')->firstOrFail();
