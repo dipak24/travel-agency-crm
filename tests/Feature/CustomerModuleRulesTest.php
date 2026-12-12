@@ -184,3 +184,11 @@ test('the public inquiry API rejects an unknown dial code', function () {
         'full_name' => 'Asha Gurung', 'email' => 'asha@example.com', 'mobile_dial_code' => '+000', 'mobile_number' => '9800000000',
     ])->assertJsonValidationErrors('mobile_dial_code');
 });
+
+test('the country of residence preselects the dial code', function () {
+    Livewire::actingAs($this->owner, 'tenant')->test(CreateCustomer::class)
+        ->set('data.nationality_id', $this->nepal)
+        ->set('data.country_of_residence_id', $this->germany)
+        ->assertSet('data.mobile_dial_code', '+49')
+        ->assertSet('data.whatsapp_dial_code', '+49');
+});

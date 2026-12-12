@@ -3,17 +3,17 @@
 namespace App\Filament\Tenant\Resources;
 
 use App\Filament\Tenant\Resources\RoleResource\Pages;
+use App\Support\TenantContext;
 use BackedEnum;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
-use Spatie\Permission\Models\Role;
-use App\Support\TenantContext;
-use UnitEnum;
 use Illuminate\Database\Eloquent\Builder;
+use Spatie\Permission\Models\Role;
+use UnitEnum;
 
 class RoleResource extends Resource
 {

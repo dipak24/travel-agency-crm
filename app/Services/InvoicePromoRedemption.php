@@ -28,7 +28,19 @@ class InvoicePromoRedemption
 
         $code = strtoupper(trim($code));
 
-        $promo = PromoCode::query()->where('code', $code)->first();
+        // Locked so the same discount can't be taken twice by two requests at once.
+        return DB::transaction(function () use ($invoice, $code): PromoCode {
+            Invoice::query()->withoutGlobalScopes()->whereKey($invoice->getKey())->lockForUpdate()->first();
+            // Also the booking, so two of its invoices can't each take a code at once.
+            $invoice->booking()->lockForUpdate()->first();
+
+            return $this->redeem($invoice->refresh(), $code);
+        });
+    }
+
+    private function redeem(Invoice $invoice, string $code): PromoCode
+    {
+        $promo = PromoCode::query()->where('code', $code)->lockForUpdate()->first();
 
         if (! $promo) {
             throw new LogicException('That promo code is not valid.');
@@ -38,7 +50,7 @@ class InvoicePromoRedemption
             throw new LogicException($reason);
         }
 
-        $lineDescription = "Promo code: {$code}";
+        $lineDescription = Invoice::PROMO_LINE.$code;
 
         // On a priced booking the code belongs to the booking, so both totals stay in step.
         $booking = $invoice->booking;
@@ -52,35 +64,38 @@ class InvoicePromoRedemption
             throw new LogicException('That promo code has already been applied to this invoice.');
         }
 
+        if ($invoice->hasPromoCode()) {
+            throw new LogicException('A promo code has already been applied. Only one can be used.');
+        }
+
         if ($booking !== null) {
             $this->applyToBooking($invoice, $booking, $promo, $lineDescription);
 
             return $promo;
         }
 
-        $discount = $promo->discountOn($invoice->total);
+        // Worked out on the invoice total, never on a part payment, and no more than is still owed.
+        $discount = min($promo->discountOn($invoice->total), max(0, $invoice->balanceDue()));
 
         if ($discount <= 0) {
             throw new LogicException('This invoice has no balance left to discount.');
         }
 
-        DB::transaction(function () use ($invoice, $promo, $discount, $lineDescription): void {
-            $invoice->items()->create([
-                'description' => $lineDescription,
-                'qty' => 1,
-                'unit_price' => 0,
-                'total' => 0,
-            ]);
+        $invoice->items()->create([
+            'description' => $lineDescription,
+            'qty' => 1,
+            'unit_price' => 0,
+            'total' => 0,
+        ]);
 
-            $invoice->update([
-                'discount' => $invoice->discount + $discount,
-                'total' => max(0, $invoice->total - $discount),
-            ]);
+        $invoice->update([
+            'discount' => $invoice->discount + $discount,
+            'total' => max(0, $invoice->total - $discount),
+        ]);
 
-            $promo->increment('used_count');
+        $promo->increment('used_count');
 
-            $invoice->recalculateStatus();
-        });
+        $invoice->recalculateStatus();
 
         return $promo;
     }

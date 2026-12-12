@@ -62,7 +62,10 @@ class SubscriberResource extends Resource
                                 ->ignore($record?->getKey()),
                         ])
                         ->validationMessages(['unique' => 'This email is already a subscriber.']),
-                    CountrySelect::make('country_id')->label('Country'),
+                    PhoneInput::preselectedBy(
+                        CountrySelect::make('country_id')->label('Country'),
+                        fn (): array => ['mobile'],
+                    ),
                     PhoneInput::make('mobile', 'Phone number'),
                     Toggle::make('send_confirmation')
                         ->label('Email them a thank-you with an unsubscribe link')

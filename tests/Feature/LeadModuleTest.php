@@ -3,6 +3,7 @@
 use App\Filament\Tenant\Resources\LeadResource\Pages\CreateLead;
 use App\Filament\Tenant\Resources\LeadResource\Pages\EditLead;
 use App\Filament\Tenant\Resources\LeadResource\Pages\ListLeads;
+use App\Models\Country;
 use App\Models\Lead;
 use App\Models\Tenant;
 use App\Models\TenantUser;
@@ -119,4 +120,12 @@ test('statuses share one color meaning', function () {
         ->and(StatusColor::for('cancelled'))->toBe('danger')
         ->and(StatusColor::for('contacted'))->toBe('primary')
         ->and(StatusColor::for(null))->toBe('gray');
+});
+
+test('the lead country preselects the dial code', function () {
+    $nepal = Country::query()->where('iso2', 'NP')->value('id');
+
+    Livewire::actingAs($this->owner, 'tenant')->test(CreateLead::class)
+        ->set('data.country_id', $nepal)
+        ->assertSet('data.mobile_dial_code', '+977');
 });

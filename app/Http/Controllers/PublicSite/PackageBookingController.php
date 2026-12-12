@@ -17,7 +17,6 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * Booking a published package on the traveller's own dates (on the agency's subdomain, no login).
@@ -55,8 +54,8 @@ class PackageBookingController extends Controller
         return view('public-site.book.show', [
             'package' => $package,
             'maxPax' => BookingSchedule::MAX_PAX,
-            'payPercentChoices' => PublicSite::payPercentChoices($this->tenant()),
             'paymentNotes' => app(BankCharges::class)->bookingNotes($this->tenant()),
+            'refundPolicy' => PublicSite::refundPolicy($this->tenant()),
             'prefill' => PublicSite::prefill($request, BookingSchedule::MAX_PAX, withStartDate: true),
         ]);
     }
@@ -70,7 +69,6 @@ class PackageBookingController extends Controller
             ...self::travellerRules(),
             'pax_count' => ['required', 'integer', 'min:1', 'max:'.BookingSchedule::MAX_PAX],
             'start_date' => ['required', 'date', 'after:'.BookingSchedule::today(), 'before:+5 years'],
-            'pay_percent' => ['nullable', 'integer', Rule::in(PublicSite::payPercentChoices($this->tenant()))],
         ], ['start_date.after' => 'Choose a start date in the future.']);
 
         $invoice = app(PublicBooking::class)->book($package, null, $data);

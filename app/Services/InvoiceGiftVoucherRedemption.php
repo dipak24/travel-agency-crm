@@ -26,8 +26,14 @@ class InvoiceGiftVoucherRedemption
 
         $code = strtoupper(trim($code));
 
-        // The voucher row stays locked until its balance is written.
-        return DB::transaction(fn (): Payment => $this->apply($invoice, $code));
+        // The invoice and voucher rows stay locked until both balances are written, so two
+        // redemptions can't pay the same amount twice.
+        return DB::transaction(function () use ($invoice, $code): Payment {
+            Invoice::query()->withoutGlobalScopes()->whereKey($invoice->getKey())->lockForUpdate()->first();
+            $invoice->booking()->lockForUpdate()->first();
+
+            return $this->apply($invoice, $code);
+        });
     }
 
     private function apply(Invoice $invoice, string $code): Payment
@@ -46,10 +52,18 @@ class InvoiceGiftVoucherRedemption
             throw new LogicException('That gift voucher was issued to a different customer.');
         }
 
+        if ($voucher->currency !== null && $invoice->currency !== null && $voucher->currency !== $invoice->currency) {
+            throw new LogicException("That gift voucher is in {$voucher->currency} and can't pay a {$invoice->currency} invoice.");
+        }
+
         $transactionRef = "GV-{$voucher->code}-{$invoice->id}";
 
         if (Payment::query()->where('transaction_ref', $transactionRef)->exists()) {
             throw new LogicException('That gift voucher has already been redeemed on this invoice.');
+        }
+
+        if ($invoice->hasGiftVoucher()) {
+            throw new LogicException('A gift card has already been used. Only one can be used.');
         }
 
         $amount = min($voucher->value, $invoice->balanceDue());

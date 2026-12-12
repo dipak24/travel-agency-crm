@@ -45,6 +45,7 @@ Route::middleware(EnsurePlatformAvailable::class)->prefix('pay')->name('public.p
     Route::get('/{invoice}', [PublicPaymentController::class, 'show'])->name('show')->middleware('signed');
     Route::get('/{gateway}/{invoice}/start', [PublicPaymentController::class, 'start'])->name('start')->middleware(['signed', 'throttle:20,1']);
     Route::get('/{gateway}/{invoice}/return', [PublicPaymentController::class, 'return'])->name('return');
+    Route::post('/{invoice}/code', [PublicPaymentController::class, 'applyCode'])->name('code')->whereNumber('invoice')->middleware(['signed', 'throttle:10,1']);
 });
 
 Route::middleware([EnsurePlatformAvailable::class, 'throttle:30,1'])->group(function (): void {

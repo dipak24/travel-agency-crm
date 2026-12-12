@@ -314,6 +314,10 @@ return new class extends Migration
             // The booking's price summary as it stood when the invoice was issued.
             $table->jsonb('booking_breakdown')->nullable();
             $table->date('due_date')->nullable();
+            // What the customer may pay at once: {partial, percents, minimum_percent, allow_full}.
+            $table->jsonb('payment_options')->nullable();
+            // When the invoice or its payment link was last emailed to the customer.
+            $table->timestamp('sent_at')->nullable();
             $table->foreignId('issued_by')->nullable()->constrained('tenant_users')->nullOnDelete();
             // Who actually placed the order — only populated for purpose = gift_voucher_purchase.
             // A snapshot (not just customer_id) since the buyer can edit these for this one order

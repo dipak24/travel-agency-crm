@@ -15,6 +15,7 @@ use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
@@ -151,16 +152,6 @@ class WebsiteSettings extends Page
                     Toggle::make('booking_settings.group_joining')->label('Group departure joining')
                         ->info('Travellers join a fixed departure and take seats.'),
                     Toggle::make('booking_settings.gift_vouchers')->label('Gift voucher purchase'),
-                    TextInput::make('booking_settings.deposit_percent')
-                        ->label('Minimum to pay when booking')
-                        ->numeric()->integer()->minValue(1)->maxValue(100)->required()
-                        ->suffix('%')
-                        ->info('The smallest share of the trip price a traveller can pay when booking online. Send the balance later with a payment link.'),
-                    TagsInput::make('booking_settings.payment_options')
-                        ->label('Payment options offered (%)')
-                        ->placeholder('Add a percentage')
-                        ->nestedRecursiveRules(['integer', 'min:1', 'max:100'])
-                        ->info('Travellers can choose any of these that is above the minimum. The minimum and 100% are always offered.'),
                     TextEntry::make('departures_widget')
                         ->label('Group departures widget')
                         ->state(fn (): string => PublicBookingLinks::widgetSnippet(auth('tenant')->user()->tenant))
@@ -168,6 +159,31 @@ class WebsiteSettings extends Page
                         ->copyable()
                         ->copyMessage('Widget code copied')
                         ->fontFamily('mono')
+                        ->columnSpanFull(),
+                ])
+                ->columns(2),
+            Section::make('Invoice payments')
+                ->description('How customers can pay invoices, from a payment link or their portal. New invoices start with these options; each invoice can then be changed on its own.')
+                ->schema([
+                    Toggle::make('booking_settings.partial_payments')->label('Partial payments')
+                        ->info('Customers can pay part of what is owed now and the rest later.'),
+                    Toggle::make('booking_settings.allow_full_payment')->label('Full payment')
+                        ->info('Offer the full amount before anything is paid. Once part is paid it is always offered.'),
+                    TextInput::make('booking_settings.deposit_percent')
+                        ->label('Minimum payment')
+                        ->numeric()->integer()->minValue(1)->maxValue(100)->required()
+                        ->suffix('%')
+                        ->info('The smallest share of the balance a customer can pay. It is always offered.'),
+                    TagsInput::make('booking_settings.payment_options')
+                        ->label('Payment options offered (%)')
+                        ->placeholder('Add a percentage')
+                        ->nestedRecursiveRules(['integer', 'min:1', 'max:100'])
+                        ->info('Percentages of the balance. Those below the minimum are not shown.'),
+                    Textarea::make('booking_settings.refund_policy')
+                        ->label('Refund policy')
+                        ->rows(4)
+                        ->maxLength(2000)
+                        ->info('Shown to customers on the booking pages and the payment page.')
                         ->columnSpanFull(),
                 ])
                 ->columns(2),
@@ -249,6 +265,9 @@ class WebsiteSettings extends Page
                 'gift_vouchers' => (bool) ($data['booking_settings']['gift_vouchers'] ?? false),
                 'deposit_percent' => (int) ($data['booking_settings']['deposit_percent'] ?? PublicLeadPage::BOOKING_DEFAULTS['deposit_percent']),
                 'payment_options' => array_values(array_map('intval', $data['booking_settings']['payment_options'] ?? [])),
+                'partial_payments' => (bool) ($data['booking_settings']['partial_payments'] ?? false),
+                'allow_full_payment' => (bool) ($data['booking_settings']['allow_full_payment'] ?? false),
+                'refund_policy' => trim((string) ($data['booking_settings']['refund_policy'] ?? '')),
             ],
             'custom_domain' => filled($data['custom_domain']) ? $data['custom_domain'] : null,
         ]);

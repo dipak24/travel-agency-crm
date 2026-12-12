@@ -178,8 +178,8 @@ test('the departures widget is off while group joining is switched off', functio
     $this->getJson(portalUrl($this->tenant, '/widget/departures'))->assertNotFound();
 });
 
-test('booking a trip online creates a pending booking with the extras, and a deposit invoice to pay without login', function () {
-    publishSite($this->tenant, ['deposit_percent' => 20]);
+test('booking a trip online creates a pending booking with the extras, and an invoice for the whole trip to pay without login', function () {
+    publishSite($this->tenant);
 
     $response = $this->post(portalUrl($this->tenant, '/book/EBC-10'), travellerForm([
         'pax_count' => 2,
@@ -197,7 +197,7 @@ test('booking a trip online creates a pending booking with the extras, and a dep
         ->and($booking->customer->email)->toBe('asha@example.com')
         ->and($booking->total_amount)->toBe(200000 + 20000 + 80000)
         ->and($booking->addons()->sole()->quantity)->toBe(2)
-        ->and($invoice->total)->toBe(60000)
+        ->and($invoice->total)->toBe(300000)
         ->and($invoice->status)->toBe('issued');
 
     $location = $response->assertRedirect()->headers->get('Location');
@@ -205,8 +205,8 @@ test('booking a trip online creates a pending booking with the extras, and a dep
         ->and(Request::create($location)->hasValidSignature())->toBeTrue();
 });
 
-test('a promo code comes off the trip total and a gift voucher pays towards the deposit', function () {
-    publishSite($this->tenant, ['deposit_percent' => 20]);
+test('a promo code comes off the trip total and a gift voucher pays towards the invoice', function () {
+    publishSite($this->tenant);
     $promo = PromoCode::query()->create(['code' => 'SAVE10', 'discount_type' => 'percent', 'discount_value' => 10, 'is_active' => true]);
     $promo->packages()->attach($this->package);
     $voucher = GiftVoucher::query()->create(['code' => 'GV-50', 'value' => 5000, 'currency' => 'USD', 'status' => 'unredeemed']);
@@ -222,14 +222,14 @@ test('a promo code comes off the trip total and a gift voucher pays towards the 
     $booking = Booking::query()->sole();
     $invoice = Invoice::query()->sole();
 
-    // 1000 − 10% promo = 900; 20% deposit = 180, of which the 50 voucher is already paid.
+    // 1000 − 10% promo = 900, of which the 50 voucher is already paid.
     expect($booking->total_amount)->toBe(90000)
         ->and($booking->promo_code)->toBe('SAVE10')
         ->and($booking->promo_discount_amount)->toBe(10000)
         ->and($booking->arrival_date->toDateString())->toBe($arrivalDate)
         ->and($booking->messages()->sole()->only(['sender_type', 'body']))->toBe(['sender_type' => 'customer', 'body' => 'Vegetarian'])
-        ->and($invoice->total)->toBe(18000)
-        ->and($invoice->balanceDue())->toBe(13000)
+        ->and($invoice->total)->toBe(90000)
+        ->and($invoice->balanceDue())->toBe(85000)
         ->and($invoice->status)->toBe('partially_paid')
         ->and($promo->refresh()->used_count)->toBe(1)
         ->and($voucher->refresh()->status)->toBe('redeemed')
@@ -325,15 +325,13 @@ test('a booking form filled in by a bot (honeypot) is refused', function () {
     expect(Booking::query()->count())->toBe(0);
 });
 
-test('the balance invoice created later subtracts the online deposit', function () {
-    publishSite($this->tenant, ['deposit_percent' => 25]);
+test('an online booking is invoiced once, so nothing is left to invoice later', function () {
+    publishSite($this->tenant);
     $this->post(portalUrl($this->tenant, '/book/EBC-10'), travellerForm([
         'pax_count' => 1, 'start_date' => now()->addMonth()->toDateString(),
     ]))->assertRedirect();
 
-    $balance = app(BookingInvoicing::class)->createDraft(Booking::query()->sole());
-
-    expect($balance->total)->toBe(75000);
+    expect(app(BookingInvoicing::class)->uninvoiced(Booking::query()->sole()))->toBe(0);
 });
 
 test('anyone can buy gift vouchers for several recipients and is sent to the payment page', function () {
@@ -378,19 +376,12 @@ test('gift vouchers need unique recipient emails', function () {
     expect(Invoice::query()->count())->toBe(0);
 });
 
-test('the traveller chooses how much to pay, from the minimum upwards', function () {
-    publishSite($this->tenant, ['deposit_percent' => 15, 'payment_options' => [10, 20, 100]]);
+test('the booking form leaves the payment choice to the invoice and shows the refund policy', function () {
+    publishSite($this->tenant, ['refund_policy' => 'Full refund up to 30 days before departure.']);
     TenantPaymentGateway::query()->create(['gateway' => 'pay_later', 'enabled' => true, 'customer_message' => 'Pay at our office.']);
-    $form = travellerForm(['pax_count' => 1, 'start_date' => now()->addMonth()->toDateString()]);
 
     $this->get(portalUrl($this->tenant, '/book/EBC-10'))->assertOk()
-        ->assertSee('value="15"', false)->assertSee('value="20"', false)->assertSee('value="100"', false)
-        ->assertDontSee('10% deposit')
+        ->assertDontSee('name="pay_percent"', false)
+        ->assertSee('Full refund up to 30 days before departure.')
         ->assertSee('Pay at our office.');
-
-    $this->post(portalUrl($this->tenant, '/book/EBC-10'), [...$form, 'pay_percent' => 10])->assertSessionHasErrors('pay_percent');
-    expect(Booking::query()->count())->toBe(0);
-
-    $this->post(portalUrl($this->tenant, '/book/EBC-10'), [...$form, 'pay_percent' => 20])->assertRedirect();
-    expect(Invoice::query()->sole()->total)->toBe(20000);
 });

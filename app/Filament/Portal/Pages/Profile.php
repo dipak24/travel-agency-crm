@@ -3,7 +3,6 @@
 namespace App\Filament\Portal\Pages;
 
 use App\Enums\ContactMethod;
-use App\Filament\Forms\Components\CountrySelect;
 use App\Filament\Forms\Components\CustomerNationalitySelect;
 use App\Filament\Forms\Components\EmergencyContactsRepeater;
 use App\Filament\Forms\Components\PhoneInput;
@@ -116,7 +115,7 @@ class Profile extends EditProfile
                                     $this->getNameFormComponent(),
                                     DatePicker::make('date_of_birth')->maxDate(today()),
                                     CustomerNationalitySelect::make(),
-                                    CountrySelect::make('country_of_residence_id')->label('Country of residence'),
+                                    CustomerNationalitySelect::residence(),
                                     TextInput::make('passport_no')->label('Passport number')->maxLength(255),
                                     TextInput::make('preferred_language')->maxLength(255),
                                 ])

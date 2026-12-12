@@ -7,7 +7,6 @@ use App\Enums\CustomerSpecialDateType;
 use App\Enums\CustomerStatus;
 use App\Enums\ReminderLeadTime;
 use App\Filament\Concerns\SendsAccountLinks;
-use App\Filament\Forms\Components\CountrySelect;
 use App\Filament\Forms\Components\CustomerNationalitySelect;
 use App\Filament\Forms\Components\EmergencyContactsRepeater;
 use App\Filament\Forms\Components\FormTabs;
@@ -93,7 +92,7 @@ class CustomerResource extends Resource
                                         static::typeField(),
                                         DatePicker::make('date_of_birth')->maxDate(today()),
                                         CustomerNationalitySelect::make()->required(),
-                                        CountrySelect::make('country_of_residence_id')->label('Country of residence'),
+                                        CustomerNationalitySelect::residence(),
                                         TextInput::make('preferred_language')->maxLength(255),
                                     ])
                                     ->columns(2),

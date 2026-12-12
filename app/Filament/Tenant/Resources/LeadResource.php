@@ -72,8 +72,11 @@ class LeadResource extends Resource
                 ->required(fn (Get $get): bool => blank($get('mobile_number')))
                 ->live(onBlur: true)
                 ->validationMessages(['required' => 'Enter an email address or a mobile number.']),
+            PhoneInput::preselectedBy(
+                CountrySelect::make('country_id')->label('Country'),
+                fn (): array => ['mobile'],
+            ),
             PhoneInput::make('mobile', 'Mobile number'),
-            CountrySelect::make('country_id')->label('Country'),
             Select::make('origin')->options(LeadOrigin::class)->required()->default(LeadOrigin::Manual->value)->live(),
             TextInput::make('source')->maxLength(255)
                 ->required(fn (Get $get): bool => static::isOtherOrigin($get('origin')))

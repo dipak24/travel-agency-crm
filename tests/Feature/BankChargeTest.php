@@ -41,6 +41,7 @@ test('paypal is charged the amount plus the bank charge, and the invoice is cred
     bankChargePaypal(4);
     Http::fake([
         '*/v1/oauth2/token' => Http::response(['access_token' => 'token'], 200),
+        '*/v2/checkout/orders/ORDER1' => Http::response(['status' => 'APPROVED', 'purchase_units' => [['custom_id' => "{$this->invoice->id}:4000", 'amount' => ['value' => '1040.00']]]]),
         '*/v2/checkout/orders/ORDER1/capture' => Http::response([
             'status' => 'COMPLETED',
             'purchase_units' => [['payments' => ['captures' => [[

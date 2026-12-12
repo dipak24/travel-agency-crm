@@ -1,443 +1,386 @@
-# Campaign, Review & Lead Module – Development Requirements
+# Feature: Implement Flexible Partial Payment Options in the Invoice Module
 
-Please review and improve the existing application by implementing the following
-requirements for the Campaign, Review, and Lead modules.
+## Objective
 
-**Important Development Rules:**
+Previously, I requested payment percentage options such as 50%, 25%, 10%, etc.
+However, these options are not currently displayed when a customer opens the
+invoice payment link.
 
-1. All validation rules MUST be implemented in both frontend and backend logic.
-2. If database fields need to be modified, update the existing tables using
-   proper naming conventions.
-3. Do not retain unnecessary legacy fields or create duplicate fields to support
-   new functionality.
-4. Before modifying database structures, inspect existing migrations, models,
-   relationships, and data dependencies.
-5. Preserve existing records and relationships during database modifications.
-6. Follow the existing Laravel, Filament, Livewire, PostgreSQL, and multi-tenant
-   architecture.
-7. Maintain proper permissions, tenant isolation, API security, and data
-   integrity.
+Please investigate and properly implement this functionality.
 
----
+**My preferred approach is to move all payment selection functionality from the
+Booking page to the Invoice page.**
 
-# 1. Campaign Module
+The Invoice module should become the central place for managing payment amounts,
+payment plans, payment history, and outstanding balances.
 
-## 1.1 Subscriber Management
+## 1. First: Investigate the Existing Implementation
 
-Create a separate database table for managing campaign subscribers.
+Before writing or modifying any code, carefully inspect the existing
+application.
 
-Suggested table name: `subscribers`
+Review the following:
 
-Fields:
+- Booking creation and booking details pages.
+- Booking payment options and percentage selection logic.
+- Invoice creation and invoice details pages.
+- Invoice generation and payment link functionality.
+- Public customer payment page.
+- Payment processing and callback logic.
+- Existing payment, invoice, transaction, and booking database relationships.
+- Existing tax and bank charge calculations.
+- Frontend and backend validation rules.
 
-- `id`
-- `tenant_id` (if required by the existing multi-tenant architecture)
-- `full_name`
-- `email` (required)
-- `country` (nullable)
-- `phone_number` (nullable)
-- `status` (active, unsubscribed, inactive)
-- `subscribed_at`
-- `unsubscribed_at` (nullable)
-- `created_at`
-- `updated_at`
+Use the existing payment URL as a reference for investigating the public payment
+interface:
 
-Requirements:
+http://demo-travel.localhost:8000/pay/5?expires=1798297883&signature=d7ae80834939209d65232c24ee96ea3bdda933bf1e4c4790c5110b0252e2e610
 
-- Email must be unique within the appropriate tenant scope.
-- Validate email format.
-- Full name should have an appropriate maximum character limit.
-- Phone number should support international formats.
-- Country should use the existing shared country dropdown where available.
-- Subscribers must be manageable from the Admin Panel.
-- Allow administrators to view, search, filter, edit, activate, and deactivate
-  subscribers.
-- Prevent duplicate subscriber records.
-- Maintain subscriber subscription status and history appropriately.
+Identify why the previously implemented percentage payment options are not
+appearing on the customer payment page.
 
-## 1.2 Public Subscriber API
+Do not start coding until you understand the complete existing payment workflow.
 
-Build a secure public API endpoint that allows the frontend website to submit
-subscription forms.
+## 2. Remove Payment Selection from the Booking Page
 
-Example endpoint:
+I want to simplify the Booking module.
 
-`POST /api/v1/subscribers`
+- Remove the payment percentage selection interface from the Booking page.
+- Do not remove existing booking payment records or historical transactions.
+- Preserve all booking and invoice relationships.
+- Keep the booking page focused on booking and traveler management.
+- Ensure existing bookings continue working without data loss.
 
-Request fields:
+All payment amount selection should be managed through the Invoice module.
 
-- Full Name
-- Email (required)
-- Country
-- Phone Number
+## 3. Add Payment Options to the Invoice Page
 
-Requirements:
+Add a dedicated section named **Payment Options** to the Invoice
+creation/editing and invoice details pages.
 
-1. Accept subscription data from the public website.
-2. Validate all incoming data on the backend.
-3. Return appropriate success and validation responses.
-4. Prevent duplicate subscriptions.
-5. Handle existing unsubscribed email addresses according to a defined
-   resubscription policy.
-6. Implement rate limiting to prevent spam and abuse.
-7. Use appropriate CORS configuration.
-8. Never expose internal subscriber records or sensitive information through
-   public endpoints.
-9. Maintain tenant isolation where applicable.
-10. Ensure API responses follow the existing API response conventions.
+Tenant Admin should be able to configure how much a customer can pay when
+sending the invoice payment link.
 
-The frontend should receive a clear success or error response after submission.
+Support the following options:
 
-## 1.3 Subscription Confirmation Email
+### A. Percentage-based payment options
 
-After successful subscription:
+Allow Tenant Admin to enable predefined payment percentages, for example:
 
-- Automatically send a thank-you/confirmation email.
-- Use the existing email configuration and notification architecture.
-- Include the subscriber's name where available.
-- Include a clear explanation of what they subscribed to.
-- Include an unsubscribe link.
-- Use a professional, responsive email template.
-- Queue email delivery where appropriate.
+- 10% of the invoice amount.
+- 25% of the invoice amount.
+- 50% of the invoice amount.
+- 75% of the invoice amount.
+- 100% (Pay in Full).
 
-Do not send duplicate confirmation emails unnecessarily.
+These percentages should be configurable rather than hardcoded. we have already
+configure in under the website moduole, please check this:
 
-## 1.4 Unsubscribe Functionality and API
+### B. Custom payment amount (Disabled it dont need)
 
-Implement an unsubscribe feature with a secure public unsubscribe endpoint.
+Allow Tenant Admin to enable or disable customer-entered payment amounts.
+
+When enabled, customers can enter a custom amount, subject to the configured
+minimum payment and remaining balance.
+
+### C. Payment option configuration
+
+Provide controls for:
+
+- Enable/disable partial payments.
+- Select available percentage options.
+- Enable/disable custom payment amounts.
+- Set a minimum payment amount or percentage.
+- Allow full payment.
+- Set payment due dates where supported.
+
+The Tenant Admin should be able to configure these options before generating or
+sending the payment link.
+
+## 4. Customer-facing Invoice Payment Page
+
+When a customer opens the payment link, display a clean, responsive invoice
+payment interface.
+
+At the top, clearly show:
+
+- Invoice number.
+- Booking reference.
+- Customer name.
+- Invoice date.
+- Due date.
+- Invoice total.
+- Previously paid amount.
+- Remaining balance.
+- Current invoice status.
+
+### Payment summary
+
+Display the following financial breakdown:
+
+| Description             |                                  Amount |
+| ----------------------- | --------------------------------------: |
+| Original Invoice Total  |                       Calculated amount |
+| Previously Paid         |              Actual successful payments |
+| Remaining Balance       | Invoice total minus successful payments |
+| Selected Payment Amount |                      Customer selection |
+| Applicable Tax          |                       Calculated amount |
+| Bank/Payment Charges    |                       Calculated amount |
+| Total Payable Now       |                 Final calculated amount |
+
+Ensure that previously paid amounts are never included again in the current
+payment amount.
+
+### Payment selection interface
+
+Display only the payment options enabled by the Tenant Admin.
 
 Example:
 
-`GET /api/v1/subscribers/unsubscribe/{token}`
+- Pay 10%
+- Pay 25%
+- Pay 50%
+- Pay 75%
+- Pay Full Amount
+
+When a customer selects a percentage, automatically calculate the amount based
+on the outstanding balance, not the original invoice total.
+
+For example:
+
+Invoice Total: $2,000 Previously Paid: $500 Remaining Balance: $1,500
+
+If the customer selects:
+
+- 10% = $150
+- 25% = $375
+- 50% = $750
+- 75% = $1,125
+- Full Payment = $1,500
+
+Update the payment summary immediately when the customer changes the selection.
+
+## 5. Taxes and Bank Charges
+
+Review the existing tax and bank/payment charge implementation before changing
+anything.
 
 Requirements:
 
-- Generate a secure, unique unsubscribe token.
-- Do not expose internal subscriber IDs or email addresses in unsubscribe URLs.
-- Allow subscribers to unsubscribe without logging into an account.
-- Update subscriber status to `unsubscribed`.
-- Record the unsubscribe date.
-- Make the unsubscribe process simple and accessible.
-- Return a clear confirmation response.
-- Prevent unsubscribed users from receiving future marketing campaigns.
-- Support secure resubscription according to the defined subscription policy.
+- Apply existing tax rules consistently.
+- Calculate payment processing charges according to the configured payment
+  gateway or payment method.
+- Clearly show applicable taxes and charges separately.
+- Avoid applying the same tax or charge twice.
+- Clearly distinguish invoice-level taxes from payment-specific charges.
+- Calculate the final payable amount accurately on the backend.
+- Do not allow customers to manipulate charges or payment totals through
+  frontend requests.
 
-The unsubscribe functionality should be available through both the website and
-API.
+Make sure all calculations use the correct currency precision and rounding
+rules.
 
-## 1.5 Import and Export
+## 6. Tenant Admin: Sending Payment Links
 
-Implement subscriber import and export functionality.
+When Tenant Admin sends an invoice payment link, provide a clear payment
+configuration section.
 
-**Import:**
+The Admin should be able to:
 
-- Support CSV and Excel files.
-- Provide a sample import template.
-- Validate email addresses and other fields.
-- Detect duplicate email addresses.
-- Provide a clear import summary.
-- Show successfully imported, skipped, and failed records.
-- Display row-level validation errors.
-- Allow administrators to download failed records for correction.
+1. Select the percentage options available to the customer.
+2. Enable or disable custom payment amounts.
+3. Set a minimum payment requirement.
+4. Enable full payment.
+5. Review the calculated payment options.
+6. Preview the customer-facing payment page.
+7. Send the payment link.
 
-**Export:**
+The selected configuration must be saved and associated with the correct invoice
+and payment link.
 
-- Support CSV and Excel exports.
-- Allow exporting all subscribers or filtered results.
-- Support filtering by status, country, and subscription date.
-- Exclude sensitive internal fields and unsubscribe tokens.
+**Important:** Once a payment link is sent, its payment configuration should
+remain consistent. If the Admin needs to change the available options, provide a
+controlled update process and ensure previously generated links behave
+correctly.
 
-Ensure import and export operations respect tenant permissions.
+## 7. Payment History and Invoice Status
 
----
+The Invoice details page must display a complete payment history.
 
-# 2. Review Management Module
+Show:
 
-Improve the existing Review Module and introduce functionality for
-administrators to request customer reviews.
+- Payment reference.
+- Payment date.
+- Payment method.
+- Payment amount.
+- Tax and charges.
+- Payment status.
+- Transaction reference.
 
-## 2.1 Custom Review Request
+Support multiple payments against one invoice.
 
-Allow administrators to send review invitations to customers.
+Invoice status should update automatically:
 
-Requirements:
+- Draft
+- Sent
+- Unpaid
+- Partially Paid
+- Paid
+- Overdue
+- Cancelled
 
-- Select one customer or multiple customers.
-- Search customers by name or email.
-- Allow filtering customers by completed bookings or trips.
-- Select individual customers using checkboxes.
-- Support bulk selection where appropriate.
-- Send review invitation emails to selected customers.
-- Include a unique public review submission link.
-- Track invitation status and sending date.
-- Prevent unnecessary duplicate invitations.
+Only successfully completed payments should reduce the outstanding invoice
+balance.
 
-The administrator should be able to select customers manually rather than
-sending invitations to all customers.
+Pending, failed, cancelled, and refunded transactions must be handled correctly.
 
-## 2.2 Review Invitation Email
+## 8. Database and Backend Requirements
 
-Create a professional review invitation email template.
+Before modifying the database:
 
-Include:
+- Review the existing migrations, models, relationships, and database structure.
+- Reuse existing payment and invoice tables wherever appropriate.
+- Do not introduce duplicate fields or unnecessary tables.
+- If additional fields or tables are necessary, use clear Laravel naming
+  conventions and updatein original table don't create the migration file.
+- Do not retain obsolete legacy fields only keep required fiels.
+- Implement proper tenant isolation.
+- Ensure invoice payment configurations cannot be accessed across tenants.
 
-- Customer name.
-- Trip/package name.
-- A short personalized review request.
-- Public review submission link.
-- Company branding.
+All business rules and calculations must be enforced on the backend.
 
-The email should direct the customer to the public review page.
+Never trust frontend-submitted payment amounts, percentages, taxes, charges, or
+invoice balances.
 
-## 2.3 Public Review Sharing Links
+## 9. Validation and Security
 
-Implement public review links that can be shared with customers.
+Implement frontend and backend validation consistently.
 
-Requirements:
+Validate:
 
-1. Generate a public review URL.
-2. Allow customers to open the link without logging into the Admin Panel.
-3. Display the appropriate review submission form.
-4. Associate the review with the relevant customer and completed booking where
-   possible.
-5. Validate submitted reviews on the backend.
-6. Prevent unauthorized review modifications.
-7. Support review moderation and approval by administrators.
+- Selected percentage is enabled for the invoice.
+- Custom amount is permitted.
+- Payment amount meets the minimum requirement.
+- Payment amount does not exceed the remaining balance.
+- Invoice is eligible for payment.
+- Payment link is valid and has not expired.
+- Payment belongs to the correct invoice and tenant.
+- Payment cannot be processed twice.
 
-Keep public review links secure and avoid exposing internal customer or booking
-IDs.
+Use database transactions and appropriate locking/idempotency protection to
+prevent duplicate or concurrent payment processing.
 
-## 2.4 Customer Portal – Review Section
+Preserve secure signed payment links.
 
-Add a dedicated Reviews section to the Customer Dashboard.
+## 10. Testing Requirements
 
-Requirements:
+Before considering this feature complete, test the entire workflow.
 
-- Display available review opportunities for completed trips.
-- Show the relevant package/trip name.
-- Display review status, such as Pending, Submitted, or Approved.
-- Provide a button to submit a review.
-- When customers click the review option, show all eligible completed trips.
-- Allow customers to select the trip they want to review.
-- Provide access to previously submitted reviews.
-- Do not allow customers to submit duplicate reviews for the same booking unless
-  explicitly permitted by the review policy.
+### Scenario 1: New invoice
 
-Only eligible completed trips should appear in the review submission list.
+- Create an invoice for $2,000.
+- Enable 10%, 25%, 50%, 75%, and full payment.
+- Send the payment link.
+- Verify that all configured options appear.
 
-## 2.5 Review Management and Moderation
+### Scenario 2: Existing partial payment
 
-Administrators should be able to:
+- Invoice total: $2,000.
+- Previously paid: $500.
+- Verify remaining balance: $1,500.
+- Verify percentage options calculate against $1,500.
 
-- View all reviews.
-- Filter by customer, package, rating, and status.
-- Approve or reject reviews.
-- View review submission dates.
-- Manage review visibility on the public website.
-- Track review invitations and responses.
-- Identify customers who have not yet submitted a review.
+### Scenario 3: Multiple partial payments
 
-Ensure review records remain associated with the correct customer, booking, and
-package.
+- Make an initial partial payment.
+- Reopen the same invoice link.
+- Verify the updated remaining balance.
+- Make another payment.
+- Verify the payment history and invoice status.
 
----
+### Scenario 4: Custom amount
 
-# 3. Lead Module – Customer Account Creation Logic
+- Enable custom payment.
+- Test valid and invalid amounts.
+- Verify minimum payment and outstanding balance restrictions.
 
-Review and improve the existing Lead Module, especially the relationship between
-leads and customer accounts.
+### Scenario 5: Taxes and bank charges
 
-## 3.1 Do Not Automatically Create Customer Accounts from Leads
+- Verify calculations for different payment amounts.
+- Confirm no duplicate taxes or charges.
+- Verify backend calculations match the customer-facing summary.
 
-Currently, when a lead is created through the public API, the system should not
-automatically create a customer account in the customers table.
+### Scenario 6: Security and tenant isolation
 
-Change this behaviour.
+- Test expired payment links.
+- Test invalid amounts and disabled percentages.
+- Test duplicate payment submissions.
+- Test concurrent payment attempts.
+- Test cross-tenant invoice access.
 
-Requirements:
+### Scenario 7: Regression testing
 
-- API lead creation should create only a Lead record.
-- Do not create a customer account at the lead creation stage.
-- Do not automatically generate customer login credentials.
-- Do not create unnecessary customer records from enquiries.
-- Maintain lead information independently until the lead converts into a
-  booking.
+- Verify existing bookings and invoices.
+- Verify existing payment records.
+- Verify invoice PDF generation.
+- Verify payment notifications and receipts.
+- Verify existing booking-to-invoice workflows.
 
-This is important for security, database cleanliness, and proper customer
-account management.
+## 11. UI/UX Consistency
 
-## 3.2 Match Existing Customer by Email
+Keep the design consistent across:
 
-When a lead is created, check whether its email address already exists in the
-customer table.
+- Invoice creation page.
+- Invoice editing page.
+- Invoice details page.
+- Send payment link interface.
+- Public customer payment page.
 
-**If the email already exists:**
+Use the existing Filament components and application design system.
 
-- Link the lead to the existing customer record.
-- Do not create another customer account.
-- Maintain the existing customer information.
-- Preserve the relationship between the lead and the existing customer.
+The customer-facing page should be mobile-friendly, easy to understand, and
+professionally designed.
 
-**If the email does not exist:**
+Avoid unnecessary interface complexity.
 
-- Keep the lead independent.
-- Do not create a customer record yet.
-- Create the customer account only when the lead converts into a booking.
+## 12. Final Implementation Instructions
 
-Email matching should be performed using normalized email addresses and
-appropriate tenant scope.
+Follow this development sequence:
 
-## 3.3 Lead Conversion to Booking
+1. Audit the existing Booking, Invoice, and Payment modules.
+2. Document the current workflow and identify the missing functionality.
+3. Propose the required implementation and database changes.
+4. Implement the changes after understanding existing dependencies.
+5. Remove the obsolete Booking page payment selection interface.
+6. Implement configurable payment options in the Invoice module.
+7. Update the public customer payment page.
+8. Implement accurate payment, tax, and charge calculations.
+9. Run automated tests and manual workflow verification.
+10. Fix all issues before marking the task complete.
 
-When an administrator converts a lead into a booking:
+**Important development rules:**
 
-1. Check whether a customer with the same normalized email already exists.
-2. If a customer exists, link the booking and lead to that existing customer.
-3. If no customer exists, create a new customer account.
-4. Link the new customer to the lead and booking.
-5. Preserve all existing lead information.
-6. Avoid creating duplicate customer accounts.
-7. Maintain the complete lead-to-customer-to-booking relationship.
+- Do not start coding before completing the investigation.
+- Do not break existing booking or invoice functionality.
+- Do not duplicate existing payment logic.
+- Apply every validation rule on both frontend and backend.
+- Maintain tenant isolation and payment security.
+- Do not modify unrelated modules.
+- Follow existing Laravel, Filament, and project architecture conventions.
 
-## 3.4 Existing Customer Can Book Multiple Trips
+At the end, provide a summary of:
 
-A customer must be able to book multiple trips using the same customer account.
+- What was changed.
+- Which database changes were made.
+- Which existing components were reused.
+- Which booking page elements were removed.
+- How the new invoice payment workflow works.
+- Which automated and manual tests passed.
+- Any remaining limitations or issues.
 
-Requirements:
+Note: we have already partial payment setup fiels so pelase keep single place so
+that easily controll. and we have a gift card and promo code features as well so
+please considder to payment calculation: promo code alwasy apply to total amount
+not for partal amount gift card as a payment methods not a discount:
 
-- One customer can have multiple leads.
-- One customer can have multiple bookings.
-- A customer can enquire about different packages.
-- A customer can convert multiple leads into separate bookings.
-- Do not create a new customer account for every new booking.
-- Maintain booking history under the same customer profile.
-- Display all associated bookings in the Customer Dashboard.
-
-Suggested relationship:
-
-`Customer → Multiple Leads`
-
-`Customer → Multiple Bookings`
-
-`Lead → Optional Customer`
-
-`Booking → Customer`
-
-Ensure the relationships follow the existing database architecture.
-
----
-
-# 4. Database and Architecture Requirements
-
-Before implementing these changes, inspect the existing database and identify
-reusable tables, fields, relationships, and services.
-
-Requirements:
-
-- Follow consistent Laravel naming conventions.
-- Use appropriate foreign keys and indexes.
-- Add unique constraints where necessary.
-- Avoid duplicate columns and redundant tables.
-- Update existing fields instead of retaining unnecessary legacy fields.
-- Use migrations to modify database structures.
-- Preserve existing data during migrations.
-- Maintain tenant-aware relationships and queries.
-- Implement appropriate deletion and retention policies.
-- Use database transactions for lead conversion and booking creation.
-- Ensure concurrent lead conversions cannot create duplicate customer accounts.
-
-Do not remove or rename existing database fields blindly. First identify their
-usage across the application and migrate existing data safely before removing
-obsolete fields.
-
----
-
-# 5. Security and Validation Requirements
-
-All validation rules MUST be implemented on both frontend and backend.
-
-Pay particular attention to:
-
-- Email format and normalization.
-- Duplicate subscriber prevention.
-- Subscriber status validation.
-- Secure unsubscribe tokens.
-- Public API rate limiting.
-- API request validation.
-- Review submission eligibility.
-- Duplicate review prevention.
-- Review invitation authorization.
-- Customer ownership verification.
-- Lead-to-customer matching.
-- Tenant-level data isolation.
-- Customer account creation permissions.
-- Secure file import validation.
-- Protection against unauthorized access to customer and booking records.
-
-Never rely only on frontend validation.
-
----
-
-# 6. Testing and Verification
-
-After implementation, test the complete workflows.
-
-**Campaign Module**
-
-- Create subscribers from Admin Panel.
-- Submit subscriptions through the public API.
-- Verify duplicate email handling.
-- Verify thank-you emails.
-- Test unsubscribe functionality.
-- Test resubscription.
-- Test CSV/Excel import and export.
-- Confirm unsubscribed subscribers are excluded from campaigns.
-
-**Review Module**
-
-- Send invitations to one customer.
-- Send invitations to multiple customers.
-- Verify invitation emails and public links.
-- Submit reviews from public links.
-- Check eligible completed trips in Customer Dashboard.
-- Verify review moderation.
-- Test duplicate review prevention.
-
-**Lead Module**
-
-- Create a lead through the public API.
-- Verify no customer account is created automatically.
-- Create a lead using an existing customer's email.
-- Verify the lead links to the existing customer.
-- Convert a new lead into a booking.
-- Verify a new customer is created only when necessary.
-- Convert another lead using the same customer email.
-- Verify the existing customer is reused.
-- Confirm one customer can have multiple bookings.
-
----
-
-# 7. Final Deliverables
-
-After implementation, provide:
-
-1. Summary of completed functionality.
-2. List of modified and newly created files.
-3. Database migrations and schema changes.
-4. API endpoints and request/response examples.
-5. Email templates and notification changes.
-6. Frontend and backend validation rules.
-7. Updated model relationships.
-8. Security and permission changes.
-9. Automated test results.
-10. Any remaining issues or recommendations.
-
-**Final instruction:** Implement these changes using the existing application
-architecture. Do not unnecessarily rewrite existing modules, duplicate business
-logic, or introduce unrelated functionality. Prioritize security,
-maintainability, data integrity, and consistency across the Admin Panel, Public
-Website, API, and Customer Portal.
-
-Note: we have alrey all modue exist so pelase first check exiting code and
-module: and don't take legacy code in our system like don't crate migration file
-udpate in same table if you need add new fields etc.
+and bank message sercher and other refund policy is shwoing properlyy

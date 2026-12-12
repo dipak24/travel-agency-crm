@@ -74,12 +74,12 @@ class BookingTravelerResource extends Resource
         return [
             TextInput::make('name')->label('Full name')->required()->maxLength(255),
             TextInput::make('email')->email()->maxLength(255),
-            PhoneInput::make('mobile', 'Mobile number'),
-            DatePicker::make('dob')->label('Date of birth')->native(false)->maxDate(today()),
             PhoneInput::preselectedBy(
                 CountrySelect::make('nationality_id', nationality: true)->label('Nationality'),
                 fn (): array => ['mobile'],
             ),
+            PhoneInput::make('mobile', 'Mobile number'),
+            DatePicker::make('dob')->label('Date of birth')->native(false)->maxDate(today()),
             TextInput::make('passport_no')->label('Passport number')->maxLength(255)
                 // Hidden on the model, so Filament doesn't fill it and a save would wipe it.
                 ->afterStateHydrated(function (TextInput $component, ?Model $record): void {

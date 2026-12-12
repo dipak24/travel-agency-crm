@@ -279,6 +279,12 @@ class HblGateway implements PaymentGateway
         ];
 
         $decoded = $this->call($credentials, 'api/1.0/Refund/refund', $request);
+        if (empty($decoded['response']['Data'])) {
+            $reason = $decoded['response']['ApiResponse']['ResponseDescription'] ?? 'no reason given';
+
+            throw new RuntimeException("HBL did not accept the refund ({$reason}).");
+        }
+
         $refundReference = $decoded['response']['Data']['refundTransactionId'] ?? $decoded['response']['Data']['orderNo'] ?? 'refund-'.$payment->transaction_ref;
 
         return $payment->invoice->payments()->create([

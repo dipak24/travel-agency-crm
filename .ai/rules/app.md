@@ -23,3 +23,9 @@ Tests: `$this->actingAsStaff($user)` (tests/TestCase.php) roots relative request
 
 ## Phone numbers are always dial code + number + verified, via the shared building blocks
 Never add a single-string phone column. Use `$table->phone('prefix')` in the migration, `HasPhoneNumbers` on the model, `PhoneInput` in Filament, `PhoneRules::for()` in requests and `<x-public-site.phone-field>` on public pages. Dial code is stored as "+977", the number as digits only; `*_is_verified` is not fillable and resets when the number changes.
+
+## Invoice payment amounts come only from InvoicePaymentOptions
+InvoicePaymentOptions is the single source for what a customer may pay on an invoice (public link, portal, checkout, staff preview). Requests pass only a percent, never an amount: resolve it with amountFor() and refuse null. Agency defaults live in PublicLeadPage booking_settings and are frozen onto invoices.payment_options once the invoice leaves draft. Booking forms take no payment split.
+
+## One promo code and one gift card per booking
+A booking (with all its non-cancelled invoices) takes one promo code and one gift card, whether entered online, on the payment page, in the portal or by staff. Check Invoice::hasPromoCode() / hasGiftVoucher(); apply only through InvoicePromoRedemption / InvoiceGiftVoucherRedemption, which lock and enforce it. Never record gift_voucher payments by hand: the card balance would not go down.

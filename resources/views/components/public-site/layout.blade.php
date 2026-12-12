@@ -77,7 +77,6 @@
         .alert { background: #fee2e2; color: #b91c1c; border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; font-size: 14px; }
         .summary td { border: 0; padding: 4px 0; }
         .summary .total td { font-weight: 700; font-size: 16px; border-top: 1px solid var(--line); padding-top: 10px; }
-        .summary .deposit td { font-weight: 700; color: var(--accent); }
         .sticky { position: sticky; top: 16px; }
         .step { display: flex; align-items: center; gap: 10px; }
         .step span { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 14px; }

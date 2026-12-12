@@ -24,7 +24,7 @@ class EmergencyContactsRepeater
                 TextInput::make('full_name')->label('Full name')->required()->maxLength(255),
                 TextInput::make('relationship')->maxLength(255),
                 PhoneInput::make('mobile', 'Mobile number', required: true,
-                    defaultDialCode: fn (Get $get): ?string => Country::dialCodeFor($get('../../nationality_id'))),
+                    defaultDialCode: fn (Get $get): ?string => Country::dialCodeFor($get('../../country_of_residence_id') ?? $get('../../nationality_id'))),
                 Toggle::make('is_primary')
                     ->label('Primary contact')
                     ->info('Called first in an emergency.')

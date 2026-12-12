@@ -101,6 +101,7 @@ it('credits a PayPal capture to the invoice the order was raised for', function 
     enablePaypal();
     Http::fake([
         '*/v1/oauth2/token' => Http::response(['access_token' => 'token']),
+        '*/v2/checkout/orders/ORDER9' => Http::response(['status' => 'APPROVED', 'purchase_units' => [['custom_id' => "{$other->id}:0", 'amount' => ['value' => '500.00']]]]),
         '*/v2/checkout/orders/ORDER9/capture' => Http::response(['status' => 'COMPLETED', 'purchase_units' => [['payments' => ['captures' => [
             ['id' => 'CAP9', 'amount' => ['value' => '500.00', 'currency_code' => 'USD'], 'custom_id' => "{$other->id}:0"],
         ]]]]]),

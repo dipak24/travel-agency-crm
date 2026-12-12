@@ -15,7 +15,6 @@ use App\Models\Package;
 use App\Models\PackageIncludeExclude;
 use App\Models\PromoCode;
 use App\Models\Service;
-use App\Support\PublicSite;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -25,14 +24,15 @@ use LogicException;
  * A booking made by a traveller on the agency's public pages, without an account: a private trip
  * on their own dates, or seats on a fixed departure. The traveller can add the package's optional
  * extras and add-on services; the booking is priced by BookingPricing like any staff booking,
- * seats are reserved, and an issued deposit invoice is returned for the no-login payment page.
+ * seats are reserved, and an issued invoice for the whole trip is returned for the no-login payment page, where
+ * the traveller chooses how much to pay.
  * A promo code comes off the trip total (as the booking's manual adjustment, so staff see it); a
- * gift voucher is credit against the amount paid now. The booking stays Pending for CST to confirm.
+ * gift voucher is credit towards that invoice. The booking stays Pending for CST to confirm.
  */
 class PublicBooking
 {
     /**
-     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string, pax_count: int|string, start_date?: ?string, arrival_date?: ?string, country_id?: int|string|null, city?: ?string, address?: ?string, emergency_contact_full_name?: ?string, emergency_contact_mobile_dial_code?: ?string, emergency_contact_mobile_number?: ?string, extras?: array<int, int|string>, addons?: array<int, int|string>, notes?: ?string, promo_code?: ?string, gift_voucher?: ?string, pay_percent?: int|string|null}  $data
+     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string, pax_count: int|string, start_date?: ?string, arrival_date?: ?string, country_id?: int|string|null, city?: ?string, address?: ?string, emergency_contact_full_name?: ?string, emergency_contact_mobile_dial_code?: ?string, emergency_contact_mobile_number?: ?string, extras?: array<int, int|string>, addons?: array<int, int|string>, notes?: ?string, promo_code?: ?string, gift_voucher?: ?string}  $data
      *
      * @throws ValidationException when the dates, traveller count, seats, promo code or gift voucher don't work for this trip.
      */
@@ -96,7 +96,9 @@ class PublicBooking
                 $this->applyPromo($booking, $promo);
             }
 
-            $invoice = app(BookingInvoicing::class)->createDeposit($booking, (int) ($data['pay_percent'] ?? PublicSite::depositPercent($booking->tenant)));
+            $invoice = app(BookingInvoicing::class)->createDraft($booking, status: 'issued');
+            // A promo code can leave nothing to pay.
+            $invoice->recalculateStatus();
 
             if (filled($data['gift_voucher'] ?? null)) {
                 $this->redeemVoucher($invoice, (string) $data['gift_voucher']);

@@ -10,9 +10,11 @@ use App\Services\PaymentGateways\Concerns\ResolvesTenantCredentials;
 use App\Support\PaymentReturnResult;
 use App\Support\PlanFeatures;
 use App\Support\TenantContext;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -75,7 +77,8 @@ class PayPalGateway implements PaymentGateway
             ]],
             'application_context' => [
                 'return_url' => $returnUrl,
-                'cancel_url' => $returnUrl,
+                // Marked, because PayPal sends a cancel back with the same order token.
+                'cancel_url' => $returnUrl.(str_contains($returnUrl, '?') ? '&' : '?').'paypal_cancel=1',
             ],
         ])->throw()->json();
 
@@ -90,6 +93,10 @@ class PayPalGateway implements PaymentGateway
 
     public function handleReturn(Request $request, Invoice $invoice): PaymentReturnResult
     {
+        if ($request->boolean('paypal_cancel')) {
+            return new PaymentReturnResult('cancelled', message: 'The payment was cancelled. No money was taken.');
+        }
+
         $orderId = $request->query('token');
 
         if (! is_string($orderId) || preg_match('/^[A-Za-z0-9-]{1,64}$/', $orderId) !== 1) {
@@ -97,39 +104,70 @@ class PayPalGateway implements PaymentGateway
         }
 
         $credentials = $this->credentialsFor($invoice);
+        $failed = fn (string $message): PaymentReturnResult => new PaymentReturnResult('failed', message: $message);
+        $unconfirmed = 'PayPal could not confirm this payment. Check the invoice before trying again.';
 
         try {
-            $capture = $this->api($credentials)->post("/v2/checkout/orders/{$orderId}/capture")->throw()->json();
-        } catch (RuntimeException|HttpClientException $e) {
+            $order = $this->api($credentials)->get("/v2/checkout/orders/{$orderId}")->throw()->json();
+            $customId = $order['purchase_units'][0]['custom_id'] ?? null;
+            $ordered = $order['purchase_units'][0]['amount']['value'] ?? null;
+            $paidInvoice = $this->invoiceFor($invoice, $customId);
+
+            if ($paidInvoice === null) {
+                Log::error('PayPal order was raised for an unknown invoice.', ['invoice_id' => $invoice->id, 'order_id' => $orderId, 'custom_id' => $customId]);
+
+                return $failed('We could not match this payment to an invoice. Please contact us.');
+            }
+
+            // One capture per invoice at a time, so the balance checked is the balance paid into.
+            return Cache::lock("invoice-capture:{$paidInvoice->id}", 30)->block(10, function () use ($order, $orderId, $ordered, $customId, $paidInvoice, $credentials, $failed, $unconfirmed): PaymentReturnResult {
+                $capture = $order;
+
+                // A reload of the return page finds the order already captured: record, don't take again.
+                if (($order['status'] ?? null) !== 'COMPLETED') {
+                    if ($ordered === null) {
+                        return $failed($unconfirmed);
+                    }
+
+                    $amount = (int) round(((float) $ordered) * 100) - $this->bankChargeFrom($customId);
+
+                    if ($amount > $paidInvoice->refresh()->balanceDue() || in_array($paidInvoice->status, ['draft', 'cancelled'], true)) {
+                        return $failed('This payment is more than what is still owed on the invoice, so it was not taken.');
+                    }
+
+                    $capture = $this->api($credentials)->post("/v2/checkout/orders/{$orderId}/capture")->throw()->json();
+                }
+
+                $captureUnit = $capture['purchase_units'][0]['payments']['captures'][0] ?? null;
+
+                if (! $captureUnit || ($capture['status'] ?? null) !== 'COMPLETED') {
+                    return $failed('PayPal payment was not completed.');
+                }
+
+                // A capture PayPal is still reviewing isn't money yet; its webhook records it later.
+                $captureStatus = $captureUnit['status'] ?? 'COMPLETED';
+
+                if ($captureStatus === 'PENDING') {
+                    return new PaymentReturnResult('pending', message: 'PayPal is still processing your payment — it will show on the invoice once it clears.');
+                }
+
+                if ($captureStatus !== 'COMPLETED') {
+                    return $failed('PayPal payment was not completed.');
+                }
+
+                return new PaymentReturnResult('completed', $this->recordPayment(
+                    $paidInvoice,
+                    $captureUnit['id'],
+                    (int) round(((float) $captureUnit['amount']['value']) * 100),
+                    $captureUnit['amount']['currency_code'],
+                    $this->bankChargeFrom($customId),
+                ));
+            });
+        } catch (RuntimeException|HttpClientException|LockTimeoutException $e) {
             Log::warning('PayPal capture failed.', ['invoice_id' => $invoice->id, 'order_id' => $orderId, 'message' => $e->getMessage()]);
 
-            return new PaymentReturnResult('failed', message: 'PayPal could not confirm this payment. Check the invoice before trying again.');
+            return $failed($unconfirmed);
         }
-
-        $captureUnit = $capture['purchase_units'][0]['payments']['captures'][0] ?? null;
-
-        if (! $captureUnit || ($capture['status'] ?? null) !== 'COMPLETED') {
-            return new PaymentReturnResult('failed', message: 'PayPal payment was not completed.');
-        }
-
-        $customId = $captureUnit['custom_id'] ?? $capture['purchase_units'][0]['custom_id'] ?? null;
-        $paidInvoice = $this->invoiceFor($invoice, $customId);
-
-        if ($paidInvoice === null) {
-            Log::error('PayPal captured an order raised for an unknown invoice.', ['invoice_id' => $invoice->id, 'order_id' => $orderId, 'custom_id' => $customId]);
-
-            return new PaymentReturnResult('failed', message: 'We could not match this payment to an invoice. Please contact us.');
-        }
-
-        $payment = $this->recordPayment(
-            $paidInvoice,
-            $captureUnit['id'],
-            (int) round(((float) $captureUnit['amount']['value']) * 100),
-            $captureUnit['amount']['currency_code'],
-            $this->bankChargeFrom($customId),
-        );
-
-        return new PaymentReturnResult('completed', $payment);
     }
 
     public function handleWebhook(Request $request, Invoice $invoice): ?Payment

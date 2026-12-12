@@ -7,7 +7,10 @@ use App\Models\Concerns\HasPhoneNumbers;
 use App\Models\Concerns\TracksInvoicePayments;
 use App\Services\BookingPricing;
 use App\Services\GiftVoucherPurchase;
+use App\Services\InvoicePaymentOptions;
 use App\Services\TenantSequence;
+use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,6 +25,9 @@ class Invoice extends Model
 
     public const PURPOSE_GIFT_VOUCHER_PURCHASE = 'gift_voucher_purchase';
 
+    /** Starts the invoice line that records a promo code. */
+    public const PROMO_LINE = 'Promo code: ';
+
     protected $fillable = [
         'tenant_id',
         'booking_id',
@@ -35,6 +41,8 @@ class Invoice extends Model
         'status',
         'purpose',
         'due_date',
+        'payment_options',
+        'sent_at',
         'issued_by',
         'purchaser_first_name',
         'purchaser_last_name',
@@ -77,6 +85,20 @@ class Invoice extends Model
             }
         });
 
+        // The options in force when an invoice is issued stay with it (see InvoicePaymentOptions).
+        static::saving(function (self $invoice): void {
+            $options = app(InvoicePaymentOptions::class);
+
+            if ($invoice->payment_options !== null) {
+                if ($invoice->isDirty('payment_options')) {
+                    $invoice->payment_options = $options->normalize($invoice->payment_options);
+                }
+            } elseif (! in_array($invoice->status, [null, 'draft', 'cancelled'], true)) {
+                // `creating`, which assigns the tenant, runs after `saving`.
+                $invoice->payment_options = $options->defaultsFor((int) ($invoice->tenant_id ?? app(TenantContext::class)->id()));
+            }
+        });
+
         static::updated(function (self $invoice): void {
             if ($invoice->wasChanged('status') && $invoice->status === 'paid' && $invoice->purpose === 'gift_voucher_purchase') {
                 app(GiftVoucherPurchase::class)->fulfill($invoice);
@@ -94,7 +116,72 @@ class Invoice extends Model
             'due_date' => 'date',
             'purchaser_mobile_is_verified' => 'boolean',
             'booking_breakdown' => 'array',
+            'payment_options' => 'array',
+            'sent_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Whether a customer may pay towards this invoice now.
+     */
+    public function isPayable(): bool
+    {
+        return ! $this->trashed() && ! in_array($this->status, ['draft', 'cancelled'], true) && $this->balanceDue() > 0;
+    }
+
+    /**
+     * Whether a promo code has been used on this invoice's booking (online, by staff, or on any of
+     * its invoices). Only one is ever allowed.
+     */
+    public function hasPromoCode(): bool
+    {
+        return filled($this->booking()->withoutGlobalScopes()->value('promo_code'))
+            || InvoiceItem::query()->withoutGlobalScopes()
+                ->whereIn('invoice_id', $this->linkedInvoices()->select('id'))
+                ->where('description', 'like', self::PROMO_LINE.'%')
+                ->exists();
+    }
+
+    /**
+     * Whether gift card credit is already on this invoice or another one for the same booking.
+     */
+    public function hasGiftVoucher(): bool
+    {
+        return $this->linkedInvoices()->get()->sum(fn (self $invoice): int => $invoice->giftVoucherAppliedAmount()) > 0;
+    }
+
+    /**
+     * This invoice and the others still standing for the same booking.
+     *
+     * @return Builder<self>
+     */
+    private function linkedInvoices(): Builder
+    {
+        return static::query()->withoutGlobalScopes()
+            ->where('tenant_id', $this->tenant_id)
+            ->whereNull('deleted_at')
+            ->where('status', '!=', 'cancelled')
+            ->when(
+                $this->booking_id,
+                fn (Builder $query) => $query->where('booking_id', $this->booking_id),
+                fn (Builder $query) => $query->whereKey($this->getKey()),
+            );
+    }
+
+    /**
+     * The status as people read it: an issued invoice is "Sent" once emailed, "Unpaid" until then.
+     */
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            'issued' => $this->sent_at === null ? 'Unpaid' : 'Sent',
+            default => Str::ucfirst(str_replace('_', ' ', (string) $this->status)),
+        };
+    }
+
+    protected function isPastDue(): bool
+    {
+        return $this->due_date !== null && $this->due_date->lt(today());
     }
 
     public function tenant(): BelongsTo

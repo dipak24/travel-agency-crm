@@ -53,6 +53,24 @@ class Payment extends Model
         return StatusColor::for($status);
     }
 
+    /**
+     * Whether this much is still unrefunded of what the invoice received this way, so the same
+     * money can't be given back twice.
+     */
+    public function canBeRefunded(): bool
+    {
+        $sameMethod = static::query()->withoutGlobalScopes()
+            ->where('tenant_id', $this->tenant_id)
+            ->where('invoice_id', $this->invoice_id)
+            ->where('method', $this->method)
+            ->where('status', 'completed');
+
+        $received = (int) (clone $sameMethod)->where('type', '!=', 'refund')->sum('amount');
+        $refunded = (int) (clone $sameMethod)->where('type', 'refund')->sum('amount');
+
+        return $this->type !== 'refund' && $this->status === 'completed' && $received - $refunded >= $this->amount;
+    }
+
     protected static function booted(): void
     {
         static::saved(function (self $payment): void {

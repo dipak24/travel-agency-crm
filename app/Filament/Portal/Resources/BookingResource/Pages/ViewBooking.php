@@ -76,12 +76,12 @@ class ViewBooking extends ViewRecord
         return [
             TextInput::make('name')->label('Full name')->required()->maxLength(255),
             TextInput::make('email')->email()->required()->maxLength(255),
-            PhoneInput::make('mobile', 'Mobile number'),
-            DatePicker::make('dob')->label('Date of birth')->native(false)->maxDate(today()),
             PhoneInput::preselectedBy(
                 CountrySelect::make('nationality_id', nationality: true)->label('Nationality')->required(),
                 fn (): array => ['mobile'],
             ),
+            PhoneInput::make('mobile', 'Mobile number'),
+            DatePicker::make('dob')->label('Date of birth')->native(false)->maxDate(today()),
             Textarea::make('address')->limit(500)->rows(2),
         ];
     }

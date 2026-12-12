@@ -12,7 +12,9 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Notifications\InvoiceEmailed;
 use App\Notifications\InvoicePaymentLink;
+use App\Services\InvoiceGiftVoucherRedemption;
 use App\Services\InvoicePaymentLinks;
+use App\Services\InvoicePaymentOptions;
 use App\Services\Mail\TenantMailer;
 use App\Services\ManualPaymentLinks;
 use App\Support\Money;
@@ -25,11 +27,14 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
@@ -39,6 +44,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
+use LogicException;
 use UnitEnum;
 
 class InvoiceResource extends Resource
@@ -90,13 +96,19 @@ class InvoiceResource extends Resource
             MoneyInput::make('amount')
                 ->label('Amount')
                 ->minValue(0)
-                ->required(),
+                ->required()
+                ->live(onBlur: true)
+                ->afterStateUpdated(static::fillTotal(...)),
             MoneyInput::make('tax')
                 ->minValue(0)
-                ->default(0),
+                ->default(0)
+                ->live(onBlur: true)
+                ->afterStateUpdated(static::fillTotal(...)),
             MoneyInput::make('discount')
                 ->minValue(0)
-                ->default(0),
+                ->default(0)
+                ->live(onBlur: true)
+                ->afterStateUpdated(static::fillTotal(...)),
             MoneyInput::make('total')
                 ->label('Total')
                 ->minValue(0)
@@ -110,6 +122,12 @@ class InvoiceResource extends Resource
                 'cancelled' => 'Cancelled',
             ])->required(),
             DatePicker::make('due_date')->label('Due date')->native(false),
+            Section::make('Payment Options')
+                ->description('How much the customer can pay at once, on the payment link and in their portal. Percentages are of the remaining balance.')
+                ->visible(fn (?Invoice $record): bool => ! ($record?->isGiftVoucherPurchase() ?? false))
+                ->schema(static::paymentOptionFields(isDefaulted: true))
+                ->columns(2)
+                ->columnSpanFull(),
             Section::make('Payments')
                 ->visibleOn('edit')
                 ->schema([
@@ -128,6 +146,16 @@ class InvoiceResource extends Resource
                 ])
                 ->columns(2),
         ]);
+    }
+
+    /**
+     * Total = amount + tax − discount, filled in as staff type any of the three.
+     */
+    private static function fillTotal(Get $get, Set $set): void
+    {
+        $total = (float) $get('amount') + (float) $get('tax') - (float) $get('discount');
+
+        $set('total', number_format(max(0, $total), 2, '.', ''));
     }
 
     public static function table(Table $table): Table
@@ -152,7 +180,9 @@ class InvoiceResource extends Resource
                 ->formatStateUsing(fn (?string $state): string => $state ? Str::headline($state) : '—')
                 ->badge()
                 ->color('gray'),
-            TextColumn::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state))->sortable(),
+            TextColumn::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state))
+                ->formatStateUsing(fn (Invoice $record): string => $record->statusLabel())
+                ->sortable(),
             TextColumn::make('booking.trip_name')->label('Booking')->searchable()
                 ->description(fn (Invoice $record): ?string => $record->booking?->booking_number)
                 ->toggleable(isToggledHiddenByDefault: true),
@@ -163,7 +193,7 @@ class InvoiceResource extends Resource
             ->filters([
                 SelectFilter::make('status')->options([
                     'draft' => 'Draft',
-                    'issued' => 'Issued',
+                    'issued' => 'Unpaid / Sent',
                     'paid' => 'Paid',
                     'partially_paid' => 'Partially paid',
                     'overdue' => 'Overdue',
@@ -235,7 +265,28 @@ class InvoiceResource extends Resource
                         return;
                     }
 
+                    $record->update(['sent_at' => now()]);
+
                     Notification::make()->title('Invoice emailed')->success()->send();
+                }),
+            Action::make('redeemGiftCard')
+                ->label('Redeem gift card')
+                ->icon('heroicon-o-gift')
+                ->visible(fn (Invoice $record): bool => $record->isPayable() && ! $record->isGiftVoucherPurchase() && static::canEdit($record) && ! $record->hasGiftVoucher())
+                ->modalSubmitActionLabel('Redeem')
+                ->schema([
+                    TextInput::make('code')->label('Gift card code')->required()->maxLength(50),
+                ])
+                ->action(function (Invoice $record, array $data): void {
+                    try {
+                        app(InvoiceGiftVoucherRedemption::class)->redeem($record, $data['code']);
+                    } catch (LogicException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+
+                        return;
+                    }
+
+                    Notification::make()->title('Gift card redeemed')->success()->send();
                 }),
             Action::make('sendPaymentLink')
                 ->label('Send payment link')
@@ -243,13 +294,25 @@ class InvoiceResource extends Resource
                 ->visible(fn (Invoice $record): bool => ! static::isDraft($record) && $record->balanceDue() > 0 && $record->customer?->email !== null)
                 ->disabled(fn (Invoice $record): bool => ! $links()->canBePaidOnline($record))
                 ->tooltip(fn (Invoice $record): ?string => $links()->canBePaidOnline($record) ? null : static::NO_PAYMENT_METHOD_HINT)
-                ->requiresConfirmation()
-                ->modalDescription(fn (Invoice $record): string => "Email a no-login payment link for this invoice to {$record->customer?->email}?")
-                ->action(function (Invoice $record) use ($links): void {
+                ->modalHeading('Send payment link')
+                ->modalDescription(fn (Invoice $record): string => "Email a no-login payment link for this invoice to {$record->customer?->email}?"
+                    .($record->sent_at === null ? '' : ' It was already sent on '.$record->sent_at->format('j M Y').'; changed options apply to that link too.'))
+                ->modalSubmitActionLabel('Send')
+                ->fillForm(fn (Invoice $record): array => ['payment_options' => app(InvoicePaymentOptions::class)->configFor($record)])
+                ->schema(fn (Invoice $record): array => $record->isGiftVoucherPurchase() ? [] : [
+                    ...static::paymentOptionFields(),
+                    static::previewLink(),
+                ])
+                ->action(function (Invoice $record, array $data) use ($links): void {
                     if (! $links()->canBePaidOnline($record)) {
                         Notification::make()->title('No payment method is enabled')->body(static::NO_PAYMENT_METHOD_HINT)->danger()->send();
 
                         return;
+                    }
+
+                    // Only someone who may edit the invoice can change its options.
+                    if (isset($data['payment_options']) && static::canEdit($record)) {
+                        $record->update(['payment_options' => $data['payment_options']]);
                     }
 
                     $url = $links()->url($record);
@@ -262,9 +325,102 @@ class InvoiceResource extends Resource
                         return;
                     }
 
+                    $record->update(['sent_at' => now()]);
+
                     Notification::make()->title('Payment link sent')->success()->send();
                 }),
         ];
+    }
+
+    /**
+     * The invoice's payment options, on its form and in the "Send payment link" window, with the
+     * amounts they work out to.
+     *
+     * @return array<int, Component>
+     */
+    public static function paymentOptionFields(bool $isDefaulted = false): array
+    {
+        $options = fn (): InvoicePaymentOptions => app(InvoicePaymentOptions::class);
+        $default = fn (string $key): Closure => fn (): mixed => $isDefaulted
+            ? $options()->defaultsFor((int) auth('tenant')->user()->tenant_id)[$key]
+            : null;
+        $locked = fn (?Invoice $record): bool => $record !== null && ! static::canEdit($record);
+        $isPartial = fn (Get $get): bool => (bool) $get('payment_options.partial');
+
+        return [
+            Toggle::make('payment_options.partial')
+                ->label('Partial payments')
+                ->default($default('partial'))
+                ->disabled($locked)
+                ->live(),
+            Toggle::make('payment_options.allow_full')
+                ->label('Full payment')
+                ->info('Once part is paid, the full balance is always offered.')
+                ->default($default('allow_full'))
+                ->disabled($locked)
+                ->visible($isPartial)
+                ->dehydratedWhenHidden()
+                ->live(),
+            TagsInput::make('payment_options.percents')
+                ->label('Percentage options (%)')
+                ->placeholder('Add a percentage')
+                ->suggestions(['10', '25', '50', '75'])
+                ->nestedRecursiveRules(['integer', 'min:1', 'max:99'])
+                ->default($default('percents'))
+                ->disabled($locked)
+                ->visible($isPartial)
+                ->dehydratedWhenHidden()
+                ->live(),
+            TextInput::make('payment_options.minimum_percent')
+                ->label('Minimum payment')
+                ->numeric()->integer()->minValue(1)->maxValue(100)->required()
+                ->suffix('%')
+                ->info('Always offered. Options below it are hidden.')
+                ->default($default('minimum_percent'))
+                ->disabled($locked)
+                ->visible($isPartial)
+                ->dehydratedWhenHidden()
+                ->live(onBlur: true),
+            TextEntry::make('payment_option_amounts')
+                ->label('What the customer can pay now')
+                ->state(fn (Get $get, ?Invoice $record): array => $record === null ? [] : static::optionAmounts($record, $get('payment_options')))
+                ->listWithLineBreaks()
+                ->placeholder('Nothing is due.')
+                ->visible(fn (?Invoice $record): bool => $record !== null)
+                ->columnSpanFull(),
+        ];
+    }
+
+    /**
+     * @param  ?array<string, mixed>  $config  Options not saved yet; the invoice's own when null.
+     * @return list<string>
+     */
+    public static function optionAmounts(Invoice $invoice, ?array $config = null): array
+    {
+        $preview = clone $invoice;
+
+        if ($config !== null) {
+            $preview->payment_options = $config;
+        }
+
+        return array_map(
+            fn (array $choice): string => InvoicePaymentOptions::label($choice['percent']).' — '.Money::format($choice['amount'], $invoice->currency),
+            app(InvoicePaymentOptions::class)->choicesFor($preview),
+        );
+    }
+
+    /**
+     * Opens the page the customer will see, as the invoice is saved now.
+     */
+    private static function previewLink(): TextEntry
+    {
+        return TextEntry::make('payment_preview')
+            ->hiddenLabel()
+            ->state('Preview payment page')
+            ->color('primary')
+            ->icon('heroicon-o-arrow-top-right-on-square')
+            ->url(fn (Invoice $record): string => app(InvoicePaymentLinks::class)->url($record), shouldOpenInNewTab: true)
+            ->helperText('Shows the saved options. Changes made here apply once sent.');
     }
 
     public static function isDraft(Invoice $invoice): bool
@@ -323,6 +479,15 @@ class InvoiceResource extends Resource
                 ->copyMessage('Payment link copied')
                 ->fontFamily('mono')
                 ->placeholder('Choose an invoice'),
+            TextEntry::make('payment_choices')
+                ->label('What the customer can pay now')
+                ->state(fn (Get $get): array => ($record = $invoice($get)) ? static::optionAmounts($record) : [])
+                ->listWithLineBreaks(),
+            TextEntry::make('payment_preview')
+                ->hiddenLabel()
+                ->state(fn (Get $get): ?string => $invoice($get) ? 'Preview payment page' : null)
+                ->color('primary')
+                ->url(fn (Get $get): ?string => $url($get), shouldOpenInNewTab: true),
             TextEntry::make('payment_message')
                 ->label('Message to send')
                 ->state(fn (Get $get): ?string => ($record = $invoice($get)) ? $links()->shareMessage($record, $url($get), $days($get)) : null)

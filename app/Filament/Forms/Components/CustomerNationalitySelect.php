@@ -6,14 +6,25 @@ use Filament\Forms\Components\Select;
 use Filament\Schemas\Components\Utilities\Get;
 
 /**
- * A customer's nationality, which preselects the dial code of every phone number on the same form.
+ * A customer's nationality and country of residence, which preselect the dial code of every phone
+ * number on the same form.
  */
 class CustomerNationalitySelect
 {
     public static function make(): Select
     {
+        return self::preselecting(CountrySelect::make('nationality_id', nationality: true)->label('Nationality'));
+    }
+
+    public static function residence(): Select
+    {
+        return self::preselecting(CountrySelect::make('country_of_residence_id')->label('Country of residence'));
+    }
+
+    private static function preselecting(Select $countrySelect): Select
+    {
         return PhoneInput::preselectedBy(
-            CountrySelect::make('nationality_id', nationality: true)->label('Nationality'),
+            $countrySelect,
             fn (Get $get): array => [
                 'mobile',
                 'whatsapp',

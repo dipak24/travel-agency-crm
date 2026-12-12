@@ -37,6 +37,8 @@ class InvoicePaymentLinks
      */
     public function url(Invoice $invoice, int $days = self::DEFAULT_DAYS, bool $offerPayLater = false): string
     {
+        // The link keeps the payment options it was made with.
+        app(InvoicePaymentOptions::class)->freeze($invoice);
         $invoice->loadMissing('tenant');
         $parameters = ['invoice' => $invoice->getKey(), ...($offerPayLater ? ['pay_later' => 1] : [])];
         $sign = fn (): string => URL::temporarySignedRoute('public.pay.show', $this->expiresAt($days), $parameters);

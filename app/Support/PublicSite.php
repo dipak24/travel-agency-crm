@@ -58,17 +58,14 @@ class PublicSite
         return is_string($url) && preg_match('/^https?:\/\//i', $url) === 1 ? $url : null;
     }
 
-    public static function depositPercent(Tenant $tenant): int
-    {
-        return (static::page($tenant) ?? new PublicLeadPage)->bookingSettings()['deposit_percent'];
-    }
-
     /**
-     * @return list<int>
+     * The agency's refund policy as written in Website settings, if any.
      */
-    public static function payPercentChoices(Tenant $tenant): array
+    public static function refundPolicy(Tenant $tenant): ?string
     {
-        return (static::page($tenant) ?? new PublicLeadPage)->payPercentChoices();
+        $policy = trim((string) (static::page($tenant)?->bookingSettings()['refund_policy'] ?? ''));
+
+        return $policy === '' ? null : $policy;
     }
 
     /**

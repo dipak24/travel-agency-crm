@@ -41,14 +41,18 @@ class PublicLeadPage extends Model
     /**
      * Defaults for the agency's public booking pages (tenant Website settings → Online booking).
      *
-     * @var array{trip_booking: bool, group_joining: bool, gift_vouchers: bool, deposit_percent: int, payment_options: list<int>}
+     * @var array{trip_booking: bool, group_joining: bool, gift_vouchers: bool, partial_payments: bool, deposit_percent: int, payment_options: list<int>, allow_full_payment: bool, refund_policy: string}
      */
     public const BOOKING_DEFAULTS = [
         'trip_booking' => true,
         'group_joining' => true,
         'gift_vouchers' => true,
-        'deposit_percent' => 25,
-        'payment_options' => [10, 20, 100],
+        // How an invoice can be paid (see InvoicePaymentOptions); deposit_percent is the minimum.
+        'partial_payments' => true,
+        'deposit_percent' => 10,
+        'payment_options' => [10, 25, 50, 75],
+        'allow_full_payment' => true,
+        'refund_policy' => '',
     ];
 
     /** Phone numbers inside `contact_settings`, each stored as {dial_code, number, is_verified}. */
@@ -125,7 +129,7 @@ class PublicLeadPage extends Model
     }
 
     /**
-     * @return array{trip_booking: bool, group_joining: bool, gift_vouchers: bool, deposit_percent: int, payment_options: list<int>}
+     * @return array{trip_booking: bool, group_joining: bool, gift_vouchers: bool, partial_payments: bool, deposit_percent: int, payment_options: list<int>, allow_full_payment: bool, refund_policy: string}
      */
     public function bookingSettings(): array
     {
@@ -133,25 +137,6 @@ class PublicLeadPage extends Model
         $settings['deposit_percent'] = max(1, min(100, (int) $settings['deposit_percent']));
 
         return $settings;
-    }
-
-    /**
-     * The shares of the trip total a traveller may choose to pay when booking online: the minimum,
-     * every offered option above it, and always the full price.
-     *
-     * @return list<int>
-     */
-    public function payPercentChoices(): array
-    {
-        $settings = $this->bookingSettings();
-        $minimum = $settings['deposit_percent'];
-        $offered = array_filter(
-            array_map('intval', $settings['payment_options']),
-            fn (int $percent): bool => $percent > $minimum && $percent < 100,
-        );
-        sort($offered);
-
-        return array_values(array_unique([$minimum, ...$offered, 100]));
     }
 
     public function hasVerifiedDomain(): bool

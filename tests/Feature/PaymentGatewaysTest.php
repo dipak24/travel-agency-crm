@@ -134,6 +134,7 @@ test('returning from paypal captures the order and records a completed payment',
 
     Http::fake([
         '*/v1/oauth2/token' => Http::response(['access_token' => 'token-123'], 200),
+        '*/v2/checkout/orders/ORDER123' => Http::response(['status' => 'APPROVED', 'purchase_units' => [['amount' => ['value' => '500.00']]]]),
         '*/v2/checkout/orders/ORDER123/capture' => Http::response([
             'status' => 'COMPLETED',
             'purchase_units' => [[
@@ -156,6 +157,28 @@ test('returning from paypal captures the order and records a completed payment',
         ->and($payment->status)->toBe('completed')
         ->and($payment->method)->toBe('paypal')
         ->and($invoice->refresh()->status)->toBe('paid');
+});
+
+test('a paypal order for more than is still owed is not captured', function () {
+    $tenant = paymentGatewayTenant('Northwind Travel', 'northwind-travel');
+    app(TenantContext::class)->set($tenant);
+    enablePaypalFor($tenant);
+    $customer = Customer::factory()->create();
+    $invoice = paymentGatewayInvoice($customer, ['total' => 50000]);
+    $invoice->payments()->create(['amount' => 40000, 'currency' => 'USD', 'method' => 'cash', 'type' => 'installment', 'status' => 'completed']);
+
+    Http::fake([
+        '*/v1/oauth2/token' => Http::response(['access_token' => 'token-123'], 200),
+        '*/v2/checkout/orders/ORDER123' => Http::response(['status' => 'APPROVED', 'purchase_units' => [['amount' => ['value' => '500.00']]]]),
+    ]);
+
+    $this->actingAs($customer, 'customer')
+        ->get(portalUrl($tenant, "/portal/pay/paypal/{$invoice->id}/return?token=ORDER123"))
+        ->assertSessionHas('payment_error', 'This payment is more than what is still owed on the invoice, so it was not taken.');
+
+    Http::assertNotSent(fn ($request): bool => str_ends_with($request->url(), '/capture'));
+    app(TenantContext::class)->set($tenant);
+    expect($invoice->refresh()->balanceDue())->toBe(10000);
 });
 
 test('a paypal webhook with a valid signature records a completed payment idempotently', function () {

@@ -202,3 +202,12 @@ test('an export holds no token and cannot inject a spreadsheet formula, and impo
     expect($spreadsheet->import($path, $format)['imported'])->toBe(1)
         ->and(Subscriber::query()->sole()->full_name)->toBe('=HYPERLINK("http://evil.test")');
 })->with(['csv', 'xlsx']);
+
+test('the subscriber country preselects the dial code', function () {
+    $owner = subscriberOwner(subscriberTenant());
+    $country = Country::factory()->create(['phone_code' => '+977']);
+
+    Livewire::actingAs($owner, 'tenant')->test(CreateSubscriber::class)
+        ->set('data.country_id', $country->id)
+        ->assertSet('data.mobile_dial_code', '+977');
+});
