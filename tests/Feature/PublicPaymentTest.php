@@ -3,7 +3,9 @@
 use App\Http\Controllers\Payments\PublicPaymentController;
 use App\Models\Booking;
 use App\Models\Customer;
+use App\Models\GiftVoucher;
 use App\Models\Invoice;
+use App\Models\PromoCode;
 use App\Models\Tenant;
 use App\Models\TenantPaymentGateway;
 use App\Services\InvoicePaymentLinks;
@@ -75,11 +77,11 @@ test('pay later is only offered on the booking pages\' payment redirect, never o
 
     $this->get(app(InvoicePaymentLinks::class)->url($invoice))
         ->assertOk()
-        ->assertDontSee('via Pay Later');
+        ->assertDontSee('Continue with Pay Later');
 
     $this->get(app(InvoicePaymentLinks::class)->url($invoice, offerPayLater: true))
         ->assertOk()
-        ->assertSee('via Pay Later');
+        ->assertSee('Continue with Pay Later');
 });
 
 test('a signed public pay link past its expiry is refused', function () {
@@ -195,4 +197,77 @@ test('the public pay page shows the trip, the invoice lines, what was already pa
         ->assertSee('Thamel, Kathmandu')
         ->assertSee('accounts@northwind.test')
         ->assertSee('valid until');
+});
+
+test('choosing pay later needs no amount choice, even when the full amount is switched off', function () {
+    $tenant = publicPayTenant('Northwind Travel', 'northwind-travel');
+    app(TenantContext::class)->set($tenant);
+    $invoice = publicPayInvoice(Customer::factory()->create(), [
+        'payment_options' => ['partial' => true, 'percents' => [50], 'minimum_percent' => 25, 'allow_full' => false],
+    ]);
+    TenantPaymentGateway::query()->create(['tenant_id' => $tenant->id, 'gateway' => 'pay_later', 'enabled' => true]);
+
+    $this->get(app(InvoicePaymentLinks::class)->url($invoice, offerPayLater: true))
+        ->assertOk()
+        ->assertSee('id="amount-options" hidden', false)
+        ->assertSeeInOrder(['Amount due later', 'USD 600.00', 'Continue with Pay Later'])
+        ->assertDontSee('secure payment page');
+
+    $this->get(URL::temporarySignedRoute('public.pay.start', now()->addMinutes(30), ['gateway' => 'pay_later', 'invoice' => $invoice->id]))
+        ->assertRedirectContains("/pay/pay_later/{$invoice->id}/return")
+        ->assertSessionMissing('payment_error');
+});
+
+test('a code covering the whole balance confirms the payment', function (string $kind) {
+    $tenant = publicPayTenant('Northwind Travel', 'northwind-travel');
+    app(TenantContext::class)->set($tenant);
+    $invoice = publicPayInvoice(Customer::factory()->create());
+    PromoCode::query()->create(['code' => 'FREE', 'discount_type' => 'percent', 'discount_value' => 100, 'is_active' => true]);
+    GiftVoucher::query()->create(['code' => 'FREE', 'value' => 60000, 'currency' => 'USD', 'status' => 'unredeemed']);
+
+    $response = $this->post(URL::temporarySignedRoute('public.pay.code', now()->addDay(), ['invoice' => $invoice->id]), ['kind' => $kind, 'code' => 'FREE'])
+        ->assertSessionHas('payment_success', fn (string $message): bool => str_contains($message, 'Your payment is confirmed'));
+
+    expect($invoice->refresh()->status)->toBe('paid');
+
+    $this->get($response->headers->get('Location'))
+        ->assertSee('Payment confirmed.')
+        ->assertDontSee('id="pay"', false);
+})->with(['promo', 'voucher']);
+
+test('a first payment leaves out what has not happened yet', function () {
+    $tenant = publicPayTenant('Northwind Travel', 'northwind-travel');
+    app(TenantContext::class)->set($tenant);
+    $invoice = publicPayInvoice(Customer::factory()->create());
+    $url = URL::temporarySignedRoute('public.pay.show', now()->addDay(), ['invoice' => $invoice->id]);
+
+    $this->get($url)
+        ->assertOk()
+        ->assertSee('Total payable now')
+        ->assertDontSee('Previously paid')
+        ->assertDontSee('Remaining balance')
+        ->assertDontSee('Applicable tax')
+        ->assertDontSee('Subtotal')
+        ->assertDontSee('Balance due')
+        ->assertSeeInOrder(['Invoice total', 'Due amount after this payment', 'USD 0.00']);
+
+    $invoice->payments()->create(['amount' => 10000, 'currency' => 'USD', 'method' => 'cash', 'type' => 'installment', 'status' => 'completed']);
+
+    $this->get($url)
+        ->assertSee('Previously paid')
+        ->assertSee('Remaining balance')
+        ->assertSeeInOrder(['Invoice total', 'Previously paid', 'Due amount after this payment']);
+});
+
+test('the invoice shows what will still be due for each amount that can be chosen', function () {
+    $tenant = publicPayTenant('Northwind Travel', 'northwind-travel');
+    app(TenantContext::class)->set($tenant);
+    $invoice = publicPayInvoice(Customer::factory()->create(), [
+        'payment_options' => ['partial' => true, 'percents' => [50], 'minimum_percent' => 25, 'allow_full' => true],
+    ]);
+
+    $this->get(URL::temporarySignedRoute('public.pay.show', now()->addDay(), ['invoice' => $invoice->id]))
+        ->assertOk()
+        // 600.00 less 25%, 50% and the full amount.
+        ->assertSeeInOrder(['Invoice total', 'USD 450.00', 'USD 300.00', 'USD 0.00']);
 });

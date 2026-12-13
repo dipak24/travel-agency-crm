@@ -304,6 +304,21 @@ test('the invoice PDF is branded with the agency and lists the lines and transac
         ->toContain('Partially paid');
 });
 
+test('the invoice PDF leaves out zero rows and an empty transaction list', function () {
+    app(TenantContext::class)->set(billingTenant('Northwind Travel', 'northwind-travel'));
+    $invoice = Invoice::query()->create([
+        'customer_id' => Customer::factory()->create()->id, 'amount' => 1000, 'total' => 1000, 'currency' => 'USD', 'status' => 'issued',
+    ]);
+    $render = fn (): string => app(InvoicePdf::class)->forInvoice($invoice->fresh())->getDomPDF()->getDom()->saveHTML();
+
+    expect($render())->not->toContain('Sub Total', 'Credit/Discount', 'Tax', 'Transactions');
+
+    $invoice->update(['discount' => 100, 'total' => 900]);
+    $invoice->payments()->create(['amount' => 500, 'currency' => 'USD', 'method' => 'cash', 'type' => 'installment', 'status' => 'completed']);
+
+    expect($render())->toContain('Sub Total', 'Credit/Discount', 'Transactions', 'Balance');
+});
+
 test('a staff member cannot open another agency\'s invoice PDF', function () {
     $tenant = billingTenant('Northwind Travel', 'northwind-travel');
     $this->seed();

@@ -9,6 +9,8 @@
     $startDate = $booking?->start_date ?? $booking?->fixedDeparture?->start_date;
     $endDate = $booking?->end_date ?? $booking?->fixedDeparture?->end_date;
     $subtotal = $invoice->amount ?: $invoice->items->sum('total');
+    // Until something is paid, "previously paid" and "remaining balance" say nothing the total doesn't.
+    $hasPaid = $paidAmount > 0;
     $contact = collect([$tenant?->formattedPhone('phone'), $tenant?->formattedPhone('mobile')])->filter()->unique()->implode(' · ');
 @endphp
 <!DOCTYPE html>
@@ -74,6 +76,8 @@
         .option:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
         .option input { accent-color: var(--accent); }
         .panel { margin-top: 16px; }
+        .method-icon { flex: none; }
+        .codes { margin-top: 18px; }
         .summary { margin-bottom: 14px; }
         .code-row { display: flex; gap: 8px; margin-top: 8px; }
         .code-row input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font: inherit; }
@@ -146,24 +150,32 @@
                 </div>
             </div>
 
-            <table class="totals" style="margin-top: 14px;">
-                <tr><td>Invoice total</td><td class="num">{{ $money($invoice->total) }}</td></tr>
-                <tr><td>Previously paid</td><td class="num">{{ $money($paidAmount) }}</td></tr>
-                <tr class="grand"><td>Remaining balance</td><td class="num">{{ $money(max($balanceDue, 0)) }}</td></tr>
-            </table>
+            @if ($hasPaid)
+                <table class="totals" style="margin-top: 14px;">
+                    <tr><td>Invoice total</td><td class="num">{{ $money($invoice->total) }}</td></tr>
+                    <tr><td>Previously paid</td><td class="num">{{ $money($paidAmount) }}</td></tr>
+                    <tr class="grand"><td>Remaining balance</td><td class="num">{{ $money(max($balanceDue, 0)) }}</td></tr>
+                </table>
+            @endif
         </div>
 
         @if ($invoice->status === 'cancelled')
             <div class="section">
                 <p class="empty" style="margin: 0;">This invoice has been cancelled, so no payment is needed. Please contact {{ $tenant?->name }} with any questions.</p>
             </div>
+        @elseif ($invoice->status === 'paid')
+            <div class="section">
+                <p class="alert success" style="margin: 0;"><strong>Payment confirmed.</strong> This invoice is paid in full — there is nothing more to pay.</p>
+            </div>
         @elseif ($choices !== [])
             @php
                 $selectedPercent = collect($choices)->contains('percent', 100) ? 100 : $choices[0]['percent'];
                 $selectedGateway = $panels[0]['gateway'];
+                $isPayingLater = $selectedGateway === 'pay_later';
             @endphp
             <div class="section" id="pay">
                 @if (count($choices) > 1)
+                    <div id="amount-options" {{ $isPayingLater ? 'hidden' : '' }}>
                     <h2>How much would you like to pay now?</h2>
                     <div class="options">
                         @foreach ($choices as $choice)
@@ -174,6 +186,7 @@
                             </label>
                         @endforeach
                     </div>
+                    </div>
                 @endif
 
                 @if (count($gateways) > 1)
@@ -182,23 +195,57 @@
                         @foreach ($gateways as $gateway)
                             <label class="option">
                                 <input type="radio" name="gateway" value="{{ $gateway->key() }}" @checked($gateway->key() === $selectedGateway)>
+                                @include('payments.partials.method-icon', ['method' => $gateway->key()])
                                 <span>{{ $gateway->label() }}</span>
                             </label>
                         @endforeach
                     </div>
                 @endif
 
+                @if ($codeUrl)
+                    <div class="codes">
+                        <h2>{{ implode(' or ', $codeKinds) }}</h2>
+                        @foreach ($codeKinds as $kind => $label)
+                            <form method="post" action="{{ $codeUrl }}" class="code-row">
+                                @csrf
+                                <input type="hidden" name="kind" value="{{ $kind }}">
+                                <input type="text" name="code" maxlength="50" required placeholder="{{ $label }}" aria-label="{{ $label }}" autocomplete="off">
+                                <button type="submit">Apply</button>
+                            </form>
+                        @endforeach
+                        <p class="muted" style="margin: 8px 0 0;">A promo code takes its discount off the invoice total. A gift card pays towards the balance.</p>
+                    </div>
+                @endif
+
                 @foreach ($panels as $panel)
-                    <div class="panel" data-percent="{{ $panel['percent'] }}" data-gateway="{{ $panel['gateway'] }}" @if ($panel['percent'] !== $selectedPercent || $panel['gateway'] !== $selectedGateway) hidden @endif>
-                        <table class="totals summary">
-                            <tr><td>Original invoice total</td><td class="num">{{ $money($invoice->total) }}</td></tr>
-                            <tr><td>Previously paid</td><td class="num">{{ $money($paidAmount) }}</td></tr>
-                            <tr><td>Remaining balance</td><td class="num">{{ $money($balanceDue) }}</td></tr>
-                            <tr><td>Selected payment amount</td><td class="num">{{ $money($panel['amount']) }}</td></tr>
-                            <tr><td>Applicable tax <span class="muted">(already included)</span></td><td class="num">{{ $money($panel['tax']) }}</td></tr>
-                            <tr><td>Bank / payment charges @if ($panel['charge'] > 0)<span class="muted">({{ $panel['chargePercent'] }}%)</span>@endif</td><td class="num">{{ $money($panel['charge']) }}</td></tr>
-                            <tr class="grand"><td>Total payable now</td><td class="num">{{ $money($panel['amount'] + $panel['charge']) }}</td></tr>
-                        </table>
+                    <div class="panel" data-percent="{{ $panel['percent'] }}" data-gateway="{{ $panel['gateway'] }}" @if ($panel['gateway'] !== $selectedGateway || (! $isPayingLater && $panel['percent'] !== $selectedPercent)) hidden @endif>
+                        @if ($panel['gateway'] === 'pay_later')
+                            <table class="totals summary">
+                                @if ($hasPaid)
+                                    <tr><td>Invoice total</td><td class="num">{{ $money($invoice->total) }}</td></tr>
+                                    <tr><td>Previously paid</td><td class="num">{{ $money($paidAmount) }}</td></tr>
+                                @endif
+                                <tr class="grand"><td>Amount due later</td><td class="num">{{ $money($panel['amount']) }}</td></tr>
+                            </table>
+                        @else
+                            <table class="totals summary">
+                                @if ($hasPaid)
+                                    <tr><td>Original invoice total</td><td class="num">{{ $money($invoice->total) }}</td></tr>
+                                    <tr><td>Previously paid</td><td class="num">{{ $money($paidAmount) }}</td></tr>
+                                    <tr><td>Remaining balance</td><td class="num">{{ $money($balanceDue) }}</td></tr>
+                                @endif
+                                @if ($panel['charge'] > 0 || $panel['tax'] > 0)
+                                    <tr><td>Selected payment amount</td><td class="num">{{ $money($panel['amount']) }}</td></tr>
+                                @endif
+                                @if ($panel['tax'] > 0)
+                                    <tr><td>Applicable tax <span class="muted">(already included)</span></td><td class="num">{{ $money($panel['tax']) }}</td></tr>
+                                @endif
+                                @if ($panel['charge'] > 0)
+                                    <tr><td>Bank / payment charges <span class="muted">({{ $panel['chargePercent'] }}%)</span></td><td class="num">{{ $money($panel['charge']) }}</td></tr>
+                                @endif
+                                <tr class="grand"><td>Total payable now</td><td class="num">{{ $money($panel['amount'] + $panel['charge']) }}</td></tr>
+                            </table>
+                        @endif
 
                         @if ($panel['url'])
                             <a class="gateway-button" href="{{ $panel['url'] }}">{{ $panel['label'] }}</a>
@@ -209,30 +256,17 @@
                         @if ($panel['charge'] > 0)
                             <p class="muted" style="margin: 4px 0 0;">Bank charges are not refunded.</p>
                         @endif
+                        @if ($panel['url'] && $panel['gateway'] !== 'pay_later')
+                            <p class="muted" style="margin: 10px 0 0;">Paid to <strong>{{ $tenant?->name }}</strong>. You'll be taken to a secure payment page — no account or login needed.</p>
+                        @endif
                     </div>
                 @endforeach
 
-                @if (count($gateways) > 0)
-                    <p class="muted" style="margin: 10px 0 0;">Paid to <strong>{{ $tenant?->name }}</strong>. You'll be taken to a secure payment page — no account or login needed.</p>
-                @else
+                @if (count($gateways) === 0)
                     <p class="empty">No online payment methods are currently available for this invoice — please contact {{ $tenant?->name }} directly to arrange payment.</p>
                 @endif
             </div>
 
-            @if ($codeUrl)
-                <div class="section">
-                    <h2>{{ implode(' or ', $codeKinds) }}</h2>
-                    @foreach ($codeKinds as $kind => $label)
-                        <form method="post" action="{{ $codeUrl }}" class="code-row">
-                            @csrf
-                            <input type="hidden" name="kind" value="{{ $kind }}">
-                            <input type="text" name="code" maxlength="50" required placeholder="{{ $label }}" aria-label="{{ $label }}" autocomplete="off">
-                            <button type="submit">Apply</button>
-                        </form>
-                    @endforeach
-                    <p class="muted" style="margin: 8px 0 0;">A promo code takes its discount off the invoice total. A gift card pays towards the balance.</p>
-                </div>
-            @endif
         @endif
 
         @if ($booking)
@@ -312,7 +346,9 @@
             @endif
 
             <table class="totals" style="margin-top: 8px;">
-                <tr><td>Subtotal</td><td class="num">{{ $money($subtotal) }}</td></tr>
+                @if ($invoice->discount > 0 || $invoice->tax > 0)
+                    <tr><td>Subtotal</td><td class="num">{{ $money($subtotal) }}</td></tr>
+                @endif
                 @if ($invoice->discount > 0)
                     <tr><td>Discount</td><td class="num">− {{ $money($invoice->discount) }}</td></tr>
                 @endif
@@ -320,7 +356,20 @@
                     <tr><td>Tax</td><td class="num">{{ $money($invoice->tax) }}</td></tr>
                 @endif
                 <tr class="grand"><td>Invoice total</td><td class="num">{{ $money($invoice->total) }}</td></tr>
-                <tr class="{{ $balanceDue > 0 ? 'due' : '' }}"><td>Balance due</td><td class="num">{{ $money(max($balanceDue, 0)) }}</td></tr>
+                @if ($choices !== [] && $invoice->status !== 'cancelled')
+                    @if ($hasPaid)
+                        <tr><td>Previously paid</td><td class="num">{{ $money($paidAmount) }}</td></tr>
+                    @endif
+                    {{-- One row per choice, shown with its summary above. Bank charges don't come off the invoice. --}}
+                    @foreach ($panels as $panel)
+                        <tr class="due due-after" data-percent="{{ $panel['percent'] }}" data-gateway="{{ $panel['gateway'] }}" @if ($panel['gateway'] !== $selectedGateway || (! $isPayingLater && $panel['percent'] !== $selectedPercent)) hidden @endif>
+                            <td>Due amount{{ $panel['gateway'] === 'pay_later' ? '' : ' after this payment' }}</td>
+                            <td class="num">{{ $money($panel['gateway'] === 'pay_later' ? $balanceDue : $balanceDue - $panel['amount']) }}</td>
+                        </tr>
+                    @endforeach
+                @elseif ($hasPaid)
+                    <tr class="{{ $balanceDue > 0 ? 'due' : '' }}"><td>Balance due</td><td class="num">{{ $money(max($balanceDue, 0)) }}</td></tr>
+                @endif
             </table>
         </div>
 
@@ -376,15 +425,28 @@
     <noscript><style>.panel[hidden] { display: block; }</style></noscript>
     <script>
         (() => {
-            const panels = [...document.querySelectorAll('.panel')];
+            const panels = [...document.querySelectorAll('.panel, .due-after')];
             const chosen = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value;
 
-            document.getElementById('pay')?.addEventListener('change', () => {
+            const amountOptions = document.getElementById('amount-options');
+
+            const showChosen = () => {
+                const gateway = chosen('gateway') ?? panels[0]?.dataset.gateway;
+                const isPayingLater = gateway === 'pay_later';
+
+                if (amountOptions) {
+                    amountOptions.hidden = isPayingLater;
+                }
+
                 panels.forEach((panel) => {
-                    panel.hidden = (chosen('percent') ?? panel.dataset.percent) !== panel.dataset.percent
-                        || (chosen('gateway') ?? panel.dataset.gateway) !== panel.dataset.gateway;
+                    panel.hidden = panel.dataset.gateway !== gateway
+                        || (! isPayingLater && (chosen('percent') ?? panel.dataset.percent) !== panel.dataset.percent);
                 });
-            });
+            };
+
+            document.getElementById('pay')?.addEventListener('change', showChosen);
+            // The browser may restore the earlier choice when the customer comes back to the page.
+            window.addEventListener('pageshow', showChosen);
         })();
     </script>
 </body>

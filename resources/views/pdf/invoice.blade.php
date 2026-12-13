@@ -19,7 +19,9 @@
         .billed-to { margin-top: 28px; line-height: 1.7; }
         .billed-to h3 { margin: 0 0 6px; font-size: 12px; }
         .grid { margin-top: 24px; }
-        .grid th, .grid td { border: 1px solid #b8bec8; padding: 10px 14px; }
+        .grid th, .grid td { border: 1px solid #b8bec8; padding: 8px 14px; }
+        .grid.compact td { padding: 5px 14px; }
+        .keep-together { page-break-inside: avoid; }
         .grid th { background: {{ $tintColor }}; font-weight: bold; }
         .grid .num { text-align: right; }
         .grid .center { text-align: center; }
@@ -88,18 +90,24 @@
                     <td class="num">{{ $item['total'] }}</td>
                 </tr>
             @endforeach
-            <tr>
-                <td colspan="3" class="label">Sub Total</td>
-                <td class="sum">{{ $subtotal }}</td>
-            </tr>
-            <tr>
-                <td colspan="3" class="label">Credit/Discount</td>
-                <td class="sum">{{ $discount }}</td>
-            </tr>
-            <tr>
-                <td colspan="3" class="label">Tax</td>
-                <td class="sum">{{ $tax }}</td>
-            </tr>
+            @if ($discount || $tax)
+                <tr>
+                    <td colspan="3" class="label">Sub Total</td>
+                    <td class="sum">{{ $subtotal }}</td>
+                </tr>
+            @endif
+            @if ($discount)
+                <tr>
+                    <td colspan="3" class="label">Credit/Discount</td>
+                    <td class="sum">{{ $discount }}</td>
+                </tr>
+            @endif
+            @if ($tax)
+                <tr>
+                    <td colspan="3" class="label">Tax</td>
+                    <td class="sum">{{ $tax }}</td>
+                </tr>
+            @endif
             <tr class="strong">
                 <td colspan="3" class="num">Total</td>
                 <td class="num">{{ $total }}</td>
@@ -108,8 +116,9 @@
     </table>
 
     @if ($breakdown ?? null)
+        <div class="keep-together">
         <h2>Booking price summary</h2>
-        <table class="grid" style="margin-top: 12px;">
+        <table class="grid compact" style="margin-top: 10px;">
             <tbody>
                 @foreach ($breakdown as $row)
                     <tr @class(['strong' => $row['strong']])>
@@ -119,37 +128,36 @@
                 @endforeach
             </tbody>
         </table>
+        </div>
     @endif
 
-    <h2>Transactions</h2>
-    <table class="grid" style="margin-top: 12px;">
-        <thead>
-            <tr>
-                <th class="center">Transaction Date</th>
-                <th class="center">Gateway</th>
-                <th class="center">Transaction ID</th>
-                <th class="center">Amount</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse ($transactions as $transaction)
+    @if ($transactions !== [])
+        <h2>Transactions</h2>
+        <table class="grid" style="margin-top: 12px;">
+            <thead>
                 <tr>
-                    <td class="center">{{ $transaction['date']?->format('M j, Y') ?? '—' }}</td>
-                    <td class="center">{{ $transaction['gateway'] }}</td>
-                    <td class="center">{{ $transaction['reference'] }}</td>
-                    <td class="center">{{ $transaction['amount'] }}</td>
+                    <th class="center">Transaction Date</th>
+                    <th class="center">Gateway</th>
+                    <th class="center">Transaction ID</th>
+                    <th class="center">Amount</th>
                 </tr>
-            @empty
-                <tr>
-                    <td colspan="4" class="center">No related transactions found</td>
+            </thead>
+            <tbody>
+                @foreach ($transactions as $transaction)
+                    <tr>
+                        <td class="center">{{ $transaction['date']?->format('M j, Y') ?? '—' }}</td>
+                        <td class="center">{{ $transaction['gateway'] }}</td>
+                        <td class="center">{{ $transaction['reference'] }}</td>
+                        <td class="center">{{ $transaction['amount'] }}</td>
+                    </tr>
+                @endforeach
+                <tr class="strong">
+                    <td colspan="3" class="num">Balance</td>
+                    <td class="num">{{ $balance }}</td>
                 </tr>
-            @endforelse
-            <tr class="strong">
-                <td colspan="3" class="num">Balance</td>
-                <td class="num">{{ $balance }}</td>
-            </tr>
-        </tbody>
-    </table>
+            </tbody>
+        </table>
+    @endif
 
     <div class="footer">PDF Generated on {{ $generatedAt->format('l, F jS, Y') }}</div>
 </body>

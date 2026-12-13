@@ -12,6 +12,7 @@ use App\Services\InvoicePaymentLinks;
 use App\Services\InvoicePaymentOptions;
 use App\Services\InvoicePromoRedemption;
 use App\Services\PaymentGateways\BankCharges;
+use App\Services\PaymentGateways\PayLaterGateway;
 use App\Services\PaymentGateways\PaymentGatewayResolver;
 use App\Support\PublicSite;
 use App\Support\TenantContext;
@@ -123,13 +124,21 @@ class PublicPaymentController extends Controller
                 return redirect()->to($backTo)->with('payment_error', $exception->getMessage());
             }
 
-            return redirect()->to($backTo)->with('payment_success', $data['kind'] === 'promo' ? 'Promo code applied.' : 'Gift card applied.');
+            $message = $data['kind'] === 'promo' ? 'Promo code applied.' : 'Gift card applied.';
+
+            // A code covering the whole balance settles the invoice, with nothing left to proceed with.
+            if ($invoiceModel->refresh()->status === 'paid') {
+                $message .= ' Your payment is confirmed — there is nothing more to pay.';
+            }
+
+            return redirect()->to($backTo)->with('payment_success', $message);
         });
     }
 
     /**
      * One ready-worked summary per percentage and payment method: the page only shows the chosen
-     * one, so no amount is ever calculated in the browser.
+     * one, so no amount is ever calculated in the browser. Pay Later pays nothing now, so it has a
+     * single summary of the whole balance, whatever the percentage options are.
      *
      * @param  list<array{percent: int, amount: int}>  $choices
      * @param  list<PaymentGateway>  $gateways
@@ -141,10 +150,15 @@ class PublicPaymentController extends Controller
         $options = app(InvoicePaymentOptions::class);
         $panels = [];
 
-        foreach ($choices as $choice) {
-            foreach ($gateways === [] ? [null] : $gateways as $gateway) {
-                $quote = $gateway === null
-                    ? ['charge' => 0, 'percent' => '0', 'message' => null]
+        foreach ($gateways === [] ? [null] : $gateways as $gateway) {
+            $isPayLater = $gateway instanceof PayLaterGateway;
+            $gatewayChoices = $isPayLater && $choices !== []
+                ? [['percent' => InvoicePaymentOptions::FULL, 'amount' => $invoice->balanceDue()]]
+                : $choices;
+
+            foreach ($gatewayChoices as $choice) {
+                $quote = $gateway === null || $isPayLater
+                    ? ['charge' => 0, 'percent' => '0', 'message' => $isPayLater ? $charges->quote($invoice->tenant_id, $gateway->key(), 0)['message'] : null]
                     : $charges->quote($invoice->tenant_id, $gateway->key(), $choice['amount']);
 
                 $panels[] = [
@@ -155,11 +169,15 @@ class PublicPaymentController extends Controller
                     'charge' => $quote['charge'],
                     'chargePercent' => $quote['percent'],
                     'message' => $quote['message'],
-                    'label' => $gateway === null ? null : $charges->payLabel($invoice, $gateway, $choice['amount']),
+                    'label' => match (true) {
+                        $gateway === null => null,
+                        $isPayLater => 'Continue with Pay Later',
+                        default => $charges->payLabel($invoice, $gateway, $choice['amount']),
+                    },
                     'url' => $gateway === null ? null : URL::temporarySignedRoute('public.pay.start', now()->addMinutes(30), [
                         'gateway' => $gateway->key(),
                         'invoice' => $invoice->id,
-                        'percent' => $choice['percent'],
+                        ...($isPayLater ? [] : ['percent' => $choice['percent']]),
                     ]),
                 ];
             }

@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Services\InvoicePaymentOptions;
 use App\Services\PaymentGateways\BankCharges;
 use App\Services\PaymentGateways\HblGateway;
+use App\Services\PaymentGateways\PayLaterGateway;
 use App\Services\PaymentGateways\PaymentGatewayResolver;
 use App\Support\Money;
 use Filament\Notifications\Notification;
@@ -63,6 +64,11 @@ trait HandlesGatewayCheckout
 
         if (! $gatewayInstance->isEnabledFor($invoice)) {
             return redirect()->to($backTo)->with('payment_error', 'That payment method is not available for this invoice.');
+        }
+
+        // Nothing is paid now, so there is no amount to choose or to hold against the bank.
+        if ($gatewayInstance instanceof PayLaterGateway) {
+            return redirect()->away($gatewayInstance->startCheckout($invoice, $invoice->balanceDue(), $returnUrl));
         }
 
         $percent = request()->query('percent');

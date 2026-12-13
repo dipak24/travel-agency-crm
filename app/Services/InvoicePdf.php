@@ -105,8 +105,9 @@ class InvoicePdf
             'tintColor' => $this->tint($data['brandColor']),
             'status' => $this->statusBadge($invoice->status),
             'subtotal' => Money::format($data['subtotal'], $currency),
-            'discount' => '-'.Money::format($invoice->discount, $currency),
-            'tax' => Money::format($invoice->tax, $currency),
+            // Rows that would only read zero are left off the invoice.
+            'discount' => $invoice->discount > 0 ? '-'.Money::format($invoice->discount, $currency) : null,
+            'tax' => $invoice->tax > 0 ? Money::format($invoice->tax, $currency) : null,
             'total' => Money::format($invoice->total, $currency),
             'balance' => Money::format($invoice->balanceDue(), $currency),
             'generatedAt' => now(),
