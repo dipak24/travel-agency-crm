@@ -61,8 +61,8 @@ test('the list shows trip start and end dates, falling back to the fixed departu
 
 test('bookings can be searched by trip name and by the customer name, email or phone', function () {
     $owner = bookingListOwner();
-    $pema = Customer::factory()->create(['name' => 'Pema Sherpa', 'email' => 'pema@example.test', 'phone' => '+977 9841234567']);
-    $john = Customer::factory()->create(['name' => 'John Walker', 'email' => 'john@example.test', 'phone' => '+1 202 555 0101']);
+    $pema = Customer::factory()->create(['full_name' => 'Pema Sherpa', 'email' => 'pema@example.test', 'mobile_dial_code' => '+977', 'mobile_number' => '9841234567']);
+    $john = Customer::factory()->create(['full_name' => 'John Walker', 'email' => 'john@example.test', 'mobile_dial_code' => '+1', 'mobile_number' => '2025550101']);
     $pemaTrip = Booking::query()->create(['customer_id' => $pema->id, 'trip_name' => 'Everest Base Camp']);
     $johnTrip = Booking::query()->create(['customer_id' => $john->id, 'trip_name' => 'Langtang Valley']);
 
@@ -94,8 +94,8 @@ test('bookings can be filtered by trip name and trip start date', function () {
 test('travellers can be searched by name, email or phone', function () {
     $owner = bookingListOwner();
     $booking = Booking::query()->create(['customer_id' => Customer::factory()->create()->id, 'trip_name' => 'Everest Base Camp']);
-    $ang = $booking->travelers()->create(['name' => 'Ang Dorje', 'email' => 'ang@example.test', 'phone' => '+977 9841000000']);
-    $mia = $booking->travelers()->create(['name' => 'Mia Jones', 'email' => 'mia@example.test', 'phone' => '+44 7700 900123']);
+    $ang = $booking->travelers()->create(['name' => 'Ang Dorje', 'email' => 'ang@example.test', 'mobile_dial_code' => '+977', 'mobile_number' => '9841000000']);
+    $mia = $booking->travelers()->create(['name' => 'Mia Jones', 'email' => 'mia@example.test', 'mobile_dial_code' => '+44', 'mobile_number' => '7700900123']);
 
     $list = Livewire::actingAs($owner, 'tenant')->test(ListBookingTravelers::class);
 

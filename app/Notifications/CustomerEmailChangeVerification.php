@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Contracts\UnstoredEmail;
 use App\Models\Customer;
 use App\Notifications\Concerns\RendersEmailTemplate;
 use App\Support\TransactionalEmailTypes;
@@ -13,7 +14,7 @@ use Illuminate\Notifications\Notification;
  * Sent to the *requested new* address (an on-demand notifiable) — the customer's email only
  * changes once this link is opened (see App\Services\Auth\CustomerEmailChange).
  */
-class CustomerEmailChangeVerification extends Notification
+class CustomerEmailChangeVerification extends Notification implements UnstoredEmail
 {
     use Queueable, RendersEmailTemplate;
 
@@ -30,7 +31,7 @@ class CustomerEmailChangeVerification extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return $this->transactionalMail($this->customer->tenant_id, TransactionalEmailTypes::CUSTOMER_EMAIL_CHANGE_VERIFY, [
-            'customer_name' => $this->customer->name,
+            'customer_name' => $this->customer->full_name,
             'verify_url' => $this->url,
             'expire_minutes' => $this->expireMinutes,
         ]);

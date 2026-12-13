@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Contracts\PlatformAudited;
 use App\Models\Concerns\GuardsEmailTemplateUsage;
+use App\Models\Concerns\LogsPlatformActivity;
 use App\Support\SystemEmailTypes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -15,9 +17,9 @@ use LogicException;
  * one platform system email such as the admin/staff password reset — always active, content-only
  * edits. See App\Support\SystemEmailTypes and GuardsEmailTemplateUsage.
  */
-class PlatformEmailTemplate extends Model
+class PlatformEmailTemplate extends Model implements PlatformAudited
 {
-    use GuardsEmailTemplateUsage;
+    use GuardsEmailTemplateUsage, LogsPlatformActivity;
 
     protected $fillable = ['key', 'category', 'name', 'subject', 'body_html', 'status', 'created_by'];
 

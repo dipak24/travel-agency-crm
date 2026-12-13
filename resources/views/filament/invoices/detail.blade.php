@@ -5,9 +5,9 @@
     $record = $getRecord();
     $isTenantStaff = auth('tenant')->check();
     $fromLabel = $isTenantStaff ? 'From' : 'Billed by';
-    $fromName = $isTenantStaff ? $record->customer?->name : $record->tenant?->name;
+    $fromName = $isTenantStaff ? $record->customer?->full_name : $record->tenant?->name;
     $fromEmail = $isTenantStaff ? $record->customer?->email : null;
-    $fromPhone = $isTenantStaff ? $record->customer?->phone : null;
+    $fromPhone = $isTenantStaff ? $record->customer?->formattedPhone('mobile') : null;
 
     $statusColors = [
         'paid' => 'success',
@@ -18,7 +18,7 @@
     ];
     $statusColor = $statusColors[$record->status] ?? 'info';
 
-    $money = fn (int $cents): string => \Illuminate\Support\Number::currency($cents / 100, $record->currency);
+    $money = fn (int $cents): string => \App\Support\Money::format($cents, $record->currency);
 
     $giftVoucherApplied = $record->giftVoucherAppliedAmount();
     $balanceDue = $record->balanceDue();
@@ -53,10 +53,13 @@
                 {{ $fromName ?? $record->invoice_no }} &ndash; {{ $record->created_at?->format('d M Y') }}
             </h2>
             <x-filament::badge :color="$statusColor">
-                {{ ucfirst(str_replace('_', ' ', $record->status)) }}
+                {{ $record->statusLabel() }}
             </x-filament::badge>
         </div>
         <p style="margin:6px 0 0;{{ $muted }}">Invoice number: {{ $record->invoice_no }}</p>
+        @if ($record->booking)
+            <p style="margin:2px 0 0;{{ $muted }}">Booking ID: {{ $record->booking->booking_number }}</p>
+        @endif
     </x-filament::section>
 
     @if ($record->purpose === 'gift_voucher_purchase')
@@ -76,9 +79,15 @@
                 </div>
                 <div>
                     <div style="font-size:11px;font-weight:600;text-transform:uppercase;opacity:.5;">Phone</div>
-                    <div style="margin-top:2px;font-size:14px;">{{ $record->purchaser_phone ?? '—' }}</div>
+                    <div style="margin-top:2px;font-size:14px;">{{ $record->formattedPhone('purchaser_mobile') ?? '—' }}</div>
                 </div>
             </div>
+        </x-filament::section>
+    @endif
+
+    @if ($breakdown = $record->bookingBreakdown())
+        <x-filament::section heading="Booking price summary">
+            {{ \App\Support\BookingQuote::rowsToHtml($breakdown) }}
         </x-filament::section>
     @endif
 
@@ -173,24 +182,49 @@
         </div>
     </x-filament::section>
 
-    {{-- Payments received --}}
+    @if ($balanceDue < 0)
+        <x-filament::section heading="Overpaid">
+            <p style="margin:0;font-size:14px;">{{ $money(-$balanceDue) }} more than the invoice total has been received. Check the payments below and refund the difference.</p>
+        </x-filament::section>
+    @endif
+
+    {{-- Payment options --}}
+    @if ($isTenantStaff && $record->status !== 'cancelled' && ! $record->isGiftVoucherPurchase())
+        <x-filament::section heading="Payment Options" description="What the customer can pay now. Change it with Edit or Send payment link.">
+            @forelse (\App\Filament\Tenant\Resources\InvoiceResource::optionAmounts($record) as $option)
+                <div style="font-size:14px;padding:4px 0;">{{ $option }}</div>
+            @empty
+                <p style="margin:0;{{ $muted }}">Nothing is due.</p>
+            @endforelse
+        </x-filament::section>
+    @endif
+
+    {{-- Payment history --}}
     @if ($record->payments->isNotEmpty())
-        <x-filament::section heading="Payments received">
+        <x-filament::section heading="Payment history">
             <div style="overflow-x:auto;">
                 <table style="width:100%;border-collapse:collapse;">
                     <thead>
                         <tr>
+                            <th style="{{ $th }}">Payment ref.</th>
                             <th style="{{ $th }}">Amount</th>
+                            <th style="{{ $th }}">Tax &amp; charges</th>
                             <th style="{{ $th }}">Method</th>
                             <th style="{{ $th }}">Type</th>
                             <th style="{{ $th }}">Status</th>
+                            <th style="{{ $th }}">Transaction ref.</th>
                             <th style="{{ $thRight }}">Paid at</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($record->payments as $payment)
                             <tr>
-                                <td style="{{ $td }}">{{ $money($payment->amount) }}</td>
+                                <td style="{{ $td }}">PAY-{{ str_pad((string) $payment->id, 6, '0', STR_PAD_LEFT) }}</td>
+                                <td style="{{ $td }}">{{ $payment->type === 'refund' ? '−' : '' }}{{ $money($payment->amount) }}</td>
+                                <td style="{{ $tdMuted }}">
+                                    Tax {{ $money(app(\App\Services\InvoicePaymentOptions::class)->taxPortion($record, $payment->amount)) }} (included)
+                                    @if ($payment->bank_charge_amount > 0)<div>Bank charge {{ $money($payment->bank_charge_amount) }}</div>@endif
+                                </td>
                                 <td style="{{ $tdMuted }}">{{ Str::headline($payment->method) }}</td>
                                 <td style="{{ $tdMuted }}">{{ Str::headline($payment->type) }}</td>
                                 <td style="{{ $td }}">
@@ -203,7 +237,8 @@
                                         {{ Str::headline($payment->status) }}
                                     </x-filament::badge>
                                 </td>
-                                <td style="{{ $tdRight }}opacity:.6;">{{ $payment->paid_at?->format('M j, Y H:i') }}</td>
+                                <td style="{{ $tdMuted }}">{{ $payment->transaction_ref ?? '—' }}</td>
+                                <td style="{{ $tdRight }}opacity:.6;">{{ $payment->paid_at?->format('M j, Y H:i') ?? '—' }}</td>
                             </tr>
                         @endforeach
                     </tbody>

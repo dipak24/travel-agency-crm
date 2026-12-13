@@ -4,10 +4,14 @@ namespace App\Filament\Portal\Pages;
 
 use App\Filament\Concerns\RequiresPlanFeature;
 use App\Filament\Forms\Components\MoneyInput;
+use App\Filament\Forms\Components\PhoneInput;
+use App\Models\Country;
 use App\Models\Invoice;
 use App\Services\GiftVoucherPurchase;
+use App\Services\PaymentGateways\BankCharges;
 use App\Services\PaymentGateways\PaymentGatewayResolver;
 use App\Support\Money;
+use App\Support\PhoneNumber;
 use App\Support\PlanFeatures;
 use BackedEnum;
 use Closure;
@@ -57,21 +61,22 @@ class BuyGiftVoucher extends Page
     public function mount(): void
     {
         $customer = auth('customer')->user();
-        [$firstName, $lastName] = $this->splitName($customer->name);
+        [$firstName, $lastName] = $this->splitName($customer->full_name);
 
         $this->form->fill([
             'amount_choice' => '100',
             'purchaser_first_name' => $firstName,
             'purchaser_last_name' => $lastName,
             'purchaser_email' => $customer->email,
-            'purchaser_phone' => $customer->phone,
+            'purchaser_mobile_dial_code' => $customer->mobile_dial_code ?? Country::dialCodeFor($customer->nationality_id),
+            'purchaser_mobile_number' => $customer->mobile_number,
             'send_to_self' => false,
             // fill() with an explicit array doesn't backfill per-component defaults for keys left
             // out of it (unlike a bare fill() call) — the Repeater's own defaultItems(1) never ran,
             // so this must be spelled out here or the page loads with zero recipient rows and the
             // Payment summary's total shows $0.00 until the customer manually adds one.
             'recipients' => [
-                ['first_name' => null, 'last_name' => null, 'email' => null, 'phone' => null],
+                ['first_name' => null, 'last_name' => null, 'email' => null, 'mobile_dial_code' => null, 'mobile_number' => null],
             ],
         ]);
     }
@@ -113,7 +118,7 @@ class BuyGiftVoucher extends Page
                         TextInput::make('purchaser_first_name')->label('First name')->required()->maxLength(255),
                         TextInput::make('purchaser_last_name')->label('Last name')->required()->maxLength(255),
                         TextInput::make('purchaser_email')->label('Email')->email()->required()->maxLength(255),
-                        TextInput::make('purchaser_phone')->label('Phone')->tel()->required()->maxLength(30),
+                        PhoneInput::make('purchaser_mobile', 'Mobile number', required: true),
                     ])
                     ->columns(2),
                 Section::make('Recipients')
@@ -121,7 +126,7 @@ class BuyGiftVoucher extends Page
                     ->schema([
                         Checkbox::make('send_to_self')
                             ->label('Send to myself')
-                            ->helperText('Uses your purchase info above as the recipient.')
+                            ->info('Uses your purchase info above as the recipient.')
                             ->live()
                             ->columnSpanFull(),
                         Repeater::make('recipients')
@@ -135,12 +140,7 @@ class BuyGiftVoucher extends Page
                                     ->required()
                                     ->maxLength(255)
                                     ->rules([$this->uniqueWithinRecipients('email', 'This email is already used for another recipient in this order.')]),
-                                TextInput::make('phone')
-                                    ->label('Mobile')
-                                    ->tel()
-                                    ->required()
-                                    ->maxLength(30)
-                                    ->rules([$this->uniqueWithinRecipients('phone', 'This mobile number is already used for another recipient in this order.')]),
+                                PhoneInput::make('mobile', 'Mobile number', required: true, uniqueRule: $this->uniqueRecipientMobile()),
                             ])
                             ->columns(2)
                             ->minItems(1)
@@ -199,7 +199,8 @@ class BuyGiftVoucher extends Page
             'first_name' => $data['purchaser_first_name'],
             'last_name' => $data['purchaser_last_name'],
             'email' => $data['purchaser_email'],
-            'phone' => $data['purchaser_phone'],
+            'mobile_dial_code' => $data['purchaser_mobile_dial_code'],
+            'mobile_number' => $data['purchaser_mobile_number'],
         ];
 
         $recipients = $data['send_to_self']
@@ -209,7 +210,8 @@ class BuyGiftVoucher extends Page
                     'first_name' => $recipient['first_name'],
                     'last_name' => $recipient['last_name'],
                     'email' => $recipient['email'],
-                    'phone' => $recipient['phone'],
+                    'mobile_dial_code' => $recipient['mobile_dial_code'],
+                    'mobile_number' => $recipient['mobile_number'],
                 ])
                 ->values()
                 ->all();
@@ -221,7 +223,7 @@ class BuyGiftVoucher extends Page
 
     /**
      * A closure-based validation rule confirming no two recipients in this order share the same
-     * value for $field (email/phone) — scoped to just this purchase, not a database-wide check.
+     * value for $field — scoped to just this purchase, not a database-wide check.
      */
     private function uniqueWithinRecipients(string $field, string $message): Closure
     {
@@ -247,6 +249,28 @@ class BuyGiftVoucher extends Page
         };
     }
 
+    /** The same check for mobiles, comparing the normalised number including its dial code. */
+    private function uniqueRecipientMobile(): Closure
+    {
+        return function (Get $get): Closure {
+            return function (string $attribute, mixed $value, Closure $fail) use ($get): void {
+                $mobile = PhoneNumber::from($get('mobile_dial_code'), (string) $value)?->e164();
+
+                if ($mobile === null) {
+                    return;
+                }
+
+                $matches = collect($get('../'))
+                    ->filter(fn (array $item): bool => PhoneNumber::from($item['mobile_dial_code'] ?? null, $item['mobile_number'] ?? null)?->e164() === $mobile)
+                    ->count();
+
+                if ($matches > 1) {
+                    $fail('This mobile number is already used for another recipient in this order.');
+                }
+            };
+        };
+    }
+
     /**
      * @return array<string, string>
      */
@@ -256,7 +280,11 @@ class BuyGiftVoucher extends Page
         $transientInvoice = new Invoice(['tenant_id' => $customer->tenant_id, 'currency' => $this->tenantCurrency()]);
 
         return collect(app(PaymentGatewayResolver::class)->enabledFor($transientInvoice))
-            ->mapWithKeys(fn ($gateway): array => [$gateway->key() => $gateway->label()])
+            ->mapWithKeys(function ($gateway) use ($customer): array {
+                $percent = app(BankCharges::class)->quote($customer->tenant_id, $gateway->key(), 0)['percent'];
+
+                return [$gateway->key() => $gateway->label().((float) $percent > 0 ? " (+{$percent}% bank charge)" : '')];
+            })
             ->all();
     }
 

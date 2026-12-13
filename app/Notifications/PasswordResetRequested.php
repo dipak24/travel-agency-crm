@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Contracts\UnstoredEmail;
 use App\Models\Customer;
 use App\Models\Tenant;
 use App\Models\TenantUser;
@@ -31,7 +32,7 @@ use Illuminate\Notifications\Notification;
  * instead it picks the right SMTP mailer per message (TenantMailer::registerMailerFor()), which
  * never switches the app's global default and so is safe in a reused queue worker.
  */
-class PasswordResetRequested extends Notification implements ShouldQueue
+class PasswordResetRequested extends Notification implements ShouldQueue, UnstoredEmail
 {
     use Queueable, RendersEmailTemplate;
 
@@ -58,7 +59,7 @@ class PasswordResetRequested extends Notification implements ShouldQueue
             // Rebuilt with the customer's tenant bound into the signed URL — see
             // App\Filament\Portal\Pages\Auth\ResetPassword for why an email alone isn't enough.
             $notifiable instanceof Customer => $this->transactionalMail($tenantId, TransactionalEmailTypes::CUSTOMER_PASSWORD_RESET, [
-                'customer_name' => $notifiable->name,
+                'customer_name' => $notifiable->full_name,
                 'reset_url' => AgencySubdomain::within(
                     $notifiable->tenant,
                     fn (): string => Filament::getPanel('portal')->getResetPasswordUrl($this->token, $notifiable, ['tenant' => $tenantId]),

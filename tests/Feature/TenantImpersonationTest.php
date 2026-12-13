@@ -41,7 +41,7 @@ test('a super admin link signs in as the staff member on the agency subdomain an
         ->assertSee('on behalf of platform admin')
         ->assertSee('End impersonation');
 
-    $entry = Activity::query()->where('event', 'impersonation_started')->sole();
+    $entry = Activity::query()->where('event', 'impersonation_started')->where('subject_type', TenantUser::class)->sole();
     expect($entry->causer_type)->toBe(SuperAdmin::class)
         ->and($entry->subject_id)->toBe($staff->id)
         ->and($entry->tenant_id)->toBe($staff->tenant_id);
@@ -88,7 +88,7 @@ test('ending impersonation signs out, records the end and returns to the admin p
         ->assertRedirect(rtrim(config('app.url'), '/').'/admin/tenants');
 
     $this->assertGuest('tenant');
-    $entry = Activity::query()->where('event', 'impersonation_ended')->sole();
+    $entry = Activity::query()->where('event', 'impersonation_ended')->where('subject_type', TenantUser::class)->sole();
     expect($entry->causer_type)->toBe(SuperAdmin::class)
         ->and($entry->subject_id)->toBe($staff->id);
 });

@@ -6,6 +6,7 @@ use App\Filament\Forms\Components\MoneyInput;
 use App\Models\Payment;
 use App\Services\PaymentGateways\HblGateway;
 use App\Services\PaymentGateways\PaymentGatewayResolver;
+use App\Support\Currencies;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -18,6 +19,7 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Http\Client\HttpClientException;
 use RuntimeException;
 use Throwable;
 
@@ -32,14 +34,17 @@ class PaymentsRelationManager extends RelationManager
                 ->label('Amount')
                 ->minValue(0)->required()
                 ->default(fn (): int => $this->getOwnerRecord()->balanceDue()),
-            TextInput::make('currency')->maxLength(3)->required()
+            Select::make('currency')->options(fn (): array => Currencies::options($this->getOwnerRecord()->currency))->required()->live()
                 ->default(fn (): string => $this->getOwnerRecord()->currency),
-            Select::make('method')->options([
+            // Gift cards are redeemed by code ("Redeem gift card"), so their balance goes down.
+            Select::make('method')->options(fn (?Payment $record): array => [
                 'bank_transfer' => 'Bank transfer',
                 'card' => 'Card',
                 'cash' => 'Cash',
+                'cheque' => 'Cheque',
+                'mobile_wallet' => 'Mobile wallet',
                 'paypal' => 'PayPal',
-                'gift_voucher' => 'Gift voucher',
+                ...($record?->method === 'gift_voucher' ? ['gift_voucher' => 'Gift voucher'] : []),
                 'other' => 'Other',
             ])->required(),
             Select::make('type')->options([
@@ -59,7 +64,8 @@ class PaymentsRelationManager extends RelationManager
         return $table
             ->recordTitleAttribute('transaction_ref')
             ->columns([
-                TextColumn::make('amount')->money(fn (Payment $record): string => $record->currency, divideBy: 100)->sortable(),
+                TextColumn::make('amount')->currencyAmount(fn (Payment $record): string => $record->currency)->sortable(),
+                TextColumn::make('bank_charge_amount')->label('Bank charge')->currencyAmount(fn (Payment $record): string => $record->currency)->toggleable(),
                 TextColumn::make('type')->badge(),
                 TextColumn::make('method')->badge()->color('gray'),
                 TextColumn::make('status')->badge()
@@ -77,13 +83,12 @@ class PaymentsRelationManager extends RelationManager
                     ->color('danger')
                     ->requiresConfirmation()
                     ->visible(fn (Payment $record): bool => in_array($record->method, app(PaymentGatewayResolver::class)->keys(), true)
-                        && $record->type !== 'refund'
-                        && $record->status === 'completed'
+                        && $record->canBeRefunded()
                         && auth('tenant')->user()?->can('refund', $record))
                     ->action(function (Payment $record): void {
                         try {
                             app(PaymentGatewayResolver::class)->for($record->method)->refund($record);
-                        } catch (RuntimeException $e) {
+                        } catch (RuntimeException|HttpClientException $e) {
                             Notification::make()->title('Refund failed')->body($e->getMessage())->danger()->send();
 
                             return;

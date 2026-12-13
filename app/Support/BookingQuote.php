@@ -22,30 +22,62 @@ final readonly class BookingQuote
         public int $groupDiscountAmount,
         public int $inclusionsAdjustment,
         public int $addonsAmount,
-        public int $manualAdjustment,
+        public int $surchargeAmount,
+        public int $staffDiscountAmount,
+        public int $promoDiscountAmount,
         public int $total,
         public array $lines,
     ) {}
 
     /**
-     * The breakdown as a small table: one row per line, reductions in green, then the total.
+     * The price summary as it is shown everywhere (booking, portal, invoice and PDF).
+     *
+     * @return list<array{label: string, detail: ?string, value: string, strong: bool, saving: bool}>
      */
+    public function rows(string $currency): array
+    {
+        $row = fn (string $label, string $value, ?string $detail = null, bool $strong = false, bool $saving = false): array => compact('label', 'detail', 'value', 'strong', 'saving');
+        $money = fn (int $amount): string => ($amount < 0 ? '− ' : '').Money::format(abs($amount), $currency);
+
+        $rows = [
+            $row($this->lines[0]['label'].' (per person)', $money($this->perPersonPrice)),
+            $row('Travellers', (string) $this->pax),
+            $row('Subtotal', $money($this->baseAmount), strong: true),
+        ];
+
+        foreach (array_slice($this->lines, 1) as $line) {
+            $rows[] = $row($line['label'], $money($line['amount']), $line['detail'], saving: $line['amount'] < 0);
+
+            if ($line['kind'] === 'discount') {
+                $rows[] = $row('Price after group discount', $money($this->baseAmount - $this->groupDiscountAmount));
+            }
+        }
+
+        $rows[] = $row('Final amount', $money($this->total), strong: true);
+
+        return $rows;
+    }
+
     public function toHtml(string $currency): HtmlString
     {
-        $rows = collect($this->lines)->map(fn (array $line): string => sprintf(
-            '<tr><td class="py-1 pe-4">%s%s</td><td class="py-1 text-end tabular-nums %s">%s%s</td></tr>',
-            e($line['label']),
-            filled($line['detail']) ? '<div class="text-xs text-gray-500">'.e($line['detail']).'</div>' : '',
-            $line['amount'] < 0 ? 'text-success-600' : '',
-            $line['amount'] < 0 ? '− ' : '',
-            e(Money::format(abs($line['amount']), $currency)),
+        return self::rowsToHtml($this->rows($currency));
+    }
+
+    /**
+     * @param  list<array{label: string, detail: ?string, value: string, strong: bool, saving: bool}>  $rows
+     */
+    public static function rowsToHtml(array $rows): HtmlString
+    {
+        $html = collect($rows)->map(fn (array $row): string => sprintf(
+            '<tr class="%s"><td>%s%s</td><td class="%s">%s</td></tr>',
+            $row['strong'] ? 'bk-strong' : '',
+            e($row['label']),
+            filled($row['detail']) ? '<div class="bk-muted">'.e($row['detail']).'</div>' : '',
+            $row['saving'] ? 'bk-saving' : '',
+            e($row['value']),
         ))->implode('');
 
-        return new HtmlString(
-            '<table class="w-full text-sm">'.$rows
-            .'<tr class="border-t font-semibold"><td class="pt-2">Total</td><td class="pt-2 text-end tabular-nums">'
-            .e(Money::format($this->total, $currency)).'</td></tr></table>'
-        );
+        return new HtmlString('<table class="bk-quote">'.$html.'</table>');
     }
 
     /**
@@ -62,7 +94,9 @@ final readonly class BookingQuote
             'group_discount_amount' => $this->groupDiscountAmount,
             'inclusions_adjustment' => $this->inclusionsAdjustment,
             'addons_amount' => $this->addonsAmount,
-            'manual_adjustment' => $this->manualAdjustment,
+            'surcharge_amount' => $this->surchargeAmount,
+            'staff_discount_amount' => $this->staffDiscountAmount,
+            'promo_discount_amount' => $this->promoDiscountAmount,
             'total_amount' => $this->total,
         ];
     }

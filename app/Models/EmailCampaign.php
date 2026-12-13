@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Contracts\PlatformAudited;
+use App\Models\Concerns\LogsPlatformActivity;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Spatie\Activitylog\Support\LogOptions;
 
 /**
  * A mass email, owned either by a tenant (`owner_type = tenant`, audience: its own customers or
@@ -14,8 +17,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * BelongsToTenant, since platform campaigns have no tenant — tenant-panel queries must scope
  * with forTenant() explicitly.
  */
-class EmailCampaign extends Model
+class EmailCampaign extends Model implements PlatformAudited
 {
+    use LogsPlatformActivity {
+        LogsPlatformActivity::shouldLogEvent as private shouldLogAnyEvent;
+    }
+
     public const OWNER_TENANT = 'tenant';
 
     public const OWNER_PLATFORM = 'platform';
@@ -65,6 +72,23 @@ class EmailCampaign extends Model
     public function recipients(): HasMany
     {
         return $this->hasMany(EmailCampaignRecipient::class, 'campaign_id');
+    }
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('platform')
+            ->logOnly(['name', 'subject_override', 'template_id', 'audience_type', 'scheduled_at', 'status'])
+            ->logOnlyDirty()
+            ->dontLogEmptyChanges();
+    }
+
+    /**
+     * Only the platform's own campaigns: a tenant's mailing is not platform activity.
+     */
+    protected function shouldLogEvent(string $eventName): bool
+    {
+        return $this->isPlatform() && $this->shouldLogAnyEvent($eventName);
     }
 
     public function isPlatform(): bool

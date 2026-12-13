@@ -27,7 +27,6 @@ class PackageFactory extends Factory
             'package_code' => strtoupper(fake()->unique()->bothify('PKG-####')),
             'description' => fake()->sentence(),
             'itinerary' => null,
-            'base_price' => 80000,
             'sales_price' => 100000,
             'duration_days' => 12,
             'category' => PackageCategory::Trek,

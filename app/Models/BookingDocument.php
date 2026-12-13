@@ -7,6 +7,7 @@ use App\Notifications\BookingDocumentReviewed;
 use App\Services\Mail\TenantMailer;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Collection;
 use LogicException;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -28,6 +29,22 @@ class BookingDocument extends Model
         'other' => 'Other documents',
     ];
 
+    public const STATUS_UPLOADED = 'uploaded';
+
+    public const STATUS_VERIFIED = 'verified';
+
+    public const STATUS_REJECTED = 'rejected';
+
+    /**
+     * "Pending" means nothing has been uploaded yet, so no stored file ever has it.
+     */
+    public const STATUSES = [
+        'pending' => 'Pending',
+        self::STATUS_UPLOADED => 'Uploaded',
+        self::STATUS_VERIFIED => 'Verified',
+        self::STATUS_REJECTED => 'Rejected',
+    ];
+
     /**
      * Upload rules, shared by both panels: accepted MIME types and size limits in kilobytes.
      */
@@ -47,6 +64,23 @@ class BookingDocument extends Model
     public const OTHER_UPLOAD_HINT = 'Optional. Up to 5 files in total — select several at once. PDF, JPG, PNG, 10 KB to 5 MB each.';
 
     /**
+     * Where one required document stands, given the files uploaded for it: a new upload waits for
+     * review, otherwise a verified file settles it.
+     *
+     * @param  Collection<int, self>  $documents
+     */
+    public static function statusOf(Collection $documents): string
+    {
+        foreach ([self::STATUS_UPLOADED, self::STATUS_VERIFIED, self::STATUS_REJECTED] as $status) {
+            if ($documents->contains('status', $status)) {
+                return $status;
+            }
+        }
+
+        return 'pending';
+    }
+
+    /**
      * How many more booking-level "other" files this booking can take.
      */
     public static function otherFilesRemaining(Booking $booking): int
@@ -57,10 +91,8 @@ class BookingDocument extends Model
     }
 
     /**
-     * Adds a customer's newly uploaded files to a booking as `pending` documents, one row per file.
-     * Unlike syncForBookingDocType() (staff), this only ever adds: a customer can't remove or
-     * replace a document staff are reviewing or have already approved. Unknown doc types are
-     * ignored. Pass `$traveler` to file them under one of the booking's travellers (it must belong
+     * Adds newly uploaded files to a booking, one row per file, awaiting verification. It only
+     * ever adds: earlier files stay until staff remove them. Unknown doc types are ignored. Pass `$traveler` to file them under one of the booking's travellers (it must belong
      * to this booking). Returns how many documents were added.
      *
      * @param  array<string, array<int, string>|string|null>  $filePathsByType
@@ -85,7 +117,7 @@ class BookingDocument extends Model
                     'booking_traveler_id' => $traveler?->getKey(),
                     'doc_type' => $docType,
                     'file_path' => $filePath,
-                    'status' => 'pending',
+                    'status' => self::STATUS_UPLOADED,
                     'uploaded_by' => $uploadedBy,
                 ]);
                 $added++;
@@ -98,7 +130,7 @@ class BookingDocument extends Model
     protected static function booted(): void
     {
         static::updated(function (self $document): void {
-            if ($document->wasChanged('status') && in_array($document->status, ['approved', 'rejected'], true)) {
+            if ($document->wasChanged('status') && in_array($document->status, [self::STATUS_VERIFIED, self::STATUS_REJECTED], true)) {
                 if ($customer = $document->booking?->customer) {
                     app(TenantMailer::class)->send($document->tenant_id, $customer, new BookingDocumentReviewed($document));
                 }
@@ -148,36 +180,5 @@ class BookingDocument extends Model
             ->logFillable()
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
-    }
-
-    /**
-     * Reconciles a booking's documents of one doc type against the file paths currently sitting
-     * in that doc type's upload field — used by BookingResource's per-type upload fields instead
-     * of the old single repeater with a doc-type dropdown. A file removed from the upload widget
-     * removes its row here too; a newly uploaded file becomes a fresh `pending` row. Only touches
-     * booking-level documents — per-traveller documents are never in those upload fields.
-     *
-     * @param  array<int, string>  $filePaths
-     */
-    public static function syncForBookingDocType(Booking $booking, string $docType, array $filePaths, string $uploadedBy): void
-    {
-        $filePaths = array_values(array_filter($filePaths));
-
-        $existing = $booking->documents()->where('doc_type', $docType)->whereNull('booking_traveler_id')->get();
-
-        foreach ($existing as $row) {
-            if (! in_array($row->file_path, $filePaths, true)) {
-                $row->delete();
-            }
-        }
-
-        foreach (array_diff($filePaths, $existing->pluck('file_path')->all()) as $newPath) {
-            $booking->documents()->create([
-                'doc_type' => $docType,
-                'file_path' => $newPath,
-                'status' => 'pending',
-                'uploaded_by' => $uploadedBy,
-            ]);
-        }
     }
 }

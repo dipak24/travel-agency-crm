@@ -5,7 +5,10 @@ namespace App\Http\Controllers\PublicSite;
 use App\Http\Controllers\Controller;
 use App\Models\Package;
 use App\Models\Tenant;
+use App\Rules\PhoneRules;
+use App\Services\BookingSchedule;
 use App\Services\InvoicePaymentLinks;
+use App\Services\PaymentGateways\BankCharges;
 use App\Services\PublicBooking;
 use App\Services\PublicInquiry;
 use App\Support\PublicSite;
@@ -22,12 +25,6 @@ use Illuminate\Http\Request;
  */
 class PackageBookingController extends Controller
 {
-    /**
-     * Own-dates bookings have no package-level traveller limit (that only applies to fixed
-     * departures), so the form just caps the count at a sane size.
-     */
-    public const MAX_PAX = 50;
-
     public function __construct(private PublicInquiry $publicInquiry) {}
 
     /**
@@ -56,9 +53,10 @@ class PackageBookingController extends Controller
 
         return view('public-site.book.show', [
             'package' => $package,
-            'maxPax' => self::MAX_PAX,
-            'depositPercent' => PublicSite::depositPercent($this->tenant()),
-            'prefill' => PublicSite::prefill($request, self::MAX_PAX, withStartDate: true),
+            'maxPax' => BookingSchedule::MAX_PAX,
+            'paymentNotes' => app(BankCharges::class)->bookingNotes($this->tenant()),
+            'refundPolicy' => PublicSite::refundPolicy($this->tenant()),
+            'prefill' => PublicSite::prefill($request, BookingSchedule::MAX_PAX, withStartDate: true),
         ]);
     }
 
@@ -69,8 +67,8 @@ class PackageBookingController extends Controller
 
         $data = $request->validate([
             ...self::travellerRules(),
-            'pax_count' => ['required', 'integer', 'min:1', 'max:'.self::MAX_PAX],
-            'start_date' => ['required', 'date', 'after:today'],
+            'pax_count' => ['required', 'integer', 'min:1', 'max:'.BookingSchedule::MAX_PAX],
+            'start_date' => ['required', 'date', 'after:'.BookingSchedule::today(), 'before:+5 years'],
         ], ['start_date.after' => 'Choose a start date in the future.']);
 
         $invoice = app(PublicBooking::class)->book($package, null, $data);
@@ -100,26 +98,26 @@ class PackageBookingController extends Controller
      * Rules shared by package booking and group joining. `website` is a honeypot: the field is
      * hidden from people, so only bots fill it in.
      *
-     * @return array<string, array<int, string>>
+     * @return array<string, array<int, mixed>>
      */
     public static function travellerRules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'full_name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
-            'phone' => ['required', 'string', 'max:30'],
+            ...PhoneRules::for('mobile', required: true),
             'country_id' => ['required', 'integer', 'exists:countries,id'],
             'city' => ['nullable', 'string', 'max:120'],
             'address' => ['nullable', 'string', 'max:255'],
-            'emergency_contact_name' => ['nullable', 'string', 'max:255'],
-            'emergency_contact_phone' => ['nullable', 'string', 'max:30'],
-            'arrival_date' => ['nullable', 'date', 'after_or_equal:today'],
+            'emergency_contact_full_name' => ['nullable', 'required_with:emergency_contact_mobile_number', 'string', 'max:255'],
+            ...PhoneRules::for('emergency_contact_mobile', conditions: ['required_with:emergency_contact_full_name']),
+            'arrival_date' => ['nullable', 'date', 'after_or_equal:'.BookingSchedule::today(), 'before:+5 years'],
             'promo_code' => ['nullable', 'string', 'max:50'],
             'gift_voucher' => ['nullable', 'string', 'max:50'],
-            'extras' => ['nullable', 'array'],
-            'extras.*' => ['integer'],
-            'addons' => ['nullable', 'array'],
-            'addons.*' => ['integer'],
+            'extras' => ['nullable', 'array', 'max:100'],
+            'extras.*' => ['integer', 'distinct'],
+            'addons' => ['nullable', 'array', 'max:100'],
+            'addons.*' => ['integer', 'distinct'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'terms' => ['accepted'],
             'website' => ['prohibited'],

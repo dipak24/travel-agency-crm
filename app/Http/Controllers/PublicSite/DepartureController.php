@@ -5,7 +5,9 @@ namespace App\Http\Controllers\PublicSite;
 use App\Http\Controllers\Controller;
 use App\Models\FixedDeparture;
 use App\Models\Tenant;
+use App\Services\BookingSchedule;
 use App\Services\InvoicePaymentLinks;
+use App\Services\PaymentGateways\BankCharges;
 use App\Services\PublicBooking;
 use App\Services\PublicInquiry;
 use App\Support\PublicSite;
@@ -43,8 +45,9 @@ class DepartureController extends Controller
         return view('public-site.departures.join', [
             'departure' => $departureModel,
             'package' => $departureModel->package,
-            'depositPercent' => PublicSite::depositPercent($this->tenant()),
-            'prefill' => PublicSite::prefill($request, $departureModel->publicSeatsRemaining()),
+            'paymentNotes' => app(BankCharges::class)->bookingNotes($this->tenant()),
+            'refundPolicy' => PublicSite::refundPolicy($this->tenant()),
+            'prefill' => PublicSite::prefill($request, min($departureModel->publicSeatsRemaining(), BookingSchedule::MAX_PAX)),
         ]);
     }
 
@@ -57,7 +60,7 @@ class DepartureController extends Controller
 
         $data = $request->validate([
             ...PackageBookingController::travellerRules(),
-            'pax_count' => ['required', 'integer', 'min:1', 'max:'.$departureModel->publicSeatsRemaining()],
+            'pax_count' => ['required', 'integer', 'min:1', 'max:'.min($departureModel->publicSeatsRemaining(), BookingSchedule::MAX_PAX)],
         ], ['pax_count.max' => 'Only :max seats are left on this departure.']);
 
         $invoice = app(PublicBooking::class)->book($departureModel->package, $departureModel, $data);

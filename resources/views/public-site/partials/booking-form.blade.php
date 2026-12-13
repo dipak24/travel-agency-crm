@@ -2,12 +2,13 @@
     The whole booking page body, shared by "book on your own dates" and the group-joining page:
     trip details and personal information on the left, a sticky booking summary on the right with
     the live price, promo code, gift voucher and the Book Now button.
-    Expects: $action, $package, $departure (nullable), $depositPercent, $maxPax, $minPax, $currency,
+    Expects: $action, $package, $departure (nullable), $paymentNotes, $refundPolicy, $maxPax, $minPax, $currency,
     $prefill (array{start_date: ?string, pax: ?int} from the booking link's query string).
 --}}
 @php
     use App\Enums\PricingUnit;
     use App\Models\Country;
+    use App\Services\BookingSchedule;
     use App\Services\PublicBooking;
     use App\Support\Money;
     use App\Support\PublicSite;
@@ -55,15 +56,14 @@
                     @else
                         <div class="field">
                             <label for="start_date">Trip start date <span class="req">*</span></label>
-                            <input type="date" id="start_date" name="start_date" value="{{ old('start_date', $prefill['start_date'] ?? null) }}" min="{{ now()->addDay()->toDateString() }}" required>
+                            <input type="date" id="start_date" name="start_date" value="{{ old('start_date', $prefill['start_date'] ?? null) }}" min="{{ BookingSchedule::tomorrow() }}" required>
                             <div class="muted" id="end-date" data-days="{{ $days }}"></div>
                             @error('start_date') <div class="error">{{ $message }}</div> @enderror
                         </div>
                     @endif
                     <div class="field">
                         <label for="arrival_date">Arrival date <span class="muted">(optional)</span></label>
-                        <input type="date" id="arrival_date" name="arrival_date" value="{{ old('arrival_date') }}" min="{{ now()->toDateString() }}">
-                        <div class="muted">When you land, if different from the start date.</div>
+                        <input type="date" id="arrival_date" name="arrival_date" value="{{ old('arrival_date') }}" min="{{ BookingSchedule::today() }}" @if ($departure) max="{{ $departure->start_date->copy()->subDay()->toDateString() }}" @endif>
                         @error('arrival_date') <div class="error">{{ $message }}</div> @enderror
                     </div>
                 </div>
@@ -81,20 +81,16 @@
 
                 <div class="row2">
                     <div class="field">
-                        <label for="name">Full name <span class="req">*</span></label>
-                        <input type="text" id="name" name="name" value="{{ old('name') }}" required autocomplete="name">
-                        @error('name') <div class="error">{{ $message }}</div> @enderror
+                        <label for="full_name">Full name <span class="req">*</span></label>
+                        <input type="text" id="full_name" name="full_name" value="{{ old('full_name') }}" required autocomplete="name">
+                        @error('full_name') <div class="error">{{ $message }}</div> @enderror
                     </div>
                     <div class="field">
                         <label for="email">Email address <span class="req">*</span></label>
                         <input type="email" id="email" name="email" value="{{ old('email') }}" required autocomplete="email">
                         @error('email') <div class="error">{{ $message }}</div> @enderror
                     </div>
-                    <div class="field">
-                        <label for="phone">Phone number <span class="req">*</span></label>
-                        <input type="tel" id="phone" name="phone" value="{{ old('phone') }}" required autocomplete="tel" placeholder="Mobile / WhatsApp">
-                        @error('phone') <div class="error">{{ $message }}</div> @enderror
-                    </div>
+                    <x-public-site.phone-field label="Mobile / WhatsApp number" follows="country_id" required />
                     <div class="field">
                         <label for="country_id">Country <span class="req">*</span></label>
                         <select id="country_id" name="country_id" required autocomplete="country-name">
@@ -114,17 +110,16 @@
                         <input type="text" id="address" name="address" value="{{ old('address') }}" autocomplete="street-address">
                     </div>
                     <div class="field">
-                        <label for="emergency_contact_name">Emergency contact name <span class="muted">(optional)</span></label>
-                        <input type="text" id="emergency_contact_name" name="emergency_contact_name" value="{{ old('emergency_contact_name') }}">
+                        <label for="emergency_contact_full_name">Emergency contact full name <span class="muted">(optional)</span></label>
+                        <input type="text" id="emergency_contact_full_name" name="emergency_contact_full_name" value="{{ old('emergency_contact_full_name') }}">
+                        @error('emergency_contact_full_name') <div class="error">{{ $message }}</div> @enderror
                     </div>
-                    <div class="field">
-                        <label for="emergency_contact_phone">Emergency contact phone <span class="muted">(optional)</span></label>
-                        <input type="tel" id="emergency_contact_phone" name="emergency_contact_phone" value="{{ old('emergency_contact_phone') }}">
-                    </div>
+                    <x-public-site.phone-field label="Emergency contact mobile" prefix="emergency_contact_mobile" follows="country_id" optional />
                 </div>
                 <div class="field">
                     <label for="notes">Special message / requirements <span class="muted">(optional)</span></label>
-                    <textarea id="notes" name="notes" placeholder="Dietary needs, flight times, questions…">{{ old('notes') }}</textarea>
+                    <textarea id="notes" name="notes" maxlength="2000" placeholder="Dietary needs, flight times, questions…" oninput="this.nextElementSibling.textContent = this.value.length + ' / 2000'">{{ old('notes') }}</textarea>
+                    <div class="muted">{{ mb_strlen(old('notes', '')) }} / 2000</div>
                 </div>
             </section>
 
@@ -164,16 +159,29 @@
         <aside class="sticky">
             <div class="card summary-card">
                 <h2>Booking summary</h2>
-
                 <table class="summary">
                     <tr><td>Price per person</td><td class="num">{{ Money::format($estimator['price'], $currency) }}</td></tr>
                     <tr><td>Travellers</td><td class="num" id="summary-pax"></td></tr>
                     <tbody id="estimate-lines"></tbody>
                     <tr class="total"><td>Total price</td><td class="num" id="estimate-total"></td></tr>
-                    <tr class="deposit"><td>{{ $depositPercent < 100 ? "Deposit to confirm ({$depositPercent}%)" : 'Pay now' }}</td><td class="num" id="estimate-deposit"></td></tr>
                     <tr id="voucher-line" hidden><td>Gift voucher credit</td><td class="num saved" id="estimate-voucher"></td></tr>
-                    <tr id="due-line" class="total" hidden><td>Due now</td><td class="num" id="estimate-due"></td></tr>
+                    <tr id="due-line" class="total" hidden><td>Still to pay</td><td class="num" id="estimate-due"></td></tr>
                 </table>
+                <p class="muted">You choose how much to pay — in full or in part — on the next page.</p>
+
+                @foreach ($paymentNotes as $note)
+                    <div class="payment-note" data-percent="{{ $note['percent'] }}" style="margin: 8px 0;">
+                        @if ($note['percent'] > 0)
+                            <table class="summary">
+                                <tr><td>{{ $note['label'] }} bank charge ({{ $note['percentLabel'] }}%)</td><td class="num note-charge"></td></tr>
+                                <tr class="total"><td>Payable if you pay by {{ $note['label'] }}</td><td class="num note-total"></td></tr>
+                            </table>
+                        @endif
+                        @if ($note['message'])
+                            <div class="muted">@if ($note['percent'] <= 0)<strong>{{ $note['label'] }}:</strong> @endif{{ $note['message'] }}</div>
+                        @endif
+                    </div>
+                @endforeach
 
                 <div class="code-box">
                     <label for="promo_code">Promo code</label>
@@ -201,12 +209,10 @@
 
                 <button type="submit" class="btn block" id="booking-submit" style="margin-top: 12px;" disabled>Book now</button>
                 <div class="muted" id="booking-hint" style="margin-top: 6px;">Fill in the required fields (<span class="req">*</span>) and accept the terms to book.</div>
-                <p class="muted" style="margin-bottom: 0;">
-                    @if ($depositPercent < 100)
-                        You pay a {{ $depositPercent }}% deposit now; we'll send a secure link for the balance before your trip.
-                    @endif
-                    The final price is confirmed on the payment page.
-                </p>
+                <p class="muted" style="margin-bottom: 0;">The final price is confirmed on the payment page.</p>
+                @if ($refundPolicy)
+                    <div class="muted" style="margin-top: 10px; white-space: pre-line;"><strong>Refund policy</strong><br>{{ $refundPolicy }}</div>
+                @endif
             </div>
         </aside>
     </div>
@@ -215,10 +221,9 @@
 <script>
     (() => {
         const data = @json($estimator);
-        const deposit = {{ $depositPercent }};
         const checkUrl = @json(route('public.book.check-code', $package->package_code));
         const form = document.getElementById('booking-form');
-        const fmt = new Intl.NumberFormat(undefined, { style: 'currency', currency: @json($currency) });
+        const fmt = new Intl.NumberFormat(undefined, { style: 'currency', currency: @json($currency), currencyDisplay: 'code' });
         const money = (cents) => fmt.format(cents / 100);
         const units = (unit, pax, days) => ({ per_trip: 1, per_day: days, per_person: pax, per_person_per_day: pax * days })[unit] ?? pax;
         const applied = { promo: null, voucher: null };
@@ -268,14 +273,20 @@
             setText('summary-pax', pax);
             setText('estimate-total', money(total));
 
-            const payNow = deposit >= 100 ? total : Math.round(total * deposit / 100);
-            setText('estimate-deposit', money(payNow));
-
-            const credit = applied.voucher ? Math.min(applied.voucher.balance, payNow) : 0;
+            const credit = applied.voucher ? Math.min(applied.voucher.balance, total) : 0;
             document.getElementById('voucher-line').hidden = credit <= 0;
             document.getElementById('due-line').hidden = credit <= 0;
             setText('estimate-voucher', `− ${money(credit)}`);
-            setText('estimate-due', money(payNow - credit));
+            setText('estimate-due', money(total - credit));
+
+            // The bank charge on paying the whole amount still due.
+            for (const note of document.querySelectorAll('.payment-note')) {
+                const percent = parseFloat(note.dataset.percent);
+                if (percent <= 0) continue;
+                const charge = Math.round((total - credit) * percent / 100);
+                note.querySelector('.note-charge').textContent = money(charge);
+                note.querySelector('.note-total').textContent = money(total - credit + charge);
+            }
         };
 
         const showMessage = (kind, text, ok) => {
@@ -316,6 +327,15 @@
             form[name].addEventListener('input', () => { if (applied[kind]) { applied[kind] = null; showMessage(kind, '', true); render(); } });
         }
 
+        // The arrival date has to fall before the chosen start date.
+        form.start_date?.addEventListener('change', () => {
+            if (!form.start_date.value) return;
+            const day = new Date(`${form.start_date.value}T00:00:00Z`);
+            day.setUTCDate(day.getUTCDate() - 1);
+            form.arrival_date.max = day.toISOString().slice(0, 10);
+        });
+        form.start_date?.dispatchEvent(new Event('change'));
+
         const endDate = document.getElementById('end-date');
         const renderEndDate = () => {
             if (!endDate) return;
@@ -327,9 +347,9 @@
 
         // Book now stays disabled until every required field is filled in and valid.
         const submit = document.getElementById('booking-submit');
-        const required = [...form.querySelectorAll('[required]')];
+        const required = [...form.querySelectorAll('[required], #arrival_date')];
         const refreshSubmit = () => {
-            const ready = required.every((field) => field.type === 'checkbox' ? field.checked : field.value.trim() !== '' && field.checkValidity());
+            const ready = required.every((field) => field.type === 'checkbox' ? field.checked : (!field.required || field.value.trim() !== '') && field.checkValidity());
             submit.disabled = !ready;
             document.getElementById('booking-hint').hidden = ready;
         };

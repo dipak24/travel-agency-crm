@@ -12,6 +12,7 @@ use App\Models\BookingTraveler;
 use App\Models\BookingWaitlist;
 use App\Models\Country;
 use App\Models\Customer;
+use App\Models\CustomerEmergencyContact;
 use App\Models\CustomerSpecialDate;
 use App\Models\EmailUnsubscribe;
 use App\Models\FixedDeparture;
@@ -69,7 +70,7 @@ class DemoOperationsSeeder extends Seeder
         PublicLeadPage::query()->firstOrCreate([], [
             'is_active' => true,
             'booking_settings' => PublicLeadPage::BOOKING_DEFAULTS,
-            'contact_settings' => ['email' => 'hello@demo-travel.test', 'phone' => '+977 1 4000000'],
+            'contact_settings' => ['email' => 'hello@demo-travel.test', 'phone' => ['dial_code' => '+977', 'number' => '14000000', 'is_verified' => false]],
         ]);
 
         EmailUnsubscribe::query()->updateOrCreate(['tenant_id' => $staff->tenant_id, 'email' => 'no-marketing@example.com'], ['unsubscribed_at' => now()->subWeek(), 'source' => 'manual']);
@@ -84,8 +85,8 @@ class DemoOperationsSeeder extends Seeder
             return;
         }
 
-        $everest = Package::query()->where('package_code', 'EBC-14')->firstOrFail();
-        $annapurna = Package::query()->where('package_code', 'ABC-10')->firstOrFail();
+        $everest = Package::query()->where('slug', 'everest-base-camp-trek')->firstOrFail();
+        $annapurna = Package::query()->where('slug', 'annapurna-base-camp-trek')->firstOrFail();
         $everestDeparture = FixedDeparture::query()->where('package_id', $everest->id)->orderBy('start_date')->firstOrFail();
         $annapurnaDeparture = FixedDeparture::query()->where('package_id', $annapurna->id)->orderBy('start_date')->firstOrFail();
         $skydiving = Service::query()->where('name', 'Tandem skydiving in Pokhara')->firstOrFail();
@@ -148,7 +149,6 @@ class DemoOperationsSeeder extends Seeder
             'end_date' => now()->addMonths(5)->startOfWeek()->addDays($everest->duration_days - 1),
             'pax_count' => 1,
             'status' => 'cancelled',
-            'customer_notes' => 'Changed travel plans.',
         ]);
 
         BookingWaitlist::query()->create([
@@ -170,20 +170,20 @@ class DemoOperationsSeeder extends Seeder
         $uk = Country::query()->where('iso2', 'GB')->value('id');
 
         $rows = [
-            'demo' => ['customer@example.com', 'Demo Customer', '+1 555 0100', $nepal],
-            'anna' => ['anna.mueller@example.com', 'Anna Müller', '+49 151 2345678', $germany],
-            'bikash' => ['bikash.rai@example.com', 'Bikash Rai', '+977 9801234567', $nepal],
-            'emma' => ['emma.jones@example.com', 'Emma Jones', '+44 7700 900123', $uk],
+            'demo' => ['customer@example.com', 'Demo Customer', '+977', '9800000100', $nepal],
+            'anna' => ['anna.mueller@example.com', 'Anna Müller', '+49', '1512345678', $germany],
+            'bikash' => ['bikash.rai@example.com', 'Bikash Rai', '+977', '9801234567', $nepal],
+            'emma' => ['emma.jones@example.com', 'Emma Jones', '+44', '7700900123', $uk],
         ];
 
         $customers = [];
 
-        foreach ($rows as $key => [$email, $name, $phone, $country]) {
+        foreach ($rows as $key => [$email, $fullName, $dialCode, $number, $country]) {
             $customer = Customer::query()->firstOrNew(['email' => $email]);
 
             if (! $customer->exists) {
                 $customer->fill([
-                    'name' => $name, 'password' => 'password', 'phone' => $phone, 'type' => 'individual',
+                    'full_name' => $fullName, 'password' => 'password', 'mobile_dial_code' => $dialCode, 'mobile_number' => $number, 'type' => 'individual',
                     'nationality_id' => $country, 'country_of_residence_id' => $country,
                 ]);
                 $customer->forceFill(['status' => CustomerStatus::Active, 'email_verified_at' => now()])->save();
@@ -194,11 +194,16 @@ class DemoOperationsSeeder extends Seeder
 
         CustomerSpecialDate::query()->updateOrCreate(
             ['customer_id' => $customers['anna']->id, 'type' => CustomerSpecialDateType::WeddingAnniversary],
-            ['label' => 'Wedding anniversary', 'date' => now()->addMonth()->startOfDay(), 'remind' => true, 'remind_days_before' => 7],
+            ['label' => 'Wedding anniversary', 'date' => now()->subYears(5)->addMonth()->startOfDay(), 'remind' => true, 'remind_days_before' => 7],
         );
         CustomerSpecialDate::query()->updateOrCreate(
             ['customer_id' => $customers['bikash']->id, 'type' => CustomerSpecialDateType::TravelAnniversary],
-            ['label' => 'First trip with us', 'date' => now()->subMonths(2)->startOfWeek(), 'remind' => false, 'remind_days_before' => 3],
+            ['label' => 'First trip with us', 'date' => now()->subMonths(2)->startOfWeek(), 'remind' => false, 'remind_days_before' => null],
+        );
+
+        CustomerEmergencyContact::query()->updateOrCreate(
+            ['customer_id' => $customers['anna']->id, 'full_name' => 'Jonas Müller'],
+            ['relationship' => 'Spouse', 'mobile_dial_code' => '+49', 'mobile_number' => '1518765432', 'is_primary' => true],
         );
 
         return $customers;
@@ -210,17 +215,19 @@ class DemoOperationsSeeder extends Seeder
     private function seedLeads(array $customers, TenantUser $staff): void
     {
         $leads = [
-            ['Everest Base Camp', 'public_website', 'website form', 2, 'new', null, 'Asked about October departures.'],
-            ['Annapurna Base Camp', 'whatsapp', 'WhatsApp', 4, 'negotiating', $customers['anna']->id, 'Family of four, wants private guide.'],
-            ['Chitwan safari', 'referral', 'Bikash Rai', 3, 'contacted', null, 'Short add-on after a trek.'],
-            ['Upper Mustang', 'agent', 'Partner agency', 6, 'lost', null, 'Budget too low for restricted-area permits.'],
-            ['Kathmandu Valley tour', 'manual', 'walk-in', 1, 'won', $customers['bikash']->id, 'Converted to a booking.'],
+            ['Everest Base Camp', 'Sarah Mitchell', 'sarah.mitchell@example.com', 'public_website', 'website form', 2, 'new', null, 'Asked about October departures.'],
+            ['Annapurna Base Camp', null, null, 'whatsapp', 'WhatsApp', 4, 'negotiating', $customers['anna']->id, 'Family of four, wants private guide.'],
+            ['Chitwan safari', 'Bikash Rai Jr', 'bikash.jr@example.com', 'referral', 'Bikash Rai', 3, 'contacted', null, 'Short add-on after a trek.'],
+            ['Upper Mustang', 'Tom Keller', 'tom.keller@example.com', 'agent', 'Partner agency', 6, 'lost', null, 'Budget too low for restricted-area permits.'],
+            ['Kathmandu Valley tour', null, null, 'manual', 'walk-in', 1, 'won', $customers['bikash']->id, 'Converted to a booking.'],
         ];
 
-        foreach ($leads as [$destination, $origin, $source, $pax, $status, $customerId, $notes]) {
+        foreach ($leads as [$destination, $name, $email, $origin, $source, $pax, $status, $customerId, $notes]) {
             Lead::query()->updateOrCreate(
                 ['destination' => $destination, 'origin' => $origin],
                 [
+                    // Leads of a known customer take that customer's name and email.
+                    ...array_filter(['full_name' => $name, 'email' => $email]),
                     'customer_id' => $customerId, 'source' => $source, 'trip_type' => 'Trek', 'pax_count' => $pax,
                     'budget_range' => '$1,000 – $2,500 pp', 'status' => $status, 'assigned_staff_id' => $staff->id,
                     'follow_up_date' => in_array($status, ['new', 'contacted', 'negotiating'], true) ? now()->addDays(3) : null,
@@ -261,7 +268,6 @@ class DemoOperationsSeeder extends Seeder
             'booking_id' => $booking->id,
             'name' => $name,
             'email' => $email,
-            'document_status' => 'pending',
         ]);
     }
 

@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\EmailUnsubscribe;
 use App\Models\Tenant;
+use App\Services\Subscriptions;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -35,10 +35,7 @@ class UnsubscribeController extends Controller
     {
         [$tenant, $email] = $this->resolve($request);
 
-        EmailUnsubscribe::query()->firstOrCreate(
-            ['tenant_id' => $tenant?->id, 'email' => $email],
-            ['unsubscribed_at' => now(), 'source' => 'unsubscribe_link'],
-        );
+        app(Subscriptions::class)->unsubscribeEmail($tenant?->id, $email, 'unsubscribe_link');
 
         if ($request->input('List-Unsubscribe') === 'One-Click') {
             return response()->noContent(200);

@@ -3,13 +3,14 @@
 namespace App\Filament\Tenant\Resources\CustomerResource\Pages;
 
 use App\Filament\Concerns\HasFullWidthForm;
+use App\Filament\Concerns\HasTabbedSaveActions;
 use App\Filament\Tenant\Resources\CustomerResource;
 use Filament\Actions\ViewAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditCustomer extends EditRecord
 {
-    use HasFullWidthForm;
+    use HasFullWidthForm, HasTabbedSaveActions;
 
     protected static string $resource = CustomerResource::class;
 
@@ -18,7 +19,7 @@ class EditCustomer extends EditRecord
         return [ViewAction::make()];
     }
 
-    protected function getRedirectUrl(): string
+    protected function getExitUrl(): string
     {
         return $this->getResource()::getUrl('view', ['record' => $this->getRecord()]);
     }

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Tenant\Pages;
 
+use App\Filament\Forms\Components\PhoneInput;
 use App\Models\Tenant;
 use App\Support\Currencies;
 use App\Support\TenantContext;
@@ -42,7 +43,7 @@ class Settings extends Page
         $this->tenant = auth('tenant')->user()->tenant;
 
         $this->form->fill($this->tenant->only([
-            'name', 'address', 'phone_number', 'mobile_number', 'timezone', 'logo',
+            'name', 'address', 'phone_dial_code', 'phone_number', 'mobile_dial_code', 'mobile_number', 'timezone', 'logo',
             'billing_email', 'currency',
         ]));
     }
@@ -72,8 +73,8 @@ class Settings extends Page
                 ->schema([
                     TextInput::make('name')->label('Business name')->disabled()->maxLength(255),
                     TextInput::make('address')->label('Business address')->disabled()->maxLength(255)->columnSpanFull(),
-                    TextInput::make('phone_number')->tel()->disabled()->maxLength(255),
-                    TextInput::make('mobile_number')->tel()->disabled()->maxLength(255),
+                    PhoneInput::make('phone', 'Phone number')->disabled(),
+                    PhoneInput::make('mobile', 'Mobile number')->disabled(),
                     Select::make('timezone')->disabled()->searchable()
                         ->options(array_combine(DateTimeZone::listIdentifiers(), DateTimeZone::listIdentifiers())),
                     FileUpload::make('logo')

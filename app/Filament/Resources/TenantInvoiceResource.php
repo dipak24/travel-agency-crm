@@ -9,6 +9,7 @@ use App\Models\TenantInvoice;
 use App\Models\TenantSubscription;
 use App\Support\Currencies;
 use App\Support\Money;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -79,7 +80,7 @@ class TenantInvoiceResource extends Resource
                         ])->required()->default('draft'),
                         Select::make('tenant_subscription_id')
                             ->label('Subscription (optional)')
-                            ->helperText('Links this invoice to the billing cycle it covers.')
+                            ->info('Links this invoice to the billing cycle it covers.')
                             ->options(function (Get $get): array {
                                 $tenantId = $get('tenant_id');
 
@@ -99,14 +100,14 @@ class TenantInvoiceResource extends Resource
                         TextInput::make('invoice_no')
                             ->label('Invoice number')
                             ->readOnly()
-                            ->helperText('Auto-generated when the invoice is created.')
+                            ->info('Auto-generated when the invoice is created.')
                             ->hiddenOn('create'),
                         Select::make('currency')->options(fn (?TenantInvoice $record): array => Currencies::options($record?->currency))->required()->default(fn (): string => Currencies::defaultCode()),
                         DatePicker::make('issue_date')->native(false)->required()->default(now()->toDateString()),
                         DatePicker::make('due_date')->native(false),
                         MoneyInput::make('tax')->label('Tax')->minValue(0)->default(0),
                         MoneyInput::make('discount')->label('Discount')->minValue(0)->default(0),
-                        Textarea::make('notes'),
+                        Textarea::make('notes')->limit(500),
                     ])
                     ->columns(2),
                 Section::make('Totals')
@@ -151,15 +152,9 @@ class TenantInvoiceResource extends Resource
                 TextColumn::make('invoice_no')->label('Invoice')->searchable()->sortable(),
                 TextColumn::make('tenant.name')->label('Tenant')->searchable()->sortable(),
                 TextColumn::make('status')->badge()->sortable()
-                    ->color(fn (string $state): string => match ($state) {
-                        'paid' => 'success',
-                        'partially_paid' => 'warning',
-                        'overdue' => 'danger',
-                        'cancelled' => 'gray',
-                        default => 'info',
-                    }),
-                TextColumn::make('total')->money(fn (TenantInvoice $record): string => $record->currency, divideBy: 100)->sortable(),
-                TextColumn::make('balance_due')->label('Balance due')->state(fn (TenantInvoice $record): int => $record->balanceDue())->money(fn (TenantInvoice $record): string => $record->currency, divideBy: 100),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
+                TextColumn::make('total')->currencyAmount(fn (TenantInvoice $record): string => $record->currency)->sortable(),
+                TextColumn::make('balance_due')->label('Balance due')->state(fn (TenantInvoice $record): int => $record->balanceDue())->currencyAmount(fn (TenantInvoice $record): string => $record->currency),
                 TextColumn::make('due_date')->date('M j, Y')->sortable()->placeholder('—'),
             ])
             ->defaultSort('created_at', 'desc')

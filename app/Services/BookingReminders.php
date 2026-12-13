@@ -135,14 +135,28 @@ class BookingReminders
         return $sent;
     }
 
+    /**
+     * A traveller (or, with no travellers yet, the booking) still has a required document to send.
+     */
+    private function documentsOutstanding(Booking $booking): bool
+    {
+        $required = array_values(array_diff($booking->requiredDocumentTypes(), ['other']));
+
+        if ($required === []) {
+            return false;
+        }
+
+        return $booking->travelers->isEmpty() || $booking->travelers->contains(
+            fn (BookingTraveler $traveler): bool => collect($traveler->documentChecklist($required))
+                ->only($required)
+                ->contains(fn (Collection $documents): bool => in_array(BookingDocument::statusOf($documents), ['pending', BookingDocument::STATUS_REJECTED], true)),
+        );
+    }
+
     private function isOutstanding(string $type, Booking $booking): bool
     {
         return match ($type) {
-            self::DOCUMENTS => collect($booking->requiredDocumentTypes())->contains(
-                fn (string $docType): bool => ! $booking->documents->contains(
-                    fn (BookingDocument $document): bool => $document->doc_type === $docType && $document->status !== 'rejected',
-                ),
-            ),
+            self::DOCUMENTS => $this->documentsOutstanding($booking),
             self::TRAVELER_INFO => $booking->travelers->count() < $booking->pax_count
                 || $booking->travelers->contains(
                     fn (BookingTraveler $traveler): bool => $traveler->dob === null || blank($traveler->passport_no),
@@ -178,8 +192,9 @@ class BookingReminders
         }
 
         $mergeData = [
-            'customer_name' => $booking->customer->name,
+            'customer_name' => $booking->customer->full_name,
             'trip_name' => $booking->trip_name,
+            'booking_number' => $booking->booking_number,
             'start_date' => $booking->start_date->toFormattedDateString(),
             'days_until' => $daysUntil,
             'portal_url' => AgencySubdomain::url($booking->tenant),
@@ -188,7 +203,7 @@ class BookingReminders
         if ($type === self::BALANCE_DUE) {
             $mergeData['balance_due'] = Money::format(
                 $this->outstandingBalance($booking),
-                $this->openInvoices($booking)->first()?->currency ?? '',
+                $this->openInvoices($booking)->first()?->currency ?? $booking->tenant?->currency ?? '',
             );
         }
 

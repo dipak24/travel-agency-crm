@@ -3,22 +3,16 @@
 namespace App\Filament\Tenant\Resources\BookingResource\Pages;
 
 use App\Filament\Concerns\HasFullWidthForm;
+use App\Filament\Concerns\HasTabbedSaveActions;
 use App\Filament\Tenant\Resources\BookingResource;
 use App\Filament\Tenant\Resources\BookingResource\Concerns\SyncsBookingExtras;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateBooking extends CreateRecord
 {
-    use HasFullWidthForm, SyncsBookingExtras;
+    use HasFullWidthForm, HasTabbedSaveActions, SyncsBookingExtras;
 
     protected static string $resource = BookingResource::class;
-
-    protected ?bool $hasDatabaseTransactions = true;
-
-    protected function getRedirectUrl(): string
-    {
-        return $this->getResource()::getUrl('index');
-    }
 
     /**
      * @param  array<string, mixed>  $data
@@ -35,5 +29,6 @@ class CreateBooking extends CreateRecord
     protected function afterCreate(): void
     {
         $this->syncBookingExtras();
+        $this->record->ensureLeadTraveller();
     }
 }

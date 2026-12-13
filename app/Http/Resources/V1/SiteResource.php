@@ -43,8 +43,8 @@ class SiteResource extends JsonResource
             ],
             'contact' => [
                 'email' => $this->contact_settings['email'] ?? null,
-                'phone' => $this->contact_settings['phone'] ?? null,
-                'whatsapp' => $this->contact_settings['whatsapp'] ?? null,
+                'phone' => $this->resource->contactPhone('phone')?->e164(),
+                'whatsapp' => $this->resource->contactPhone('whatsapp')?->e164(),
                 'address' => $this->contact_settings['address'] ?? null,
                 'facebook_url' => $this->contact_settings['facebook_url'] ?? null,
                 'instagram_url' => $this->contact_settings['instagram_url'] ?? null,

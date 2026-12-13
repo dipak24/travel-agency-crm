@@ -1,10 +1,12 @@
 <?php
 
 use App\Models\BookingWaitlist;
+use App\Models\Country;
 use App\Models\Customer;
 use App\Models\FixedDeparture;
 use App\Models\IncludeExclude;
 use App\Models\Lead;
+use App\Models\LeadCustomField;
 use App\Models\Package;
 use App\Models\PackageIncludeExclude;
 use App\Models\Tenant;
@@ -25,7 +27,6 @@ function publicApiPackage(Tenant $tenant, string $slug, array $attributes = []):
         'slug' => $slug,
         'package_code' => strtoupper($slug),
         'duration_days' => 5,
-        'base_price' => 50000,
         'sales_price' => 80000,
         'status' => 'published',
         ...$attributes,
@@ -44,11 +45,13 @@ function publicApiDeparture(Package $package, array $attributes = []): FixedDepa
 }
 
 /**
- * @return array{name: string, email: string, phone: string}
+ * @return array{full_name: string, email: string, mobile_dial_code: string, mobile_number: string}
  */
 function publicApiContact(): array
 {
-    return ['name' => 'Asha Gurung', 'email' => 'asha@example.com', 'phone' => '+9779800000000'];
+    Country::query()->where('phone_code', '+977')->exists() || Country::factory()->create(['name' => 'Nepal', 'iso2' => 'NP', 'phone_code' => '+977']);
+
+    return ['full_name' => 'Asha Gurung', 'email' => 'asha@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000000'];
 }
 
 test('requests without a resolvable tenant are rejected', function () {
@@ -84,7 +87,6 @@ test('the package list only shows the tenant\'s published packages without inter
     $response
         ->assertJsonPath('data.0.slug', 'everest-base-camp')
         ->assertJsonPath('data.0.price', ['amount' => 80000, 'currency' => 'NPR'])
-        ->assertJsonMissingPath('data.0.base_price')
         ->assertJsonPath('meta.total', 1);
 });
 
@@ -143,7 +145,7 @@ test('cached catalog responses are refreshed when a package changes', function (
     $this->getJson('/api/v1/packages?tenant=himalaya')->assertJsonPath('data.0.name', 'Everest Base Camp Trek');
 });
 
-test('an inquiry creates a public website lead and a new customer', function () {
+test('an inquiry creates a public website lead with its own contact details and no customer', function () {
     $tenant = publicApiTenant('himalaya');
     publicApiPackage($tenant, 'everest-base-camp');
 
@@ -155,53 +157,106 @@ test('an inquiry creates a public website lead and a new customer', function () 
     ])->assertCreated();
 
     $lead = Lead::withoutGlobalScopes()->sole();
-    $customer = Customer::withoutGlobalScopes()->sole();
 
     expect($lead->tenant_id)->toBe($tenant->id)
         ->and($lead->origin)->toBe('public_website')
         ->and($lead->status)->toBe('new')
         ->and($lead->pax_count)->toBe(3)
         ->and($lead->destination)->toBe('Everest Base Camp')
-        ->and($lead->customer_id)->toBe($customer->id)
         ->and($lead->notes)->toContain('Is October a good time?')
-        ->and($customer->tenant_id)->toBe($tenant->id)
-        ->and($customer->email)->toBe('asha@example.com');
+        ->and($lead->only('full_name', 'email', 'mobile_number'))->toBe(['full_name' => 'Asha Gurung', 'email' => 'asha@example.com', 'mobile_number' => '9800000000'])
+        ->and($lead->customer_id)->toBeNull()
+        ->and(Customer::withoutGlobalScopes()->count())->toBe(0);
+});
+
+test('an inquiry stores the country and custom question answers', function () {
+    publicApiTenant('himalaya');
+    $country = Country::factory()->create(['name' => 'Australia', 'iso2' => 'AU']);
+
+    $this->postJson('/api/v1/inquiries?tenant=himalaya', [
+        ...publicApiContact(),
+        'country' => 'au',
+        'custom_fields' => [
+            ['question' => 'Is this your first visit?', 'answer' => 'Yes'],
+            ['question' => 'Any dietary or medical restrictions?', 'answer' => null],
+        ],
+    ])->assertCreated();
+
+    $lead = Lead::withoutGlobalScopes()->sole();
+
+    expect($lead->customFields()->withoutGlobalScopes()->get()->map->only('question', 'answer')->all())->toBe([
+        ['question' => 'Is this your first visit?', 'answer' => 'Yes'],
+        ['question' => 'Any dietary or medical restrictions?', 'answer' => null],
+    ])
+        ->and($lead->notes)->toContain('Country: Australia')
+        ->and($lead->notes)->not->toContain('Is this your first visit?')
+        ->and($lead->country_id)->toBe($country->id);
+});
+
+test('an inquiry rejects an unknown country', function () {
+    publicApiTenant('himalaya');
+
+    $this->postJson('/api/v1/inquiries?tenant=himalaya', [...publicApiContact(), 'country' => 'ZZ'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['country']);
+});
+
+test('an inquiry accepts custom fields without a question and drops empty ones', function () {
+    publicApiTenant('himalaya');
+
+    $this->postJson('/api/v1/inquiries?tenant=himalaya', [
+        ...publicApiContact(),
+        'custom_fields' => [['answer' => 'WhatsApp'], ['question' => null, 'answer' => null]],
+    ])->assertCreated();
+
+    expect(LeadCustomField::withoutGlobalScopes()->get()->map->only('question', 'answer')->all())->toBe([['question' => null, 'answer' => 'WhatsApp']]);
 });
 
 test('an inquiry from a known email reuses the customer without overwriting their details', function () {
     $tenant = publicApiTenant('himalaya');
     $customer = app(TenantContext::class)->wrap($tenant, fn (): Customer => Customer::factory()->create([
-        'name' => 'Asha Gurung',
+        'full_name' => 'Asha Gurung',
         'email' => 'asha@example.com',
-        'phone' => '+9771111111',
+        'mobile_dial_code' => '+977',
+        'mobile_number' => '1111111',
     ]));
 
     $this->postJson('/api/v1/inquiries?tenant=himalaya', [
-        'name' => 'Someone Else',
+        ...publicApiContact(),
+        'full_name' => 'Someone Else',
         'email' => 'ASHA@example.com',
-        'phone' => '+9772222222',
+        'mobile_number' => '2222222',
     ])->assertCreated();
 
     expect(Customer::withoutGlobalScopes()->count())->toBe(1)
         ->and(Lead::withoutGlobalScopes()->sole()->customer_id)->toBe($customer->id)
-        ->and($customer->fresh()->only(['name', 'phone']))->toBe(['name' => 'Asha Gurung', 'phone' => '+9771111111']);
+        ->and($customer->fresh()->only(['full_name', 'mobile_number']))->toBe(['full_name' => 'Asha Gurung', 'mobile_number' => '1111111']);
 });
 
-test('an inquiry requires contact details and a public package', function () {
+test('an inquiry requires contact details', function () {
     publicApiTenant('himalaya');
 
     $this->postJson('/api/v1/inquiries?tenant=himalaya', [])
         ->assertUnprocessable()
         ->assertJsonValidationErrors([
-            'name' => 'The name field is required.',
+            'full_name' => 'The full name field is required.',
             'email' => 'The email field is required.',
         ]);
 
-    $this->postJson('/api/v1/inquiries?tenant=himalaya', [...publicApiContact(), 'package_slug' => 'nope'])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['package_slug' => 'The selected package is not available.']);
-
     expect(Lead::withoutGlobalScopes()->count())->toBe(0);
+});
+
+test('an inquiry keeps an unmatched package slug as free text', function () {
+    publicApiTenant('himalaya');
+
+    $this->postJson('/api/v1/inquiries?tenant=himalaya', [...publicApiContact(), 'package_slug' => 'Custom Mustang tour', 'source' => 'Facebook'])
+        ->assertCreated();
+
+    $lead = Lead::withoutGlobalScopes()->sole();
+
+    expect($lead->destination)->toBe('Custom Mustang tour')
+        ->and($lead->source)->toBe('Facebook')
+        ->and($lead->notes)->toContain('Package: Custom Mustang tour');
 });
 
 test('visitors can join the waitlist of a full departure in order, once each', function () {
@@ -212,7 +267,7 @@ test('visitors can join the waitlist of a full departure in order, once each', f
     $this->postJson($url, [...publicApiContact(), 'pax_count' => 2])
         ->assertCreated()
         ->assertJsonPath('data.position', 1);
-    $this->postJson($url, ['name' => 'Bikash Rai', 'email' => 'bikash@example.com'])
+    $this->postJson($url, ['full_name' => 'Bikash Rai', 'email' => 'bikash@example.com'])
         ->assertCreated()
         ->assertJsonPath('data.position', 2);
     $this->postJson($url, publicApiContact())
@@ -225,7 +280,9 @@ test('visitors can join the waitlist of a full departure in order, once each', f
         ->and($entry->tenant_id)->toBe($tenant->id)
         ->and($entry->status)->toBe('waiting')
         ->and($entry->pax_requested)->toBe(2)
-        ->and(Lead::withoutGlobalScopes()->find($entry->lead_id)->origin)->toBe('public_website');
+        ->and($entry->customer_id)->toBeNull()
+        ->and(Lead::withoutGlobalScopes()->find($entry->lead_id)->origin)->toBe('public_website')
+        ->and(Customer::withoutGlobalScopes()->count())->toBe(0);
 });
 
 test('the waitlist is refused while a departure still has enough seats', function () {

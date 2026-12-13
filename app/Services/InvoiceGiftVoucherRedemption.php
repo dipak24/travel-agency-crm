@@ -26,7 +26,19 @@ class InvoiceGiftVoucherRedemption
 
         $code = strtoupper(trim($code));
 
-        $voucher = GiftVoucher::query()->where('code', $code)->first();
+        // The invoice and voucher rows stay locked until both balances are written, so two
+        // redemptions can't pay the same amount twice.
+        return DB::transaction(function () use ($invoice, $code): Payment {
+            Invoice::query()->withoutGlobalScopes()->whereKey($invoice->getKey())->lockForUpdate()->first();
+            $invoice->booking()->lockForUpdate()->first();
+
+            return $this->apply($invoice, $code);
+        });
+    }
+
+    private function apply(Invoice $invoice, string $code): Payment
+    {
+        $voucher = GiftVoucher::query()->where('code', $code)->lockForUpdate()->first();
 
         if (! $voucher) {
             throw new LogicException('That gift voucher is not valid or has already been fully redeemed.');
@@ -40,10 +52,18 @@ class InvoiceGiftVoucherRedemption
             throw new LogicException('That gift voucher was issued to a different customer.');
         }
 
+        if ($voucher->currency !== null && $invoice->currency !== null && $voucher->currency !== $invoice->currency) {
+            throw new LogicException("That gift voucher is in {$voucher->currency} and can't pay a {$invoice->currency} invoice.");
+        }
+
         $transactionRef = "GV-{$voucher->code}-{$invoice->id}";
 
         if (Payment::query()->where('transaction_ref', $transactionRef)->exists()) {
             throw new LogicException('That gift voucher has already been redeemed on this invoice.');
+        }
+
+        if ($invoice->hasGiftVoucher()) {
+            throw new LogicException('A gift card has already been used. Only one can be used.');
         }
 
         $amount = min($voucher->value, $invoice->balanceDue());
@@ -52,29 +72,27 @@ class InvoiceGiftVoucherRedemption
             throw new LogicException('This invoice has no outstanding balance to apply the voucher to.');
         }
 
-        return DB::transaction(function () use ($invoice, $voucher, $amount, $transactionRef): Payment {
-            $payment = $invoice->payments()->create([
-                'amount' => $amount,
-                // Fall back to the schema default: an Invoice created via
-                // `create([...])` without an explicit `currency` keeps a
-                // stale null in memory for any column the DB default filled
-                // in, until the model is refreshed.
-                'currency' => $invoice->currency ?? 'USD',
-                'method' => 'gift_voucher',
-                'type' => 'installment',
-                'status' => 'completed',
-                'transaction_ref' => $transactionRef,
-                'paid_at' => now(),
-            ]);
+        $payment = $invoice->payments()->create([
+            'amount' => $amount,
+            // Fall back to the schema default: an Invoice created via
+            // `create([...])` without an explicit `currency` keeps a
+            // stale null in memory for any column the DB default filled
+            // in, until the model is refreshed.
+            'currency' => $invoice->currency ?? 'USD',
+            'method' => 'gift_voucher',
+            'type' => 'installment',
+            'status' => 'completed',
+            'transaction_ref' => $transactionRef,
+            'paid_at' => now(),
+        ]);
 
-            $remaining = $voucher->value - $amount;
+        $remaining = $voucher->value - $amount;
 
-            $voucher->update([
-                'value' => $remaining,
-                'status' => $remaining > 0 ? 'partially_redeemed' : 'redeemed',
-            ]);
+        $voucher->update([
+            'value' => $remaining,
+            'status' => $remaining > 0 ? 'partially_redeemed' : 'redeemed',
+        ]);
 
-            return $payment;
-        });
+        return $payment;
     }
 }

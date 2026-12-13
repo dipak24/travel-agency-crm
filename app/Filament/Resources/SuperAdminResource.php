@@ -2,8 +2,11 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Forms\Components\PhoneInput;
 use App\Filament\Resources\SuperAdminResource\Pages;
 use App\Models\SuperAdmin;
+use App\Rules\UniquePhoneNumber;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -44,16 +47,17 @@ class SuperAdminResource extends Resource
                             ->rules(fn (?SuperAdmin $record): array => [
                                 Rule::unique('super_admins', 'email')->ignore($record?->getKey()),
                             ]),
-                        TextInput::make('phone')->tel()->maxLength(255)
-                            ->rules(fn (?SuperAdmin $record): array => [
-                                Rule::unique('super_admins', 'phone')->ignore($record?->getKey()),
-                            ]),
+                        PhoneInput::make('mobile', 'Mobile number', uniqueRule: fn (?SuperAdmin $record): UniquePhoneNumber => new UniquePhoneNumber(
+                            SuperAdmin::query(),
+                            'mobile',
+                            $record?->getKey(),
+                        )),
                         Select::make('status')->options([
                             'active' => 'Active',
                             'inactive' => 'Inactive',
                         ])->required()->default('active')
                             ->disabled(fn (?SuperAdmin $record): bool => static::isEditingSelf($record))
-                            ->helperText(fn (?SuperAdmin $record): ?string => static::isEditingSelf($record)
+                            ->info(fn (?SuperAdmin $record): ?string => static::isEditingSelf($record)
                                 ? 'Only another platform admin can change your status.'
                                 : null),
                         TextInput::make('password')->password()->revealable()
@@ -63,7 +67,7 @@ class SuperAdminResource extends Resource
                             ->rules(fn (string $operation): array => $operation === 'create'
                                 ? [Password::min(8)->mixedCase()->numbers()->symbols()]
                                 : ['nullable', Password::min(8)->mixedCase()->numbers()->symbols()])
-                            ->helperText('At least 8 characters, including an uppercase letter, a lowercase letter, a number, and a symbol.')
+                            ->info('At least 8 characters, including an uppercase letter, a lowercase letter, a number, and a symbol.')
                             ->columnSpanFull(),
                     ])
                     ->columns(2),
@@ -82,7 +86,7 @@ class SuperAdminResource extends Resource
                             ->searchable()
                             ->required(fn (string $operation): bool => $operation === 'create')
                             ->disabled(fn (?SuperAdmin $record): bool => static::isEditingSelf($record))
-                            ->helperText(fn (?SuperAdmin $record): ?string => static::isEditingSelf($record)
+                            ->info(fn (?SuperAdmin $record): ?string => static::isEditingSelf($record)
                                 ? 'Only another platform admin can change your role.'
                                 : null)
                             ->saveRelationshipsUsing(function (SuperAdmin $record, array $state): void {
@@ -97,8 +101,10 @@ class SuperAdminResource extends Resource
         return $table->columns([
             TextColumn::make('name')->searchable()->sortable(),
             TextColumn::make('email')->searchable(),
-            TextColumn::make('phone')->searchable(),
-            TextColumn::make('status')->badge()->sortable(),
+            TextColumn::make('mobile_number')->label('Mobile')
+                ->state(fn (SuperAdmin $record): ?string => $record->formattedPhone('mobile'))
+                ->searchable(query: fn (Builder $query, string $search) => $query->wherePhoneLike('mobile', $search)),
+            TextColumn::make('status')->badge()->color(fn (?string $state): string => StatusColor::for($state))->sortable(),
             TextColumn::make('roles.name')->badge(),
         ])->defaultSort('name')->recordActions([EditAction::make(), DeleteAction::make()]);
     }

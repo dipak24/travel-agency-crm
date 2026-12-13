@@ -9,6 +9,7 @@ use App\Models\TenantUser;
 use Filament\Forms\Components\DatePicker;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Models\Contracts\HasName;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -35,6 +36,10 @@ trait PresentsActivityLog
         'created' => 'Created',
         'updated' => 'Updated',
         'deleted' => 'Deleted',
+        'restored' => 'Restored',
+        'login' => 'Signed in',
+        'account_link_sent' => 'Account link sent',
+        'email_changed' => 'Email changed',
         'impersonation_started' => 'Impersonation started',
         'impersonation_ended' => 'Impersonation ended',
     ];
@@ -181,7 +186,8 @@ trait PresentsActivityLog
         if (! array_key_exists($key, self::$causerNames)) {
             /** @var class-string<Model> $type */
             $type = $record->causer_type;
-            self::$causerNames[$key] = $type::query()->withoutGlobalScopes()->whereKey($record->causer_id)->value('name');
+            $causer = $type::query()->withoutGlobalScopes()->find($record->causer_id);
+            self::$causerNames[$key] = $causer instanceof HasName ? $causer->getFilamentName() : $causer?->name;
         }
 
         return self::$causerNames[$key] ?? "Deleted user #{$record->causer_id}";

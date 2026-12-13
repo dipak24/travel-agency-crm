@@ -20,7 +20,8 @@ class SuperAdminFactory extends Factory
         return [
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
-            'phone' => fake()->unique()->numerify('+1-555-###-####'),
+            'mobile_dial_code' => '+1',
+            'mobile_number' => fake()->unique()->numerify('555#######'),
             'password' => 'password',
             'status' => 'active',
         ];

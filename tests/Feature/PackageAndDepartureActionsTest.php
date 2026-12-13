@@ -47,7 +47,7 @@ test('a package can be published, archived and restored from quick table actions
     $this->seed();
     app(TenantContext::class)->set($tenant);
     $owner = padOwner($tenant);
-    $package = padPackage(['status' => 'draft']);
+    $package = padPackage(['status' => 'draft', 'sales_price' => 120000]);
 
     Filament::setCurrentPanel('tenant');
 
@@ -69,30 +69,27 @@ test('a package can be published, archived and restored from quick table actions
     expect($package->refresh()->status)->toBe('draft');
 });
 
-test('a package is created with a URL-safe unique code and a free-text itinerary', function () {
+test('a package is created from the form with a generated code and a free-text itinerary', function () {
     $tenant = padTenant('First Agency', 'first-agency');
     $this->seed();
     app(TenantContext::class)->set($tenant);
     $owner = padOwner($tenant);
-    padPackage(['package_code' => 'TAKEN-1']);
 
     Filament::setCurrentPanel('tenant');
 
     $form = Livewire::actingAs($owner, 'tenant')->test(CreatePackage::class);
     foreach ([
-        'name' => 'Annapurna Circuit', 'slug' => 'annapurna-circuit', 'package_code' => 'ANN 15',
-        'category' => 'trek', 'duration_days' => 15, 'base_price' => '900.00', 'sales_price' => '1200.00',
-        'status' => 'draft', 'itinerary' => '<h2>Day 1</h2><p>Drive to Besisahar.</p>',
+        'name' => 'Annapurna Circuit', 'slug' => 'annapurna-circuit', 'category' => 'trek', 'duration_days' => 15,
+        'sales_price' => '1200.00', 'status' => 'draft', 'itinerary' => '<h2>Day 1</h2><p>Drive to Besisahar.</p>',
     ] as $field => $value) {
         $form->set("data.{$field}", $value);
     }
 
-    $form->call('create')->assertHasFormErrors(['package_code' => 'regex']);
-    $form->set('data.package_code', 'TAKEN-1')->call('create')->assertHasFormErrors(['package_code' => 'unique']);
-    $form->set('data.package_code', 'ANN-15')->call('create')->assertHasNoFormErrors();
+    $form->call('create')->assertHasNoFormErrors();
 
-    $package = Package::query()->where('package_code', 'ANN-15')->firstOrFail();
-    expect($package->status)->toBe('draft')
+    $package = Package::query()->where('slug', 'annapurna-circuit')->sole();
+    expect($package->package_code)->toBe('AC-1')
+        ->and($package->status)->toBe('draft')
         ->and($package->itineraryHtml())->toContain('Drive to Besisahar.');
 });
 

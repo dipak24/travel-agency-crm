@@ -17,7 +17,7 @@ function groupAgencyTenant(string $name, string $slug): Tenant
     return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
 }
 
-test('an individual customer cannot see the bulk add-travelers action', function () {
+test('an individual customer can add travellers too', function () {
     $tenant = groupAgencyTenant('Northwind Travel', 'northwind-travel');
     app(TenantContext::class)->set($tenant);
     $customer = Customer::factory()->create(['type' => 'individual']);
@@ -27,7 +27,7 @@ test('an individual customer cannot see the bulk add-travelers action', function
 
     Livewire::actingAs($customer, 'customer')
         ->test(ViewBooking::class, ['record' => $booking->getRouteKey()])
-        ->assertActionHidden('addTravelers');
+        ->assertActionVisible('addTravelers');
 });
 
 test('an agency or group leader customer can see and use the bulk add-travelers action', function () {
@@ -49,7 +49,6 @@ test('an agency or group leader customer can see and use the bulk add-travelers 
         $booking->travelers()->create([
             'name' => $traveler['name'],
             'dob' => $traveler['dob'],
-            'document_status' => 'pending',
         ]);
     }
 
@@ -66,5 +65,5 @@ test('the bulk document-upload action is available to every customer, not just g
 
     Livewire::actingAs($individual, 'customer')
         ->test(ViewBooking::class, ['record' => $booking->getRouteKey()])
-        ->assertActionVisible(TestAction::make('upload_passport')->schemaComponent('documents.documents-passport'));
+        ->assertActionVisible(TestAction::make('upload_other')->schemaComponent('documents.documents-other'));
 });

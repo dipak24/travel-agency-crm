@@ -38,7 +38,7 @@ class PackageFormState
                 return ["item-{$item->id}" => [
                     'include_exclude_id' => $item->id,
                     'title' => $item->title,
-                    'pricing_unit' => $item->pricing_unit?->getLabel(),
+                    'pricing_unit' => $item->pricing_unit?->value,
                     'selected' => $link !== null,
                     'placement' => $link !== null ? ($link->is_included ? 'include' : 'exclude') : $item->type,
                     'unit_price' => Money::toDecimal($link?->unit_price ?? $item->unit_price),

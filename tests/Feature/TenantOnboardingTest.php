@@ -6,8 +6,8 @@ use App\Models\TenantSubscription;
 use App\Models\TenantUser;
 use App\Services\TenantOnboarding;
 use App\Support\TenantContext;
-use Illuminate\Database\QueryException;
 use Illuminate\Contracts\Auth\Access\Authorizable;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);

@@ -1,0 +1,6 @@
+{
+    "preset": "laravel",
+    "exclude": [
+        "HBL-EXAMPL-PACO"
+    ]
+}

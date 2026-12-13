@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Enums\PackageCategory;
 use App\Models\Concerns\BelongsToTenant;
+use App\Services\PackageCodeGenerator;
 use App\Services\PublicCatalogCache;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,19 +21,22 @@ class Package extends Model
     {
         $flushPublicCatalog = fn (Package $package) => app(PublicCatalogCache::class)->flush($package->tenant_id);
 
+        static::creating(function (Package $package): void {
+            $package->package_code = $package->package_code ?: app(PackageCodeGenerator::class)->generate((int) $package->tenant_id, (string) $package->name);
+        });
+
         static::saved($flushPublicCatalog);
         static::deleted($flushPublicCatalog);
     }
 
     protected $fillable = [
         'tenant_id', 'name', 'slug', 'package_code', 'description', 'itinerary',
-        'base_price', 'sales_price', 'duration_days', 'status', 'category',
+        'sales_price', 'duration_days', 'status', 'category',
     ];
 
     protected function casts(): array
     {
         return [
-            'base_price' => 'integer',
             'sales_price' => 'integer',
             'duration_days' => 'integer',
             'category' => PackageCategory::class,
@@ -88,6 +93,14 @@ class Package extends Model
     /**
      * Only published packages appear on the agency's public website and booking pages.
      */
+    /**
+     * @param  Builder<Package>  $query
+     */
+    public function scopePublished(Builder $query): void
+    {
+        $query->where($query->qualifyColumn('status'), 'published');
+    }
+
     public function isPublished(): bool
     {
         return $this->status === 'published';

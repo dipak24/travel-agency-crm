@@ -4,12 +4,12 @@ use App\Enums\BookingType;
 use App\Filament\Tenant\Resources\BookingResource\Pages\CreateBooking;
 use App\Filament\Tenant\Resources\BookingResource\Pages\EditBooking;
 use App\Filament\Tenant\Resources\BookingResource\Pages\ListBookings;
-use App\Filament\Tenant\Resources\BookingResource\RelationManagers\TravelersRelationManager;
 use App\Filament\Tenant\Resources\CustomerResource\Pages\ListCustomers;
 use App\Filament\Tenant\Resources\LeadResource\Pages\ListLeads;
 use App\Filament\Tenant\Resources\RoleResource;
 use App\Models\Booking;
 use App\Models\BookingTraveler;
+use App\Models\Country;
 use App\Models\Customer;
 use App\Models\FixedDeparture;
 use App\Models\Invoice;
@@ -95,9 +95,10 @@ test('a tenant staff member can create a booking for a brand-new guest customer 
 
     $test = Livewire::actingAs($owner, 'tenant')->test(CreateBooking::class)
         ->mountAction(TestAction::make('createOption')->schemaComponent('customer_id'))
-        ->set('mountedActions.0.data.name', 'Walk-in Guest')
+        ->set('mountedActions.0.data.full_name', 'Walk-in Guest')
+        ->set('mountedActions.0.data.nationality_id', Country::query()->where('phone_code', '+1')->value('id') ?? Country::factory()->create(['phone_code' => '+1'])->id)
         ->set('mountedActions.0.data.email', 'guest@example.test')
-        ->set('mountedActions.0.data.phone', '555-0100')
+        ->set('mountedActions.0.data.mobile_number', '555-0100')
         ->set('mountedActions.0.data.type', 'individual')
         ->callMountedAction()
         ->assertHasNoFormErrors();
@@ -175,7 +176,7 @@ test('booking travelers are encrypted and isolated by tenant', function () {
     expect(BookingTraveler::query()->find($traveler->id))->toBeNull();
 });
 
-test('a tenant staff member can add a traveler to a booking from its nested relation manager', function () {
+test('travellers are managed on the booking form, keeping passport numbers and within the pax count', function () {
     $tenant = crmTenant('First Agency', 'first-agency');
     $this->seed();
 
@@ -186,21 +187,27 @@ test('a tenant staff member can add a traveler to a booking from its nested rela
     $booking = Booking::query()->create([
         'customer_id' => Customer::factory()->create()->id,
         'trip_name' => 'Local trip',
+        'pax_count' => 2,
+        'duration_days' => 3,
+        'start_date' => now()->addMonth()->toDateString(),
     ]);
-    $traveler = $booking->travelers()->create([
-        'name' => 'Nested Traveler',
-        'document_status' => 'pending',
-    ]);
+    $traveler = $booking->travelers()->create(['name' => 'Nested Traveler', 'passport_no' => 'P1234567']);
 
     Filament::setCurrentPanel('tenant');
 
-    Livewire::actingAs($owner, 'tenant')->test(TravelersRelationManager::class, [
-        'ownerRecord' => $booking,
-        'pageClass' => EditBooking::class,
-    ])
-        ->assertOk()
-        ->assertActionExists(TestAction::make('create')->table())
-        ->assertCanSeeTableRecords([$traveler]);
+    Livewire::actingAs($owner, 'tenant')->test(EditBooking::class, ['record' => $booking->getRouteKey()])
+        ->assertSet("data.travelers.record-{$traveler->id}.passport_no", 'P1234567')
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($traveler->fresh()->passport_no)->toBe('P1234567');
+
+    $booking->travelers()->create(['name' => 'Second Traveler']);
+
+    Livewire::actingAs($owner, 'tenant')->test(EditBooking::class, ['record' => $booking->getRouteKey()])
+        ->set('data.pax_count', 1)
+        ->call('save')
+        ->assertHasFormErrors(['travelers']);
 });
 
 test('a lead converts to a booking and reserves fixed departure capacity', function () {
@@ -214,22 +221,24 @@ test('a lead converts to a booking and reserves fixed departure capacity', funct
         'package_code' => 'ME-01',
         'duration_days' => 4,
         'sales_price' => 125000,
+        'status' => 'published',
         'itinerary' => '<p><strong>Arrival</strong></p><p>Welcome</p>',
     ]);
     $departure = FixedDeparture::query()->create([
         'package_id' => $package->id,
-        'start_date' => '2026-10-01',
-        'end_date' => '2026-10-04',
+        'start_date' => now()->addMonth(),
+        'end_date' => now()->addMonth()->addDays(3),
         'total_slots' => 5,
     ]);
     $lead = Lead::query()->create([
+        'customer_id' => $customer->id,
         'origin' => 'manual',
         'destination' => 'Mountain Escape',
         'pax_count' => 2,
         'status' => 'negotiating',
     ]);
 
-    $booking = app(LeadConversion::class)->convert($lead, $customer, $package->id, $departure, $staff);
+    $booking = app(LeadConversion::class)->convert($lead, $package->id, $departure, $staff);
 
     expect($booking->lead_id)->toBe($lead->id)
         ->and($booking->customer_id)->toBe($customer->id)
@@ -241,23 +250,21 @@ test('a lead converts to a booking and reserves fixed departure capacity', funct
     expect($lead->fresh()->status)->toBe('won');
 });
 
-test('lead conversion rejects customers from another tenant and duplicate conversion', function () {
+test('lead conversion never uses another tenant\'s customer and happens only once', function () {
     $firstTenant = crmTenant('First Agency', 'first-agency');
     $secondTenant = crmTenant('Second Agency', 'second-agency');
     app(TenantContext::class)->set($firstTenant);
-    $lead = Lead::query()->create(['origin' => 'manual']);
-
     app(TenantContext::class)->set($secondTenant);
-    $customer = Customer::factory()->create();
+    $otherTenantsCustomer = Customer::factory()->create(['email' => 'shared@example.com']);
     app(TenantContext::class)->set($firstTenant);
 
-    expect(fn () => app(LeadConversion::class)->convert($lead, $customer))
-        ->toThrow(LogicException::class);
+    $lead = Lead::query()->create(['origin' => 'manual', 'full_name' => 'Sam Rai', 'email' => 'shared@example.com']);
+    $booking = app(LeadConversion::class)->convert($lead);
 
-    $localCustomer = Customer::factory()->create();
-    app(LeadConversion::class)->convert($lead, $localCustomer);
+    expect($booking->customer_id)->not->toBe($otherTenantsCustomer->id)
+        ->and($booking->customer->tenant_id)->toBe($firstTenant->id);
 
-    expect(fn () => app(LeadConversion::class)->convert($lead, $localCustomer))
+    expect(fn () => app(LeadConversion::class)->convert($lead))
         ->toThrow(LogicException::class);
 });
 
@@ -303,7 +310,7 @@ test('CRM policies enforce tenant ownership and staff responsibilities', functio
     app(TenantContext::class)->set($otherTenant);
     $otherCustomer = Customer::withoutGlobalScopes()->create([
         'tenant_id' => $otherTenant->id,
-        'name' => 'Other Customer',
+        'full_name' => 'Other Customer',
         'email' => 'other@example.com',
     ]);
     app(TenantContext::class)->set($tenant);

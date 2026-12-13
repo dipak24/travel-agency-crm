@@ -175,8 +175,8 @@ test('a promo code restricted to specific packages only applies to invoices for 
     test()->seed();
     app(TenantContext::class)->set(TenantUser::query()->withoutGlobalScopes()->where('email', 'staff@example.com')->firstOrFail()->tenant);
 
-    $allowedPackage = Package::query()->create(['name' => 'Everest Base Camp', 'slug' => 'ebc', 'package_code' => 'EBC-1', 'duration_days' => 12]);
-    $otherPackage = Package::query()->create(['name' => 'Annapurna Circuit', 'slug' => 'ac', 'package_code' => 'AC-1', 'duration_days' => 14]);
+    $allowedPackage = Package::query()->create(['name' => 'Everest Base Camp', 'slug' => 'ebc', 'package_code' => 'PROMO-1', 'duration_days' => 12]);
+    $otherPackage = Package::query()->create(['name' => 'Annapurna Circuit', 'slug' => 'ac', 'package_code' => 'PROMO-2', 'duration_days' => 14]);
 
     $promo = PromoCode::query()->create(['code' => 'EBCONLY', 'discount_type' => 'flat', 'discount_value' => 5000, 'is_active' => true]);
     $promo->packages()->attach($allowedPackage);

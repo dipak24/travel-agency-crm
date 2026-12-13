@@ -484,3 +484,39 @@ test('the HBL UAT seeder does nothing until every credential is configured', fun
 
     expect(TenantPaymentGateway::query()->withoutGlobalScopes()->where('gateway', 'hbl')->exists())->toBeFalse();
 });
+
+test('HBL reports the card total, and only the amount without the bank charge is credited', function () {
+    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    app(TenantContext::class)->set($tenant);
+    $setup = hblSetup($tenant);
+    $invoice = hblInvoiceFor(Customer::factory()->create());
+    $attempt = hblPendingAttempt($invoice, 'ORDER-FEE');
+    $attempt->update(['bank_charge_amount' => 2000]);
+    hblFakeInquiry($setup, $invoice, 'ORDER-FEE', 'S', '000000052000');
+
+    app(HblGateway::class)->syncOrder($invoice, 'ORDER-FEE');
+
+    expect($attempt->refresh()->status)->toBe('completed')
+        ->and($attempt->amount)->toBe(50000)
+        ->and($attempt->bank_charge_amount)->toBe(2000);
+});
+
+test('pending hbl payments are checked with the bank on a schedule', function () {
+    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    app(TenantContext::class)->set($tenant);
+    $setup = hblSetup($tenant);
+    $invoice = hblInvoiceFor(Customer::factory()->create(), ['total' => 50000]);
+    $payment = $invoice->payments()->create([
+        'amount' => 50000, 'currency' => 'USD', 'method' => 'hbl', 'type' => 'installment', 'status' => 'pending', 'transaction_ref' => 'ORDERLOST',
+    ]);
+    $this->travel(5)->minutes();
+
+    Http::fake(fn () => Http::response(hblFakePacoResponse([
+        'response' => ['Data' => [['OrderNo' => 'ORDERLOST', 'PaymentStatusInfo' => ['PaymentStatus' => 'S'], 'TransactionAmount' => ['AmountText' => '000000050000', 'CurrencyCode' => 'USD']]]],
+    ], $setup['paco'], $setup['paco']['merchant_decryption_public'], $setup['credentials']['api_key']), 200));
+
+    $this->artisan('app:sync-pending-hbl-payments')->assertSuccessful();
+
+    expect($payment->refresh()->status)->toBe('completed')
+        ->and($invoice->refresh()->status)->toBe('paid');
+});

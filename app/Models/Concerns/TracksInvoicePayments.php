@@ -53,6 +53,14 @@ trait TracksInvoicePayments
     }
 
     /**
+     * Whether an unsettled invoice counts as overdue; off unless the model says otherwise.
+     */
+    protected function isPastDue(): bool
+    {
+        return false;
+    }
+
+    /**
      * Recompute status from the payment ledger. Never touches draft/cancelled.
      */
     public function recalculateStatus(): void
@@ -64,8 +72,10 @@ trait TracksInvoicePayments
         $paid = $this->paidAmount();
 
         $status = match (true) {
+            // A discount can take the whole total away, which settles it too.
+            ($this->total > 0 || $this->discount > 0) && $paid >= $this->total => 'paid',
+            $this->isPastDue() => 'overdue',
             $paid <= 0 => 'issued',
-            $this->total > 0 && $paid >= $this->total => 'paid',
             default => 'partially_paid',
         };
 

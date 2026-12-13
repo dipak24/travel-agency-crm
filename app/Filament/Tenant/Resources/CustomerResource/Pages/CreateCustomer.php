@@ -3,13 +3,14 @@
 namespace App\Filament\Tenant\Resources\CustomerResource\Pages;
 
 use App\Filament\Concerns\HasFullWidthForm;
+use App\Filament\Concerns\HasTabbedSaveActions;
 use App\Filament\Tenant\Resources\CustomerResource;
 use App\Models\Customer;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateCustomer extends CreateRecord
 {
-    use HasFullWidthForm;
+    use HasFullWidthForm, HasTabbedSaveActions;
 
     protected static string $resource = CustomerResource::class;
 
@@ -25,7 +26,7 @@ class CreateCustomer extends CreateRecord
         CustomerResource::sendAccessLink($customer);
     }
 
-    protected function getRedirectUrl(): string
+    protected function getExitUrl(): string
     {
         return $this->getResource()::getUrl('view', ['record' => $this->getRecord()]);
     }

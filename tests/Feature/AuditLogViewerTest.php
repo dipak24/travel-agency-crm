@@ -148,7 +148,7 @@ test('the audit log is read-only in both portals', function () {
     $this->seed();
     ['staff' => $staff, 'booking' => $booking] = auditLogBooking('northwind', 'Everest Base Camp');
     auditLogGrantTenantRole($staff, 'Auditor', ['view audit log']);
-    $tenantEntry = Activity::query()->where('subject_id', $booking->id)->sole();
+    $tenantEntry = Activity::query()->where('subject_type', Booking::class)->where('subject_id', $booking->id)->sole();
     $admin = auditLogAdmin();
     $platformEntry = auditLogPlatformEntry($admin);
 
@@ -215,7 +215,7 @@ test('a tenant entry shows who did it and exactly which fields changed', functio
         $booking->update(['trip_name' => 'Everest Base Camp Trek']);
         auth('tenant')->forgetUser();
     });
-    $entry = Activity::query()->where('subject_id', $booking->id)->where('event', 'updated')->sole();
+    $entry = Activity::query()->where('subject_type', Booking::class)->where('subject_id', $booking->id)->where('event', 'updated')->sole();
 
     $this->actingAsStaff($staff)->get("/tenant/audit-log/{$entry->id}")
         ->assertOk()
@@ -240,8 +240,8 @@ test('pruning deletes entries older than three months but keeps each record late
         $booking->update(['trip_name' => 'Everest Base Camp Trek']);
         auth('tenant')->forgetUser();
     });
-    $created = Activity::query()->where('subject_id', $booking->id)->where('event', 'created')->sole();
-    $latest = Activity::query()->where('subject_id', $booking->id)->where('event', 'updated')->sole();
+    $created = Activity::query()->where('subject_type', Booking::class)->where('subject_id', $booking->id)->where('event', 'created')->sole();
+    $latest = Activity::query()->where('subject_type', Booking::class)->where('subject_id', $booking->id)->where('event', 'updated')->sole();
     $orphan = Activity::query()->create(['log_name' => 'default', 'description' => 'old platform change']);
     $recent = Activity::query()->create(['log_name' => 'default', 'description' => 'recent platform change']);
     foreach ([$created, $latest, $orphan] as $entry) {
@@ -251,6 +251,6 @@ test('pruning deletes entries older than three months but keeps each record late
 
     $this->artisan('model:prune', ['--model' => [Activity::class]])->assertSuccessful();
 
-    expect(Activity::query()->pluck('id')->sort()->values()->all())
+    expect(Activity::query()->whereNot('subject_type', Tenant::class)->orWhereNull('subject_type')->pluck('id')->sort()->values()->all())
         ->toBe(collect([$latest->id, $recent->id])->sort()->values()->all());
 });

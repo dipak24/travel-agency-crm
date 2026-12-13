@@ -20,8 +20,8 @@ test('the demo seeders build a consistent, bookable agency and can be run again'
     $bookings = Booking::query()->withoutGlobalScopes()->where('tenant_id', $tenant->id)->get()->keyBy('status');
     $invoices = Invoice::query()->withoutGlobalScopes()->where('tenant_id', $tenant->id)->get();
 
-    expect(Package::query()->withoutGlobalScopes()->where('tenant_id', $tenant->id)->pluck('status', 'package_code')->all())
-        ->toMatchArray(['EBC-14' => 'published', 'ABC-10' => 'published', 'CHT-3' => 'draft', 'LNG-7' => 'archived'])
+    expect(Package::query()->withoutGlobalScopes()->where('tenant_id', $tenant->id)->pluck('status', 'slug')->all())
+        ->toMatchArray(['everest-base-camp-trek' => 'published', 'annapurna-base-camp-trek' => 'published', 'chitwan-jungle-safari' => 'draft', 'langtang-valley-trek' => 'archived'])
         ->and($bookings)->toHaveCount(4)
         ->and($bookings['confirmed']->total_amount)->toBeGreaterThan(0)
         ->and($invoices->firstWhere('booking_id', $bookings['confirmed']->id)->status)->toBe('partially_paid')
@@ -30,5 +30,8 @@ test('the demo seeders build a consistent, bookable agency and can be run again'
         ->and(FixedDeparture::query()->withoutGlobalScopes()->whereKey($bookings['confirmed']->fixed_departure_id)->value('booked_slots'))->toBe(2)
         ->and(PublicLeadPage::query()->withoutGlobalScopes()->where('tenant_id', $tenant->id)->value('is_active'))->toBeTrue();
 
-    $this->get(portalUrl($tenant, '/book/EBC-14'))->assertOk()->assertSee('Everest Base Camp Trek');
+    $everestCode = Package::query()->withoutGlobalScopes()->where('tenant_id', $tenant->id)->where('slug', 'everest-base-camp-trek')->value('package_code');
+
+    expect($everestCode)->toStartWith('EBC-');
+    $this->get(portalUrl($tenant, "/book/{$everestCode}"))->assertOk()->assertSee('Everest Base Camp Trek');
 });

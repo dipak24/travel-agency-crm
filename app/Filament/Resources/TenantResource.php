@@ -3,14 +3,17 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Concerns\SendsAccountLinks;
+use App\Filament\Forms\Components\PhoneInput;
 use App\Filament\Resources\TenantResource\Pages;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantUser;
+use App\Rules\UniquePhoneNumber;
 use App\Services\Auth\AccountSetupLinks;
 use App\Services\Auth\TenantImpersonation;
 use App\Support\AgencySubdomain;
 use App\Support\Currencies;
+use App\Support\StatusColor;
 use BackedEnum;
 use DateTimeZone;
 use Filament\Actions\Action;
@@ -61,7 +64,7 @@ class TenantResource extends Resource
                         TextInput::make('slug')->label('Agency subdomain')->required()->maxLength(63)
                             ->prefix(fn (): string => parse_url((string) config('app.url'), PHP_URL_SCHEME).'://')
                             ->suffix(fn (): string => '.'.config('agency.domain'))
-                            ->helperText('The agency\'s own address: staff sign in at /tenant and customers at /portal on it. Lowercase letters, numbers and hyphens only. Changing it breaks links staff and customers already have.')
+                            ->info('The business\'s own address: its team signs in at /tenant and its customers at /portal on it. Lowercase letters, numbers and hyphens only. Changing it breaks links they already have.')
                             ->rules(fn (?Tenant $record): array => [
                                 // A valid DNS label: what an agency subdomain has to be.
                                 'regex:/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/',
@@ -85,14 +88,16 @@ class TenantResource extends Resource
                     ->schema([
                         TextInput::make('name')->label('Business name')->required()->maxLength(255),
                         TextInput::make('address')->label('Business address')->maxLength(255)->columnSpanFull(),
-                        TextInput::make('phone_number')->tel()->maxLength(255)
-                            ->rules(fn (?Tenant $record): array => [
-                                Rule::unique('tenants', 'phone_number')->ignore($record?->getKey()),
-                            ]),
-                        TextInput::make('mobile_number')->tel()->maxLength(255)
-                            ->rules(fn (?Tenant $record): array => [
-                                Rule::unique('tenants', 'mobile_number')->ignore($record?->getKey()),
-                            ]),
+                        PhoneInput::make('phone', 'Phone number', uniqueRule: fn (?Tenant $record): UniquePhoneNumber => new UniquePhoneNumber(
+                            Tenant::withTrashed(),
+                            'phone',
+                            $record?->getKey(),
+                        )),
+                        PhoneInput::make('mobile', 'Mobile number', uniqueRule: fn (?Tenant $record): UniquePhoneNumber => new UniquePhoneNumber(
+                            Tenant::withTrashed(),
+                            'mobile',
+                            $record?->getKey(),
+                        )),
                         Select::make('timezone')->searchable()
                             ->options(array_combine(DateTimeZone::listIdentifiers(), DateTimeZone::listIdentifiers()))
                             ->required()->default('UTC'),
@@ -100,18 +105,18 @@ class TenantResource extends Resource
                     ->columns(2),
                 Section::make('Branding')
                     ->columnSpanFull()
-                    ->description('How this agency\'s own address looks — its staff panel and customer portal, including their login pages: the business name above, plus the logo, favicon and colours here. Only a platform admin can set this.')
+                    ->description('How this business\'s own address looks — its tenant dashboard and customer portal, including their login pages: the business name above, plus the logo, favicon and colours here. Only a platform admin can set this.')
                     ->schema([
                         ColorPicker::make('primary_color')->label('Primary color')
                             ->rules(['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'])
-                            ->helperText('Drives buttons, links, and active navigation.'),
+                            ->info('Drives buttons, links, and active navigation.'),
                         ColorPicker::make('secondary_color')->label('Secondary color')
                             ->rules(['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'])
-                            ->helperText('Available as an accent color.'),
+                            ->info('Available as an accent color.'),
                         // No SVG for either upload: an SVG served from the public disk can carry script.
                         FileUpload::make('logo')
                             ->image()
-                            ->helperText('Any shape works — horizontal or vertical. The logo is shown at the exact size you upload, never cropped, so upload it at the size you want it to appear (for example 200×50 px for the header). PNG with a transparent background looks best. Max 2 MB. Without a logo, the business name is shown.')
+                            ->info('Any shape works — horizontal or vertical. The logo is shown at the exact size you upload, never cropped, so upload it at the size you want it to appear (for example 200×50 px for the header). PNG with a transparent background looks best. Max 2 MB. Without a logo, the business name is shown.')
                             ->disk('public')
                             ->directory('tenant-logos')
                             ->visibility('public')
@@ -120,7 +125,7 @@ class TenantResource extends Resource
                             ->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp']),
                         FileUpload::make('favicon')
                             ->label('Favicon')
-                            ->helperText('The small icon in the browser tab. A square PNG or ICO works best (for example 32×32 or 512×512 px). Max 512 KB.')
+                            ->info('The small icon in the browser tab. A square PNG or ICO works best (for example 32×32 or 512×512 px). Max 512 KB.')
                             ->disk('public')
                             ->directory('tenant-favicons')
                             ->visibility('public')
@@ -142,7 +147,7 @@ class TenantResource extends Resource
                     ->columns(2),
                 Section::make('Owner account')
                     ->columnSpanFull()
-                    ->description('The first staff account for this tenant, created with the "Tenant Owner" role. The owner is emailed a secure link to choose their own password.')
+                    ->description('The tenant\'s first account, created with the "Tenant Owner" role. The owner is emailed a secure link to choose their own password.')
                     ->schema([
                         TextInput::make('owner_name')->label('Owner name')->required()->maxLength(255),
                         TextInput::make('owner_email')->label('Owner email')->email()->required()->maxLength(255)
@@ -160,7 +165,7 @@ class TenantResource extends Resource
                             ->default(fn (?Tenant $record): ?int => $record?->activeSubscription?->plan_id),
                         DateTimePicker::make('trial_ends_at')->label('Trial ends at')
                             ->minDate(now())
-                            ->helperText('Must be a future date and time.'),
+                            ->info('Must be a future date and time.'),
                     ])
                     ->columns(2),
             ]);
@@ -183,19 +188,10 @@ class TenantResource extends Resource
                 TextColumn::make('name')->label('Business name')->weight('bold')->searchable()->sortable()
                     ->description(fn (Tenant $record): string => AgencySubdomain::rootFor($record)),
                 TextColumn::make('status')->badge()->sortable()
-                    ->color(fn (string $state): string => match ($state) {
-                        'active' => 'success',
-                        'suspended' => 'danger',
-                        default => 'warning',
-                    }),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('activeSubscription.plan.name')->label('Plan')->badge()->color('info')->placeholder('—'),
                 TextColumn::make('activeSubscription.status')->label('Subscription')->badge()->placeholder('—')
-                    ->color(fn (?string $state): string => match ($state) {
-                        'active' => 'success',
-                        'past_due' => 'danger',
-                        'cancelled' => 'gray',
-                        default => 'warning',
-                    }),
+                    ->color(fn (?string $state): string => StatusColor::for($state)),
                 TextColumn::make('trial_ends_at')->label('Trial ends')->date('M j, Y')->sortable()->placeholder('—')
                     ->color(fn (?Carbon $state): ?string => $state?->isPast() ? 'danger' : null),
                 TextColumn::make('billing_email')->label('Billing email')->icon('heroicon-m-envelope')->toggleable(isToggledHiddenByDefault: true),
@@ -227,14 +223,14 @@ class TenantResource extends Resource
                         ->icon('heroicon-o-key')
                         ->visible(fn (Tenant $record): bool => ! $record->trashed()
                             && (bool) auth('super_admin')->user()?->can('update', $record))
-                        ->modalDescription('The staff member is emailed a secure, single-use link to choose their own password — a setup link if they have never set one.')
+                        ->modalDescription('The account holder is emailed a secure, single-use link to choose their own password — a setup link if they have never set one.')
                         ->form([
-                            Select::make('tenant_user_id')->label('Staff account')
+                            Select::make('tenant_user_id')->label('Tenant account')
                                 ->options(fn (Tenant $record): array => static::staffAccounts($record)
                                     ->mapWithKeys(fn (TenantUser $user): array => [$user->id => "{$user->name} ({$user->email})"])
                                     ->all())
                                 ->default(fn (Tenant $record): ?int => static::staffAccounts($record)->first()?->id)
-                                ->helperText('Defaults to the owner (the tenant\'s first account).')
+                                ->info('Defaults to the owner (the tenant\'s first account).')
                                 ->required(),
                         ])
                         ->action(function (Tenant $record, array $data): void {
@@ -251,14 +247,14 @@ class TenantResource extends Resource
                         ->visible(fn (Tenant $record): bool => ! $record->trashed()
                             && $record->status !== 'suspended'
                             && (bool) auth('super_admin')->user()?->can('update', $record))
-                        ->modalDescription('Opens this agency\'s staff panel signed in as the chosen staff member. The start and end are recorded in the audit log, and a banner stays on screen until you end it.')
+                        ->modalDescription('Opens this business\'s tenant dashboard signed in as the chosen account. The start and end are recorded in the audit log, and a banner stays on screen until you end it.')
                         ->form([
                             Select::make('tenant_user_id')->label('Sign in as')
                                 ->options(fn (Tenant $record): array => static::staffAccounts($record)
                                     ->mapWithKeys(fn (TenantUser $user): array => [$user->id => "{$user->name} ({$user->email})"])
                                     ->all())
                                 ->default(fn (Tenant $record): ?int => static::staffAccounts($record)->first()?->id)
-                                ->helperText('Defaults to the owner (the tenant\'s first account).')
+                                ->info('Defaults to the owner (the tenant\'s first account).')
                                 ->required(),
                         ])
                         ->action(function (Tenant $record, array $data, Action $action): void {
@@ -284,7 +280,18 @@ class TenantResource extends Resource
     public static function sendStaffAccessLink(TenantUser $user): void
     {
         static::deliverAccountLink(
-            fn (): bool => app(AccountSetupLinks::class)->sendStaffLink($user),
+            function () use ($user): bool {
+                $sent = app(AccountSetupLinks::class)->sendStaffLink($user);
+
+                if ($sent) {
+                    activity('platform')
+                        ->performedOn(Tenant::query()->findOrFail($user->tenant_id))
+                        ->event('account_link_sent')
+                        ->log("Password link sent to {$user->email}");
+                }
+
+                return $sent;
+            },
             'Link sent',
             "A secure link was emailed to {$user->email}.",
         );

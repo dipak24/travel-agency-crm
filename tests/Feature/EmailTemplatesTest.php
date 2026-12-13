@@ -49,7 +49,7 @@ function templatesTransactional(Tenant $tenant, string $key): EmailTemplate
 function templatesStatusMail(Tenant $tenant, string $customerName = 'Asha Gurung'): array
 {
     return app(TenantContext::class)->wrap($tenant, function () use ($customerName): array {
-        $customer = Customer::factory()->create(['name' => $customerName]);
+        $customer = Customer::factory()->create(['full_name' => $customerName]);
         $booking = Booking::query()->create(['customer_id' => $customer->id, 'trip_name' => 'Everest Base Camp', 'status' => 'confirmed']);
         $mail = (new BookingStatusChanged($booking))->toMail($customer);
 

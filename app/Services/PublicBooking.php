@@ -15,7 +15,6 @@ use App\Models\Package;
 use App\Models\PackageIncludeExclude;
 use App\Models\PromoCode;
 use App\Models\Service;
-use App\Support\PublicSite;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -25,14 +24,15 @@ use LogicException;
  * A booking made by a traveller on the agency's public pages, without an account: a private trip
  * on their own dates, or seats on a fixed departure. The traveller can add the package's optional
  * extras and add-on services; the booking is priced by BookingPricing like any staff booking,
- * seats are reserved, and an issued deposit invoice is returned for the no-login payment page.
+ * seats are reserved, and an issued invoice for the whole trip is returned for the no-login payment page, where
+ * the traveller chooses how much to pay.
  * A promo code comes off the trip total (as the booking's manual adjustment, so staff see it); a
- * gift voucher is credit against the amount paid now. The booking stays Pending for CST to confirm.
+ * gift voucher is credit towards that invoice. The booking stays Pending for CST to confirm.
  */
 class PublicBooking
 {
     /**
-     * @param  array{name: string, email: string, phone?: ?string, pax_count: int|string, start_date?: ?string, arrival_date?: ?string, country_id?: int|string|null, city?: ?string, address?: ?string, emergency_contact_name?: ?string, emergency_contact_phone?: ?string, extras?: array<int, int|string>, addons?: array<int, int|string>, notes?: ?string, promo_code?: ?string, gift_voucher?: ?string}  $data
+     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string, pax_count: int|string, start_date?: ?string, arrival_date?: ?string, country_id?: int|string|null, city?: ?string, address?: ?string, emergency_contact_full_name?: ?string, emergency_contact_mobile_dial_code?: ?string, emergency_contact_mobile_number?: ?string, extras?: array<int, int|string>, addons?: array<int, int|string>, notes?: ?string, promo_code?: ?string, gift_voucher?: ?string}  $data
      *
      * @throws ValidationException when the dates, traveller count, seats, promo code or gift voucher don't work for this trip.
      */
@@ -60,6 +60,7 @@ class PublicBooking
                 'start_date' => $data['start_date'] ?? null,
                 'duration_days' => $package->duration_days,
                 'pax_count' => $pax,
+                'arrival_date' => $data['arrival_date'] ?? null,
             ]);
 
             $booking = Booking::query()->create([
@@ -70,8 +71,13 @@ class PublicBooking
                 'status' => 'pending',
                 'per_person_price' => app(BookingPricing::class)->defaultPerPersonPrice($package, $departure),
                 'description' => 'Booked online via the agency website.',
-                'customer_notes' => $this->customerNotes($data),
             ]);
+
+            $booking->ensureLeadTraveller();
+
+            if (filled($note = $this->customerNotes($data))) {
+                app(BookingConversation::class)->fromCustomer($booking, $booking->customer, $note, notify: false);
+            }
 
             $extras = array_map('intval', $data['extras'] ?? []);
             $rows = array_map(
@@ -90,7 +96,9 @@ class PublicBooking
                 $this->applyPromo($booking, $promo);
             }
 
-            $invoice = app(BookingInvoicing::class)->createDeposit($booking, PublicSite::depositPercent($booking->tenant));
+            $invoice = app(BookingInvoicing::class)->createDraft($booking, status: 'issued');
+            // A promo code can leave nothing to pay.
+            $invoice->recalculateStatus();
 
             if (filled($data['gift_voucher'] ?? null)) {
                 $this->redeemVoucher($invoice, (string) $data['gift_voucher']);
@@ -171,23 +179,20 @@ class PublicBooking
     }
 
     /**
-     * Takes the promo discount off the priced trip total, recorded as the booking's manual
-     * adjustment so the deposit, invoices and staff all see the reduced price.
+     * Records the promo code's terms on the booking, so its price (and every invoice and summary
+     * built from it) shows the discount.
      */
     private function applyPromo(Booking $booking, PromoCode $promo): void
     {
-        $total = app(BookingPricing::class)->recalculate($booking->refresh())->total;
-        $discount = $promo->discountOn($total);
+        $booking->refresh()->forceFill([
+            'promo_code' => $promo->code,
+            'promo_discount_type' => $promo->discount_type,
+            'promo_discount_value' => $promo->discount_value,
+        ])->save();
 
-        if ($discount <= 0) {
-            return;
+        if (app(BookingPricing::class)->recalculate($booking)->promoDiscountAmount > 0) {
+            $promo->increment('used_count');
         }
-
-        $booking->update([
-            'manual_adjustment' => -$discount,
-            'manual_adjustment_reason' => "Promo code {$promo->code}",
-        ]);
-        $promo->increment('used_count');
     }
 
     private function redeemVoucher(Invoice $invoice, string $code): void
@@ -214,14 +219,20 @@ class PublicBooking
         $details = array_filter([
             'country_of_residence_id' => filled($data['country_id'] ?? null) ? (int) $data['country_id'] : null,
             'address' => $address !== '' ? $address : null,
-            'emergency_contact_name' => $data['emergency_contact_name'] ?? null,
-            'emergency_contact_phone' => $data['emergency_contact_phone'] ?? null,
         ], fn ($value): bool => filled($value));
 
         $missing = array_filter($details, fn (string $attribute): bool => blank($customer->getAttribute($attribute)), ARRAY_FILTER_USE_KEY);
 
         if ($missing !== []) {
             $customer->update($missing);
+        }
+
+        if (filled($data['emergency_contact_full_name'] ?? null) && $customer->emergencyContacts()->doesntExist()) {
+            $customer->emergencyContacts()->create([
+                'full_name' => $data['emergency_contact_full_name'],
+                'mobile_dial_code' => $data['emergency_contact_mobile_dial_code'] ?? null,
+                'mobile_number' => $data['emergency_contact_mobile_number'] ?? null,
+            ]);
         }
     }
 
@@ -230,12 +241,7 @@ class PublicBooking
      */
     private function customerNotes(array $data): ?string
     {
-        $notes = collect([
-            filled($data['arrival_date'] ?? null) ? 'Arrival date: '.$data['arrival_date'] : null,
-            filled($data['notes'] ?? null) ? $data['notes'] : null,
-        ])->filter()->implode("\n\n");
-
-        return $notes !== '' ? $notes : null;
+        return filled($data['notes'] ?? null) ? $data['notes'] : null;
     }
 
     /**

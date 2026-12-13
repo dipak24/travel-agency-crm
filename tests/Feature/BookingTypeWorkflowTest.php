@@ -13,6 +13,7 @@ use App\Models\Package;
 use App\Models\PackageIncludeExclude;
 use App\Models\Tenant;
 use App\Models\TenantUser;
+use App\Services\BookingInvoicing;
 use App\Support\TenantContext;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -171,4 +172,41 @@ test('the booking page offers a payment link only while one of its invoices has 
 
     Livewire::actingAs($this->owner, 'tenant')->test(EditBooking::class, ['record' => $booking->getRouteKey()])
         ->assertActionVisible('paymentLink');
+});
+
+test('a private group can be booked without a package, priced by hand', function () {
+    Livewire::actingAs($this->owner, 'tenant')->test(CreateBooking::class)
+        ->set('data.booking_type', BookingType::PrivateGroup->value)
+        ->set('data.customer_id', $this->customer->id)
+        ->set('data.trip_name', 'Upper Mustang custom tour')
+        ->set('data.start_date', now()->addMonth()->toDateString())
+        ->set('data.duration_days', 5)
+        ->set('data.pax_count', 2)
+        ->set('data.per_person_price', 750)
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $booking = Booking::query()->sole();
+
+    expect($booking->package_id)->toBeNull()
+        ->and($booking->trip_name)->toBe('Upper Mustang custom tour')
+        ->and($booking->total_amount)->toBe(150000);
+
+    $invoice = app(BookingInvoicing::class)->createDraft($booking);
+
+    expect($invoice->total)->toBe(150000)
+        ->and($invoice->items()->first()->description)->toStartWith('Trip price');
+});
+
+test('removing the chosen package clears the inclusion lists copied from it', function () {
+    $hotel = IncludeExclude::factory()->create(['title' => 'Hotel in Kathmandu']);
+    PackageIncludeExclude::query()->create(['package_id' => $this->package->id, 'include_exclude_id' => $hotel->id, 'is_included' => true]);
+
+    Livewire::actingAs($this->owner, 'tenant')->test(CreateBooking::class)
+        ->set('data.booking_type', BookingType::Individual->value)
+        ->set('data.package_id', $this->package->id)
+        ->assertSet('data.inclusion_rows', fn (array $rows): bool => count($rows) === 1)
+        ->set('data.package_id', null)
+        ->assertSet('data.inclusion_rows', [])
+        ->assertSet('data.trip_name', $this->package->name);
 });

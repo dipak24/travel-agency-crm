@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Filament\Concerns\ChecksPlatformPermission;
 use App\Models\Tenant;
+use App\Support\StatusColor;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
@@ -41,11 +42,7 @@ class TopPerformingTenants extends BaseWidget
                 TextColumn::make('revenue')
                     ->label('Revenue')
                     ->formatStateUsing(fn ($state, Tenant $record): string => $record->currency.' '.number_format(($state ?? 0) / 100, 2)),
-                TextColumn::make('status')->badge()->color(fn (string $state): string => match ($state) {
-                    'active' => 'success',
-                    'suspended' => 'danger',
-                    default => 'warning',
-                }),
+                TextColumn::make('status')->badge()->color(fn (string $state): string => StatusColor::for($state)),
             ])
             ->paginated(false);
     }

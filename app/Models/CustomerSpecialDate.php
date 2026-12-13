@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CustomerSpecialDateType;
+use App\Enums\ReminderLeadTime;
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,7 +24,22 @@ class CustomerSpecialDate extends Model
             'type' => CustomerSpecialDateType::class,
             'date' => 'date',
             'remind' => 'boolean',
+            'remind_days_before' => ReminderLeadTime::class,
+            'reminded_for_date' => 'date',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (CustomerSpecialDate $date): void {
+            if (! $date->remind) {
+                $date->remind_days_before = null;
+            }
+
+            if ($date->isDirty('date')) {
+                $date->reminded_for_date = null;
+            }
+        });
     }
 
     public function customer(): BelongsTo

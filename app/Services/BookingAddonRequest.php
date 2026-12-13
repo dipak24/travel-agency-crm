@@ -21,7 +21,7 @@ class BookingAddonRequest
 
         $unitPrice = $service->unitPriceFor($booking->package_id);
 
-        return $booking->addons()->create([
+        $addon = $booking->addons()->create([
             'service_id' => $service->id,
             'name' => $service->name,
             'unit_price' => $unitPrice,
@@ -30,5 +30,11 @@ class BookingAddonRequest
             'status' => 'requested',
             'added_by' => $requestedBy,
         ]);
+
+        if ($booking->customer !== null) {
+            app(BookingConversation::class)->fromCustomer($booking, $booking->customer, "Please add {$service->name} × {$quantity}.", 'addon', $addon);
+        }
+
+        return $addon;
     }
 }

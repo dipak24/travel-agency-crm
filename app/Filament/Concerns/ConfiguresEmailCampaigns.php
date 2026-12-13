@@ -4,6 +4,7 @@ namespace App\Filament\Concerns;
 
 use App\Models\EmailCampaign;
 use App\Services\Mail\CampaignSender;
+use App\Support\StatusColor;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -33,12 +34,7 @@ trait ConfiguresEmailCampaigns
                 ->formatStateUsing(fn (string $state): string => CampaignSender::AUDIENCES[$ownerType][$state] ?? $state),
             TextColumn::make('status')
                 ->badge()
-                ->color(fn (string $state): string => match ($state) {
-                    'sent' => 'success',
-                    'scheduled', 'queued', 'sending' => 'info',
-                    'failed' => 'danger',
-                    default => 'gray',
-                }),
+                ->color(fn (string $state): string => StatusColor::for($state)),
             TextColumn::make('scheduled_at')->dateTime()->placeholder('—')->sortable(),
             TextColumn::make('total_recipients')->label('Recipients')->numeric(),
             TextColumn::make('sent_count')->label('Sent')->numeric(),

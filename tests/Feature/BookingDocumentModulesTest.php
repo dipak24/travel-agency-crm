@@ -4,6 +4,7 @@ use App\Models\Booking;
 use App\Models\BookingAddon;
 use App\Models\BookingDocument;
 use App\Models\Customer;
+use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Policies\BookingAddonPolicy;
@@ -43,7 +44,7 @@ test('booking documents and add-ons stay tenant scoped and reviewable', function
         'status' => 'pending',
         'uploaded_by' => 'agent@example.com',
     ]);
-    $service = \App\Models\Service::query()->create([
+    $service = Service::query()->create([
         'name' => 'Airport transfer',
         'description' => 'Private transfer to airport',
         'price' => 3500,

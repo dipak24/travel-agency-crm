@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Support\StatusColor;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -16,6 +17,7 @@ class Payment extends Model
         'tenant_id',
         'invoice_id',
         'amount',
+        'bank_charge_amount',
         'currency',
         'method',
         'type',
@@ -48,13 +50,25 @@ class Payment extends Model
 
     public static function statusColor(?string $status): string
     {
-        return match ($status) {
-            'completed' => 'success',
-            'failed', 'declined' => 'danger',
-            'refunded' => 'warning',
-            'cancelled', 'expired', 'voided' => 'gray',
-            default => 'info',
-        };
+        return StatusColor::for($status);
+    }
+
+    /**
+     * Whether this much is still unrefunded of what the invoice received this way, so the same
+     * money can't be given back twice.
+     */
+    public function canBeRefunded(): bool
+    {
+        $sameMethod = static::query()->withoutGlobalScopes()
+            ->where('tenant_id', $this->tenant_id)
+            ->where('invoice_id', $this->invoice_id)
+            ->where('method', $this->method)
+            ->where('status', 'completed');
+
+        $received = (int) (clone $sameMethod)->where('type', '!=', 'refund')->sum('amount');
+        $refunded = (int) (clone $sameMethod)->where('type', 'refund')->sum('amount');
+
+        return $this->type !== 'refund' && $this->status === 'completed' && $received - $refunded >= $this->amount;
     }
 
     protected static function booted(): void
@@ -72,6 +86,7 @@ class Payment extends Model
     {
         return [
             'amount' => 'integer',
+            'bank_charge_amount' => 'integer',
             'paid_at' => 'datetime',
             'reconciled_at' => 'datetime',
         ];

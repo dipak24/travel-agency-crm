@@ -6,6 +6,7 @@ use App\Filament\Forms\Components\MoneyInput;
 use App\Models\TenantInvoice;
 use App\Models\TenantPayment;
 use App\Support\Currencies;
+use App\Support\StatusColor;
 use App\Support\TenantContext;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -55,7 +56,7 @@ class PaymentsRelationManager extends RelationManager
             ])->required()->default('completed'),
             TextInput::make('transaction_ref')->label('Transaction reference')->maxLength(255),
             DateTimePicker::make('paid_at')->default(now()),
-            Textarea::make('notes'),
+            Textarea::make('notes')->limit(500),
         ])->columns(1);
     }
 
@@ -65,16 +66,11 @@ class PaymentsRelationManager extends RelationManager
             ->recordTitleAttribute('transaction_ref')
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->withoutGlobalScopes())
             ->columns([
-                TextColumn::make('amount')->money(fn (TenantPayment $record): string => $record->currency, divideBy: 100)->sortable(),
+                TextColumn::make('amount')->currencyAmount(fn (TenantPayment $record): string => $record->currency)->sortable(),
                 TextColumn::make('type')->badge(),
                 TextColumn::make('method')->badge()->color('gray'),
                 TextColumn::make('status')->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'completed' => 'success',
-                        'failed' => 'danger',
-                        'refunded' => 'warning',
-                        default => 'info',
-                    }),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('transaction_ref')->label('Reference')->placeholder('—'),
                 TextColumn::make('paid_at')->dateTime('M j, Y H:i')->sortable(),
             ])

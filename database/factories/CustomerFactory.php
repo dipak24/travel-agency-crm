@@ -19,15 +19,12 @@ class CustomerFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->name(),
+            'full_name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'status' => CustomerStatus::Active,
-            // e164PhoneNumber(), not phoneNumber() — the latter can produce extension suffixes
-            // like " x1234" that fail the tel-regex validation on `->tel()` phone form fields
-            // (e.g. BuyGiftVoucher's purchaser_phone) once every so often, an intermittent test
-            // failure that has nothing to do with whatever the test itself is actually checking.
-            'phone' => fake()->e164PhoneNumber(),
+            'mobile_dial_code' => '+977',
+            'mobile_number' => fake()->unique()->numerify('98########'),
             'type' => 'individual',
         ];
     }

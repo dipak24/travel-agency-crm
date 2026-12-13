@@ -60,11 +60,11 @@ class PlatformCampaignResource extends Resource
                             ->orderBy('name')
                             ->pluck('name', 'id')
                             ->all())
-                        ->helperText('Only active campaign templates are listed (Communication → Email Templates → Campaign templates).')
+                        ->info('Only active campaign templates are listed (Communication → Email Templates → Campaign templates).')
                         ->required(),
                     TextInput::make('subject_override')
                         ->label('Subject (optional)')
-                        ->helperText('Leave empty to use the template\'s own subject.')
+                        ->info('Leave empty to use the template\'s own subject.')
                         ->maxLength(255)
                         ->columnSpanFull(),
                     Select::make('audience_type')
@@ -75,7 +75,7 @@ class PlatformCampaignResource extends Resource
                         ->required(),
                     CheckboxList::make('audience_filter.lead_statuses')
                         ->label('Lead statuses')
-                        ->helperText('Leave all unchecked to include every lead.')
+                        ->info('Leave all unchecked to include every lead.')
                         ->options(SaasLeadResource::STATUSES)
                         ->visible(fn (Get $get): bool => $get('audience_type') === 'saas_leads'),
                 ])

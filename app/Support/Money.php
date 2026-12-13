@@ -6,8 +6,8 @@ namespace App\Support;
  * Every money column in this app is stored as an integer in minor units (cents) — Invoice.total,
  * Payment.amount, Booking.total_amount, etc. Staff and customers should never type or read raw
  * cents in any UI, so every Filament form/table/infolist money field converts through here (see
- * App\Filament\Forms\Components\MoneyInput for the form-input side, and Filament's own built-in
- * TextColumn/TextEntry ->money($currency, divideBy: 100) for the display side).
+ * App\Filament\Forms\Components\MoneyInput for the form-input side, and the
+ * TextColumn/TextEntry ->currencyAmount($currency) macro for the display side).
  */
 class Money
 {
@@ -39,7 +39,7 @@ class Money
 
     /**
      * Format a cents value as a "12.34"-style string (optionally "CUR 12.34"), for the places that
-     * can't use Filament's own ->money() column/entry formatting — Placeholder content, PDFs,
+     * can't use the ->currencyAmount() column/entry macro — Placeholder content, PDFs,
      * notifications.
      */
     public static function format(int|string|null $cents, string $currency = ''): string

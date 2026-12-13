@@ -43,19 +43,21 @@ class InvoicePdf
                 'logo' => $this->logoDataUri($tenant?->logo),
                 'lines' => array_filter([
                     $tenant?->address,
-                    implode(' ', array_filter([$tenant?->billing_email, $tenant?->phone_number ?: $tenant?->mobile_number])),
+                    implode(' ', array_filter([$tenant?->billing_email, $tenant?->formattedPhone('phone') ?? $tenant?->formattedPhone('mobile')])),
                 ]),
             ],
             'brandColor' => $this->brandColor($tenant),
+            'bookingNumber' => $invoice->booking?->booking_number,
+            'breakdown' => $invoice->bookingBreakdown(),
             'invoice' => $invoice,
             'invoiceDate' => $invoice->created_at,
             'dueDate' => $invoice->due_date,
             'billedTo' => [
-                'name' => $customer?->name ?? $invoice->purchaserName() ?? '—',
+                'name' => $customer?->full_name ?? $invoice->purchaserName() ?? '—',
                 'lines' => array_filter([
                     $customer?->address,
                     $customer?->email ?? $invoice->purchaser_email,
-                    $customer?->phone ?? $invoice->purchaser_phone,
+                    $customer?->formattedPhone('mobile') ?? $invoice->formattedPhone('purchaser_mobile'),
                 ]),
             ],
             'items' => $items,
@@ -103,8 +105,9 @@ class InvoicePdf
             'tintColor' => $this->tint($data['brandColor']),
             'status' => $this->statusBadge($invoice->status),
             'subtotal' => Money::format($data['subtotal'], $currency),
-            'discount' => '-'.Money::format($invoice->discount, $currency),
-            'tax' => Money::format($invoice->tax, $currency),
+            // Rows that would only read zero are left off the invoice.
+            'discount' => $invoice->discount > 0 ? '-'.Money::format($invoice->discount, $currency) : null,
+            'tax' => $invoice->tax > 0 ? Money::format($invoice->tax, $currency) : null,
             'total' => Money::format($invoice->total, $currency),
             'balance' => Money::format($invoice->balanceDue(), $currency),
             'generatedAt' => now(),
@@ -140,7 +143,8 @@ class InvoicePdf
                 'date' => $payment->paid_at ?? $payment->created_at,
                 'gateway' => in_array($method, $resolver->keys(), true) ? $resolver->for($method)->label() : Str::headline($method ?: 'Manual'),
                 'reference' => $payment->transaction_ref ?: '—',
-                'amount' => ($payment->type === 'refund' ? '-' : '').Money::format($payment->amount, $currency),
+                'amount' => ($payment->type === 'refund' ? '-' : '').Money::format($payment->amount, $currency)
+                    .($payment instanceof Payment && $payment->bank_charge_amount > 0 ? ' (+ '.Money::format($payment->bank_charge_amount, $currency).' bank charge)' : ''),
             ];
         }
 

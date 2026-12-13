@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Contracts\UnstoredEmail;
 use App\Models\Tenant;
 use App\Notifications\Concerns\RendersEmailTemplate;
 use App\Support\SystemEmailTypes;
@@ -13,7 +14,7 @@ use Illuminate\Notifications\Notification;
  * A tenant-panel setup invite (new owner/staff with no password yet) or password reset link, sent
  * by a Super Admin or a tenant owner through App\Services\Auth\AccountSetupLinks.
  */
-class StaffAccountLink extends Notification
+class StaffAccountLink extends Notification implements UnstoredEmail
 {
     use Queueable, RendersEmailTemplate;
 

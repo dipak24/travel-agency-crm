@@ -7,6 +7,8 @@ use App\Filament\Tenant\Resources\PaymentResource\Pages;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Services\PaymentGateways\PaymentGatewayResolver;
+use App\Support\Currencies;
+use App\Support\DisplayCurrency;
 use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -22,6 +24,7 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Http\Client\HttpClientException;
 use RuntimeException;
 use UnitEnum;
 
@@ -55,13 +58,16 @@ class PaymentResource extends Resource
                     }
                 }),
             MoneyInput::make('amount')->label('Amount')->minValue(0)->required(),
-            TextInput::make('currency')->maxLength(3)->required()->default('USD'),
-            Select::make('method')->options([
+            Select::make('currency')->options(fn (?Payment $record): array => Currencies::options($record?->currency ?? DisplayCurrency::current()))->required()->live()->default(fn (): string => DisplayCurrency::current()),
+            // Gift cards are redeemed by code ("Redeem gift card"), so their balance goes down.
+            Select::make('method')->options(fn (?Payment $record): array => [
                 'bank_transfer' => 'Bank transfer',
                 'card' => 'Card',
                 'cash' => 'Cash',
+                'cheque' => 'Cheque',
+                'mobile_wallet' => 'Mobile wallet',
                 'paypal' => 'PayPal',
-                'gift_voucher' => 'Gift voucher',
+                ...($record?->method === 'gift_voucher' ? ['gift_voucher' => 'Gift voucher'] : []),
                 'other' => 'Other',
             ])->required(),
             Select::make('type')->options([
@@ -81,8 +87,8 @@ class PaymentResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('invoice.invoice_no')->label('Invoice')->searchable()->sortable(),
-                TextColumn::make('invoice.customer.name')->label('Customer')->searchable(),
-                TextColumn::make('amount')->money(fn (Payment $record): string => $record->currency, divideBy: 100)->sortable(),
+                TextColumn::make('invoice.customer.full_name')->label('Customer')->searchable(),
+                TextColumn::make('amount')->currencyAmount(fn (Payment $record): string => $record->currency)->sortable(),
                 TextColumn::make('type')->badge(),
                 TextColumn::make('method')->badge()->color('gray'),
                 TextColumn::make('status')->badge()
@@ -116,13 +122,12 @@ class PaymentResource extends Resource
                     ->color('danger')
                     ->requiresConfirmation()
                     ->visible(fn (Payment $record): bool => in_array($record->method, app(PaymentGatewayResolver::class)->keys(), true)
-                        && $record->type !== 'refund'
-                        && $record->status === 'completed'
+                        && $record->canBeRefunded()
                         && auth('tenant')->user()?->can('refund', $record))
                     ->action(function (Payment $record): void {
                         try {
                             app(PaymentGatewayResolver::class)->for($record->method)->refund($record);
-                        } catch (RuntimeException $e) {
+                        } catch (RuntimeException|HttpClientException $e) {
                             Notification::make()->title('Refund failed')->body($e->getMessage())->danger()->send();
 
                             return;

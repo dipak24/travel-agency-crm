@@ -29,7 +29,7 @@ class UpcomingTrips extends BaseWidget
             )
             ->columns([
                 TextColumn::make('trip_name')->label('Trip')->searchable(),
-                TextColumn::make('customer.name')->label('Customer'),
+                TextColumn::make('customer.full_name')->label('Customer'),
                 TextColumn::make('start_date')->date()->sortable(),
                 TextColumn::make('pax_count')->label('Pax'),
                 TextColumn::make('status')->badge(),

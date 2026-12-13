@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
 use App\Services\PublicCatalogCache;
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Str;
@@ -40,17 +41,31 @@ class PublicLeadPage extends Model
     /**
      * Defaults for the agency's public booking pages (tenant Website settings → Online booking).
      *
-     * @var array{trip_booking: bool, group_joining: bool, gift_vouchers: bool, deposit_percent: int}
+     * @var array{trip_booking: bool, group_joining: bool, gift_vouchers: bool, partial_payments: bool, deposit_percent: int, payment_options: list<int>, allow_full_payment: bool, refund_policy: string}
      */
     public const BOOKING_DEFAULTS = [
         'trip_booking' => true,
         'group_joining' => true,
         'gift_vouchers' => true,
-        'deposit_percent' => 25,
+        // How an invoice can be paid (see InvoicePaymentOptions); deposit_percent is the minimum.
+        'partial_payments' => true,
+        'deposit_percent' => 10,
+        'payment_options' => [10, 25, 50, 75],
+        'allow_full_payment' => true,
+        'refund_policy' => '',
     ];
+
+    /** Phone numbers inside `contact_settings`, each stored as {dial_code, number, is_verified}. */
+    private const CONTACT_PHONES = ['phone', 'whatsapp'];
 
     protected static function booted(): void
     {
+        static::saving(function (PublicLeadPage $page): void {
+            if ($page->isDirty('contact_settings')) {
+                $page->normaliseContactPhones();
+            }
+        });
+
         // A new or changed domain must prove ownership again before it is served.
         static::saving(function (PublicLeadPage $page): void {
             if ($page->isDirty('custom_domain')) {
@@ -76,13 +91,45 @@ class PublicLeadPage extends Model
         ];
     }
 
+    public function contactPhone(string $key): ?PhoneNumber
+    {
+        $phone = $this->contact_settings[$key] ?? null;
+
+        return is_array($phone) ? PhoneNumber::from($phone['dial_code'] ?? null, $phone['number'] ?? null) : null;
+    }
+
+    private function normaliseContactPhones(): void
+    {
+        $settings = $this->contact_settings ?? [];
+        $original = $this->getOriginal('contact_settings') ?? [];
+
+        foreach (self::CONTACT_PHONES as $key) {
+            if (! array_key_exists($key, $settings)) {
+                continue;
+            }
+
+            $phone = PhoneNumber::from($settings[$key]['dial_code'] ?? null, $settings[$key]['number'] ?? null);
+            $previous = $original[$key] ?? [];
+
+            $settings[$key] = $phone === null ? null : [
+                'dial_code' => $phone->dialCode,
+                'number' => $phone->number,
+                'is_verified' => ($previous['dial_code'] ?? null) === $phone->dialCode
+                    && ($previous['number'] ?? null) === $phone->number
+                    && ($previous['is_verified'] ?? false),
+            ];
+        }
+
+        $this->contact_settings = $settings;
+    }
+
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
     }
 
     /**
-     * @return array{trip_booking: bool, group_joining: bool, gift_vouchers: bool, deposit_percent: int}
+     * @return array{trip_booking: bool, group_joining: bool, gift_vouchers: bool, partial_payments: bool, deposit_percent: int, payment_options: list<int>, allow_full_payment: bool, refund_policy: string}
      */
     public function bookingSettings(): array
     {

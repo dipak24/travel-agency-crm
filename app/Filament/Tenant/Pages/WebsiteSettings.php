@@ -2,6 +2,7 @@
 
 namespace App\Filament\Tenant\Pages;
 
+use App\Filament\Forms\Components\PhoneInput;
 use App\Models\PublicLeadPage;
 use App\Services\CustomDomainVerifier;
 use App\Support\AgencySubdomain;
@@ -13,6 +14,8 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Infolists\Components\TextEntry;
@@ -59,10 +62,10 @@ class WebsiteSettings extends Page
         $this->form->fill([
             'is_active' => $page?->is_active ?? false,
             'theme' => array_merge(['template' => 'classic', 'accent_color' => null, 'hero_title' => null, 'hero_subtitle' => null], $page?->theme ?? []),
-            'contact_settings' => array_merge(
+            'contact_settings' => $this->contactFormState(array_merge(
                 ['website_url' => null, 'terms_url' => null, 'email' => null, 'phone' => null, 'whatsapp' => null, 'address' => null, 'facebook_url' => null, 'instagram_url' => null],
                 $page?->contact_settings ?? [],
-            ),
+            )),
             'custom_domain' => $page?->custom_domain,
             'booking_settings' => ($page ?? new PublicLeadPage)->bookingSettings(),
         ]);
@@ -92,7 +95,7 @@ class WebsiteSettings extends Page
                 ->schema([
                     Toggle::make('is_active')
                         ->label('Website published')
-                        ->helperText('While unpublished, the public API returns no site details for your agency.'),
+                        ->info('While unpublished, the public API returns no site details for your agency.'),
                     Placeholder::make('default_address')
                         ->label('Your website address')
                         ->content(fn (): string => AgencySubdomain::rootFor(auth('tenant')->user()->tenant)),
@@ -103,7 +106,7 @@ class WebsiteSettings extends Page
                     Select::make('theme.template')->label('Theme')->options(PublicLeadPage::THEMES)->required(),
                     ColorPicker::make('theme.accent_color')->label('Accent colour')
                         ->regex('/^#[0-9a-fA-F]{6}$/')
-                        ->helperText('Optional — defaults to your brand colour.'),
+                        ->info('Optional — defaults to your brand colour.'),
                     TextInput::make('theme.hero_title')->label('Headline')->maxLength(120),
                     TextInput::make('theme.hero_subtitle')->label('Tagline')->maxLength(255),
                 ])
@@ -114,16 +117,16 @@ class WebsiteSettings extends Page
                     TextInput::make('contact_settings.website_url')->label('Marketing website')
                         ->url()->regex('/^https?:\/\//i')->maxLength(255)
                         ->placeholder('https://www.youragency.com')
-                        ->helperText('Your main website. Your logo on the booking pages links back to it.')
+                        ->info('Your main website. Your logo on the booking pages links back to it.')
                         ->columnSpanFull(),
                     TextInput::make('contact_settings.terms_url')->label('Terms & conditions page')
                         ->url()->regex('/^https?:\/\//i')->maxLength(255)
                         ->placeholder('https://www.youragency.com/terms-and-conditions')
-                        ->helperText('The booking and gift voucher pages link "terms and conditions" to this page on your marketing site.')
+                        ->info('The booking and gift voucher pages link "terms and conditions" to this page on your marketing site.')
                         ->columnSpanFull(),
                     TextInput::make('contact_settings.email')->label('Email')->email()->maxLength(255),
-                    TextInput::make('contact_settings.phone')->label('Phone')->tel()->maxLength(50),
-                    TextInput::make('contact_settings.whatsapp')->label('WhatsApp')->tel()->maxLength(50),
+                    PhoneInput::make('contact_settings.phone', 'Phone'),
+                    PhoneInput::make('contact_settings.whatsapp', 'WhatsApp'),
                     TextInput::make('contact_settings.address')->label('Address')->maxLength(255),
                     TextInput::make('contact_settings.facebook_url')->label('Facebook page')->url()->maxLength(255),
                     TextInput::make('contact_settings.instagram_url')->label('Instagram profile')->url()->maxLength(255),
@@ -145,15 +148,10 @@ class WebsiteSettings extends Page
                 ))
                 ->schema([
                     Toggle::make('booking_settings.trip_booking')->label('Trip booking')
-                        ->helperText('Travellers book a package on their own dates (private group or individual) from its booking link.'),
+                        ->info('Travellers book a package on their own dates (private group or individual) from its booking link.'),
                     Toggle::make('booking_settings.group_joining')->label('Group departure joining')
-                        ->helperText('Travellers join a fixed departure and take seats.'),
+                        ->info('Travellers join a fixed departure and take seats.'),
                     Toggle::make('booking_settings.gift_vouchers')->label('Gift voucher purchase'),
-                    TextInput::make('booking_settings.deposit_percent')
-                        ->label('Deposit to book')
-                        ->numeric()->integer()->minValue(1)->maxValue(100)->required()
-                        ->suffix('%')
-                        ->helperText('Charged when a traveller books online. 100% takes the full price; send the balance later with a payment link.'),
                     TextEntry::make('departures_widget')
                         ->label('Group departures widget')
                         ->state(fn (): string => PublicBookingLinks::widgetSnippet(auth('tenant')->user()->tenant))
@@ -161,6 +159,31 @@ class WebsiteSettings extends Page
                         ->copyable()
                         ->copyMessage('Widget code copied')
                         ->fontFamily('mono')
+                        ->columnSpanFull(),
+                ])
+                ->columns(2),
+            Section::make('Invoice payments')
+                ->description('How customers can pay invoices, from a payment link or their portal. New invoices start with these options; each invoice can then be changed on its own.')
+                ->schema([
+                    Toggle::make('booking_settings.partial_payments')->label('Partial payments')
+                        ->info('Customers can pay part of what is owed now and the rest later.'),
+                    Toggle::make('booking_settings.allow_full_payment')->label('Full payment')
+                        ->info('Offer the full amount before anything is paid. Once part is paid it is always offered.'),
+                    TextInput::make('booking_settings.deposit_percent')
+                        ->label('Minimum payment')
+                        ->numeric()->integer()->minValue(1)->maxValue(100)->required()
+                        ->suffix('%')
+                        ->info('The smallest share of the balance a customer can pay. It is always offered.'),
+                    TagsInput::make('booking_settings.payment_options')
+                        ->label('Payment options offered (%)')
+                        ->placeholder('Add a percentage')
+                        ->nestedRecursiveRules(['integer', 'min:1', 'max:100'])
+                        ->info('Percentages of the balance. Those below the minimum are not shown.'),
+                    Textarea::make('booking_settings.refund_policy')
+                        ->label('Refund policy')
+                        ->rows(4)
+                        ->maxLength(2000)
+                        ->info('Shown to customers on the booking pages and the payment page.')
                         ->columnSpanFull(),
                 ])
                 ->columns(2),
@@ -194,6 +217,39 @@ class WebsiteSettings extends Page
         ])->statePath('data')->columns(1);
     }
 
+    /**
+     * Spreads each stored phone ({dial_code, number}) over the two fields PhoneInput binds to.
+     *
+     * @param  array<string, mixed>  $settings
+     * @return array<string, mixed>
+     */
+    private function contactFormState(array $settings): array
+    {
+        foreach (['phone', 'whatsapp'] as $key) {
+            $settings["{$key}_dial_code"] = $settings[$key]['dial_code'] ?? null;
+            $settings["{$key}_number"] = $settings[$key]['number'] ?? null;
+            unset($settings[$key]);
+        }
+
+        return $settings;
+    }
+
+    /**
+     * The reverse of contactFormState(); PublicLeadPage normalises the numbers on save.
+     *
+     * @param  array<string, mixed>  $state
+     * @return array<string, mixed>
+     */
+    private function contactSettings(array $state): array
+    {
+        foreach (['phone', 'whatsapp'] as $key) {
+            $state[$key] = ['dial_code' => $state["{$key}_dial_code"] ?? null, 'number' => $state["{$key}_number"] ?? null];
+            unset($state["{$key}_dial_code"], $state["{$key}_number"]);
+        }
+
+        return $state;
+    }
+
     public function save(): void
     {
         $data = $this->form->getState();
@@ -202,12 +258,16 @@ class WebsiteSettings extends Page
         $page->fill([
             'is_active' => (bool) $data['is_active'],
             'theme' => $data['theme'],
-            'contact_settings' => $data['contact_settings'],
+            'contact_settings' => $this->contactSettings($data['contact_settings']),
             'booking_settings' => [
                 'trip_booking' => (bool) ($data['booking_settings']['trip_booking'] ?? false),
                 'group_joining' => (bool) ($data['booking_settings']['group_joining'] ?? false),
                 'gift_vouchers' => (bool) ($data['booking_settings']['gift_vouchers'] ?? false),
                 'deposit_percent' => (int) ($data['booking_settings']['deposit_percent'] ?? PublicLeadPage::BOOKING_DEFAULTS['deposit_percent']),
+                'payment_options' => array_values(array_map('intval', $data['booking_settings']['payment_options'] ?? [])),
+                'partial_payments' => (bool) ($data['booking_settings']['partial_payments'] ?? false),
+                'allow_full_payment' => (bool) ($data['booking_settings']['allow_full_payment'] ?? false),
+                'refund_policy' => trim((string) ($data['booking_settings']['refund_policy'] ?? '')),
             ],
             'custom_domain' => filled($data['custom_domain']) ? $data['custom_domain'] : null,
         ]);

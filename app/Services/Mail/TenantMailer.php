@@ -2,10 +2,17 @@
 
 namespace App\Services\Mail;
 
+use App\Models\CommunicationLog;
+use App\Models\EmailCampaignRecipient;
 use App\Models\PlatformMailSetting;
 use App\Models\TenantMailSetting;
+use App\Notifications\ResentEmail;
+use App\Services\Subscriptions;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification as NotificationFacade;
 use Throwable;
 
 /**
@@ -28,7 +35,71 @@ use Throwable;
  */
 class TenantMailer
 {
-    public function send(?int $tenantId, object $notifiable, Notification $notification): bool
+    /**
+     * Sends and records the email in the communication log. `$related` is what the email was about.
+     */
+    public function send(?int $tenantId, object $notifiable, Notification $notification, ?Model $related = null): bool
+    {
+        $logger = app(CommunicationLogger::class);
+        $logger->begin();
+
+        $error = $this->deliver($tenantId, $notifiable, $notification);
+        $logger->record($tenantId, $notifiable, $notification, $error, $related);
+
+        return $error === null;
+    }
+
+    /**
+     * Sends a failed email from the log again, updating that entry. Returns false when it can't be
+     * resent (no stored content, the recipient unsubscribed since) or fails again.
+     */
+    public function resend(CommunicationLog $log): bool
+    {
+        if (! $log->isResendable()) {
+            return false;
+        }
+
+        if ($log->type === CommunicationLog::TYPE_CAMPAIGN && app(Subscriptions::class)->isSuppressed($log->tenant_id, $log->recipient_email)) {
+            return false;
+        }
+
+        // Claimed first, so two clicks can't send it twice.
+        $claimed = CommunicationLog::query()
+            ->whereKey($log->getKey())
+            ->where('status', CommunicationLog::STATUS_FAILED)
+            ->update(['status' => CommunicationLog::STATUS_SENDING]);
+
+        if ($claimed === 0) {
+            return false;
+        }
+
+        $error = $this->deliver($log->tenant_id, NotificationFacade::route('mail', $log->recipient_email), new ResentEmail((string) $log->subject, (string) $log->body_html));
+
+        DB::transaction(function () use ($log, $error): void {
+            $log->forceFill([...app(CommunicationLogger::class)->outcome($error), 'attempts' => $log->attempts + 1])->save();
+
+            if ($error === null) {
+                $this->markRelatedSent($log->related);
+            }
+        });
+
+        return $error === null;
+    }
+
+    private function markRelatedSent(?Model $related): void
+    {
+        if ($related instanceof EmailCampaignRecipient && $related->status === 'failed') {
+            $related->update(['status' => 'sent', 'sent_at' => now()]);
+            $related->campaign()->increment('sent_count');
+            $related->campaign()->decrement('failed_count');
+        }
+
+        if ($related !== null && $related->getAttribute('review_token') !== null && $related->getAttribute('review_requested_at') === null) {
+            $related->forceFill(['review_requested_at' => now()])->saveQuietly();
+        }
+    }
+
+    private function deliver(?int $tenantId, object $notifiable, Notification $notification): ?Throwable
     {
         $original = ['mail.default' => config('mail.default'), 'mail.from' => config('mail.from')];
         $configured = $this->configureMailerFor($tenantId);
@@ -36,7 +107,7 @@ class TenantMailer
         try {
             $notifiable->notify($notification);
 
-            return true;
+            return null;
         } catch (Throwable $e) {
             Log::error('Outbound mail failed to send.', [
                 'tenant_id' => $tenantId,
@@ -45,7 +116,7 @@ class TenantMailer
                 'message' => $e->getMessage(),
             ]);
 
-            return false;
+            return $e;
         } finally {
             if ($configured) {
                 config($original);

@@ -4,6 +4,7 @@ namespace App\Filament\Portal\Resources;
 
 use App\Filament\Portal\Resources\InvoiceResource\Pages;
 use App\Models\Invoice;
+use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Infolists\Components\ViewEntry;
 use Filament\Resources\Resource;
@@ -62,9 +63,10 @@ class InvoiceResource extends Resource
                     ->badge()
                     ->color(fn (?string $state): string => $state === 'gift_voucher_purchase' ? 'warning' : 'gray')
                     ->formatStateUsing(fn (?string $state): string => $state === 'gift_voucher_purchase' ? 'Gift voucher' : 'Standard'),
-                TextColumn::make('booking.trip_name')->label('Booking')->placeholder('—'),
+                TextColumn::make('booking.trip_name')->label('Booking')->placeholder('—')
+                    ->description(fn (Invoice $record): ?string => $record->booking?->booking_number),
                 TextColumn::make('created_at')->label('Date')->date()->sortable(),
-                TextColumn::make('total')->label('Amount')->money(fn (Invoice $record): string => $record->currency, divideBy: 100)->sortable(),
+                TextColumn::make('total')->label('Amount')->currencyAmount(fn (Invoice $record): string => $record->currency)->sortable(),
                 TextColumn::make('mode')
                     ->label('Mode')
                     ->state(fn (Invoice $record): ?string => $record->latestPaymentMethod())
@@ -72,13 +74,7 @@ class InvoiceResource extends Resource
                     ->badge()
                     ->color('gray'),
                 TextColumn::make('status')->badge()
-                    ->color(fn (string $state): string => match ($state) {
-                        'paid' => 'success',
-                        'overdue' => 'danger',
-                        'partially_paid' => 'warning',
-                        'cancelled' => 'gray',
-                        default => 'info',
-                    }),
+                    ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('due_date')->date()->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])

@@ -3,27 +3,29 @@
 namespace App\Services;
 
 use App\Models\BookingWaitlist;
+use App\Models\Country;
 use App\Models\Customer;
 use App\Models\FixedDeparture;
 use App\Models\Lead;
 use App\Models\Package;
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Turns unauthenticated public API submissions (inquiry form, departure waitlist) into CRM records
- * for the current tenant. Contact details are matched to an existing customer by email, but an
- * existing customer's profile is never overwritten from a public request — whatever was submitted
- * is kept verbatim in the lead's notes for staff to review instead.
+ * for the current tenant. These create a lead only, never a customer account: the lead keeps the
+ * submitted contact details and is linked to an existing customer when the email matches (without
+ * touching that customer's profile). An account is created when the lead becomes a booking.
+ * resolveCustomer() is for real purchases (online booking, gift vouchers).
  */
 class PublicInquiry
 {
     public const ORIGIN = 'public_website';
 
     /**
-     * @param  array{name: string, email: string, phone?: ?string, package_slug?: ?string, destination?: ?string, trip_type?: ?string, pax_count?: ?int, budget_range?: ?string, travel_date?: ?string, message?: ?string}  $data
+     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string, package_slug?: ?string, source?: ?string, destination?: ?string, trip_type?: ?string, pax_count?: ?int, budget_range?: ?string, travel_date?: ?string, message?: ?string, country?: ?string, custom_fields?: ?array<int, array{question?: ?string, answer?: ?string}>}  $data
      */
     public function submitInquiry(array $data): Lead
     {
@@ -32,24 +34,39 @@ class PublicInquiry
                 ? null
                 : $this->publicPackages()->where('slug', $data['package_slug'])->first();
 
-            if (! empty($data['package_slug']) && $package === null) {
-                throw ValidationException::withMessages(['package_slug' => 'The selected package is not available.']);
-            }
+            $requestedPackage = $package === null && ! empty($data['package_slug']) ? $data['package_slug'] : null;
 
-            return Lead::query()->create([
-                'customer_id' => $this->resolveCustomer($data)->id,
+            $country = empty($data['country'])
+                ? null
+                : Country::query()->where('iso2', strtoupper($data['country']))->first();
+
+            $customFields = collect($data['custom_fields'] ?? [])
+                ->map(fn (array $field): array => ['question' => $field['question'] ?? null, 'answer' => $field['answer'] ?? null])
+                ->reject(fn (array $field): bool => blank($field['question']) && blank($field['answer']))
+                ->values()
+                ->map(fn (array $field, int $index): array => [...$field, 'sort_order' => $index + 1])
+                ->all();
+
+            $lead = Lead::query()->create([
+                ...$this->contactAttributes($data),
+                'country_id' => $country?->id,
                 'origin' => self::ORIGIN,
-                'source' => 'Inquiry form',
-                'destination' => $data['destination'] ?? $package?->name,
+                'source' => $data['source'] ?? 'Inquiry form',
+                'destination' => $data['destination'] ?? $package?->name ?? $requestedPackage,
                 'trip_type' => $data['trip_type'] ?? null,
                 'pax_count' => $data['pax_count'] ?? 1,
                 'budget_range' => $data['budget_range'] ?? null,
                 'status' => 'new',
                 'notes' => $this->notes($data, array_filter([
-                    'Package' => $package ? "{$package->name} ({$package->package_code})" : null,
+                    'Package' => $package ? "{$package->name} ({$package->package_code})" : $requestedPackage,
                     'Preferred travel date' => $data['travel_date'] ?? null,
+                    'Country' => $country?->name,
                 ])),
             ]);
+
+            $lead->customFields()->createMany($customFields);
+
+            return $lead;
         });
     }
 
@@ -58,7 +75,7 @@ class PublicInquiry
      * departure row is locked for the duration so capacity and the next waitlist position are
      * read consistently against concurrent bookings/waitlist joins.
      *
-     * @param  array{name: string, email: string, phone?: ?string, pax_count?: ?int, message?: ?string}  $data
+     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string, pax_count?: ?int, message?: ?string}  $data
      */
     public function joinWaitlist(int $departureId, array $data): BookingWaitlist
     {
@@ -77,12 +94,14 @@ class PublicInquiry
                 ]);
             }
 
-            $customer = $this->resolveCustomer($data);
+            $email = Lead::normaliseEmail($data['email']);
 
             $existingEntry = BookingWaitlist::query()
                 ->where('fixed_departure_id', $departure->id)
-                ->where('customer_id', $customer->id)
                 ->where('status', 'waiting')
+                ->where(fn (Builder $query): Builder => $query
+                    ->whereHas('lead', fn (Builder $query): Builder => $query->where('email', $email))
+                    ->orWhereHas('customer', fn (Builder $query): Builder => $query->where('email', $email)))
                 ->first();
 
             if ($existingEntry !== null) {
@@ -92,7 +111,7 @@ class PublicInquiry
             $package = $departure->package;
 
             $lead = Lead::query()->create([
-                'customer_id' => $customer->id,
+                ...$this->contactAttributes($data),
                 'origin' => self::ORIGIN,
                 'source' => 'Departure waitlist',
                 'destination' => $package->name,
@@ -105,13 +124,29 @@ class PublicInquiry
 
             return BookingWaitlist::query()->create([
                 'fixed_departure_id' => $departure->id,
-                'customer_id' => $customer->id,
+                'customer_id' => $lead->customer_id,
                 'lead_id' => $lead->id,
                 'pax_requested' => $paxRequested,
                 'position' => (int) $departure->waitlistEntries()->max('position') + 1,
                 'status' => 'waiting',
             ]);
         });
+    }
+
+    /**
+     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string}  $data
+     * @return array{full_name: string, email: string, mobile_dial_code: ?string, mobile_number: ?string}
+     */
+    private function contactAttributes(array $data): array
+    {
+        $mobile = PhoneNumber::from($data['mobile_dial_code'] ?? null, $data['mobile_number'] ?? null);
+
+        return [
+            'full_name' => $data['full_name'],
+            'email' => $data['email'],
+            'mobile_dial_code' => $mobile?->dialCode,
+            'mobile_number' => $mobile?->number,
+        ];
     }
 
     /**
@@ -134,16 +169,18 @@ class PublicInquiry
     {
         return FixedDeparture::query()
             ->whereIn('status', ['open', 'full'])
-            ->whereDate('start_date', '>=', today())
+            ->whereDate('start_date', '>', BookingSchedule::today())
             ->whereIn('package_id', $this->publicPackages()->select('id'));
     }
 
     /**
-     * @param  array{name: string, email: string, phone?: ?string}  $data
+     * A new customer takes the submitted country of residence; an existing one is left untouched.
+     *
+     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string}  $data
      */
-    public function resolveCustomer(array $data): Customer
+    public function resolveCustomer(array $data, ?Country $country = null): Customer
     {
-        $email = Str::lower(trim($data['email']));
+        $email = Customer::normaliseEmail($data['email']);
 
         $customer = Customer::query()->whereRaw('lower(email) = ?', [$email])->first();
 
@@ -151,28 +188,33 @@ class PublicInquiry
             return $customer;
         }
 
-        $phone = $data['phone'] ?? null;
-        $phoneIsTaken = $phone !== null && Customer::query()->where('phone', $phone)->exists();
+        $mobile = PhoneNumber::from($data['mobile_dial_code'] ?? null, $data['mobile_number'] ?? null);
+        $mobileIsTaken = $mobile !== null && Customer::query()
+            ->where('mobile_dial_code', $mobile->dialCode)
+            ->where('mobile_number', $mobile->number)
+            ->exists();
 
         return Customer::query()->create([
-            'name' => $data['name'],
+            'full_name' => $data['full_name'],
             'email' => $email,
-            'phone' => $phoneIsTaken ? null : $phone,
+            'mobile_dial_code' => $mobileIsTaken ? null : $mobile?->dialCode,
+            'mobile_number' => $mobileIsTaken ? null : $mobile?->number,
             'type' => 'individual',
+            'country_of_residence_id' => $country?->id,
         ]);
     }
 
     /**
-     * @param  array{name: string, email: string, phone?: ?string, message?: ?string}  $data
+     * @param  array{full_name: string, email: string, mobile_dial_code?: ?string, mobile_number?: ?string, message?: ?string}  $data
      * @param  array<string, string>  $extra
      */
     private function notes(array $data, array $extra): string
     {
         $lines = collect([
             'Submitted via public website',
-            'Name' => $data['name'],
+            'Name' => $data['full_name'],
             'Email' => $data['email'],
-            'Phone' => $data['phone'] ?? null,
+            'Phone' => PhoneNumber::from($data['mobile_dial_code'] ?? null, $data['mobile_number'] ?? null)?->format(),
             ...$extra,
         ])
             ->filter()

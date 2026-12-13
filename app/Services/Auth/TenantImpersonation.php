@@ -20,7 +20,8 @@ use InvalidArgumentException;
  * it issues a single-use token (cache, 60 seconds) behind a temporary signed URL on the agency
  * subdomain, which logs the staff member in there. The impersonating admin is kept in the session
  * so the staff panel shows a banner with "End impersonation". Start and end are both written to
- * the audit log, caused by the Super Admin and performed on the staff account.
+ * the audit log twice: in the tenant's (performed on the staff account) and in the platform's
+ * (performed on the tenant), both caused by the Super Admin.
  */
 class TenantImpersonation
 {
@@ -79,6 +80,8 @@ class TenantImpersonation
             ->withProperties(['staff_email' => $staff->email])
             ->log("Platform admin {$admin->name} started impersonating {$staff->name}");
 
+        $this->logForPlatform($admin, $agency, 'impersonation_started', "Started impersonating {$staff->name} of {$agency->name}");
+
         Auth::guard('tenant')->login($staff);
         $request->session()->regenerate();
         $request->session()->put(self::SESSION_KEY, ['id' => $admin->getKey(), 'name' => $admin->name]);
@@ -121,9 +124,27 @@ class TenantImpersonation
                 ->event('impersonation_ended')
                 ->withProperties(['staff_email' => $staff->email])
                 ->log("Platform admin {$impersonator['name']} stopped impersonating {$staff->name}");
+
+            $agency = Tenant::query()->find($staff->tenant_id);
+
+            if ($agency !== null) {
+                $this->logForPlatform($admin, $agency, 'impersonation_ended', "Stopped impersonating {$staff->name} of {$agency->name}");
+            }
         }
 
         return true;
+    }
+
+    /**
+     * The platform's own copy of an impersonation event (the other one belongs to the tenant).
+     */
+    private function logForPlatform(?SuperAdmin $admin, Tenant $agency, string $event, string $description): void
+    {
+        activity('platform')
+            ->causedBy($admin)
+            ->performedOn($agency)
+            ->event($event)
+            ->log($description);
     }
 
     private function cacheKey(string $token): string

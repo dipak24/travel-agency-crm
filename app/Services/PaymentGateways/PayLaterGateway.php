@@ -38,7 +38,7 @@ class PayLaterGateway implements PaymentGateway
         return (bool) $this->settingsFor($invoice)?->enabled;
     }
 
-    public function startCheckout(Invoice $invoice, int $amount, string $returnUrl): string
+    public function startCheckout(Invoice $invoice, int $amount, string $returnUrl, int $bankCharge = 0): string
     {
         return $returnUrl;
     }

@@ -1,19 +1,15 @@
 <?php
 
 use App\Filament\Portal\Resources\BookingResource\Pages\ListBookings;
-use App\Filament\Portal\Resources\BookingResource\Pages\ViewBooking;
 use App\Models\Booking;
 use App\Models\BookingIncludeExclude;
 use App\Models\BookingTraveler;
 use App\Models\Customer;
 use App\Models\Tenant;
-use App\Models\TenantUser;
 use App\Support\TenantContext;
-use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
-use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
@@ -100,37 +96,6 @@ test('a customer can view their booking itinerary, include/exclude list, and tra
         ->assertSee('Arrival in Kathmandu')
         ->assertSee('Airport transfer')
         ->assertSee('Asha Traveler');
-});
-
-test('a customer can leave a note for staff, and staff can see it read-only on the booking edit page', function () {
-    $tenant = bookingsTenant('Northwind Travel', 'northwind-travel');
-    $this->seed();
-
-    app(TenantContext::class)->set($tenant);
-    $customer = Customer::factory()->create(['password' => 'secret-password']);
-    $booking = Booking::query()->create(['customer_id' => $customer->id, 'trip_name' => 'Everest Base Camp']);
-
-    Filament::setCurrentPanel('portal');
-
-    // The Livewire/Filament version combo here can't reliably drive a mounted
-    // action's own form fields from a test (see .ai/rules/feature.md) — so
-    // this confirms the action is actually wired up and reachable for the
-    // customer on their own booking, and separately exercises the same
-    // update the action's closure performs plus its read-only staff-side
-    // display, rather than clicking through the modal itself.
-    Livewire::actingAs($customer, 'customer')->test(ViewBooking::class, ['record' => $booking->getRouteKey()])
-        ->assertActionExists(TestAction::make('editNote')->schemaComponent('note'));
-
-    $booking->update(['customer_notes' => 'Please book a window seat.']);
-
-    $owner = TenantUser::factory()->create();
-    $ownerRole = Role::query()->where('name', 'Tenant Owner')->where('guard_name', 'tenant')->where('team_id', $tenant->id)->firstOrFail();
-    $owner->assignRole($ownerRole);
-
-    $this->actingAsStaff($owner)
-        ->get("/tenant/bookings/{$booking->id}/edit")
-        ->assertOk()
-        ->assertSee('Please book a window seat.');
 });
 
 test('an include/exclude item is tenant-isolated and snapshots its title/description', function () {

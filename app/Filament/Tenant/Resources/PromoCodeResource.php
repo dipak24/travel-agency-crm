@@ -5,6 +5,7 @@ namespace App\Filament\Tenant\Resources;
 use App\Filament\Concerns\RequiresPlanFeature;
 use App\Filament\Tenant\Resources\PromoCodeResource\Pages;
 use App\Models\PromoCode;
+use App\Support\DisplayCurrency;
 use App\Support\Money;
 use App\Support\PlanFeatures;
 use App\Support\TenantContext;
@@ -48,7 +49,7 @@ class PromoCodeResource extends Resource
                 ->minLength(6)
                 ->maxLength(12)
                 ->regex('/^[A-Za-z0-9]+$/')
-                ->helperText('6-12 characters, letters and numbers only. Always stored in capitals.')
+                ->info('6-12 characters, letters and numbers only. Always stored in capitals.')
                 ->validationMessages([
                     'regex' => 'Only letters (A-Z) and numbers (0-9) are allowed.',
                 ])
@@ -75,8 +76,9 @@ class PromoCodeResource extends Resource
                 ->live(),
             TextInput::make('discount_value')
                 ->label(fn (Get $get): string => $get('discount_type') === 'percent' ? 'Discount (%)' : 'Discount amount')
+                ->prefix(fn (Get $get): ?string => $get('discount_type') === 'flat' ? DisplayCurrency::current() : null)
                 ->suffix(fn (Get $get): ?string => $get('discount_type') === 'percent' ? '%' : null)
-                ->helperText(fn (Get $get): ?string => $get('discount_type') === 'flat'
+                ->info(fn (Get $get): ?string => $get('discount_type') === 'flat'
                     ? 'Enter the amount in normal currency units, e.g. 25.00 — not minor units.'
                     : null)
                 ->numeric()
@@ -93,7 +95,7 @@ class PromoCodeResource extends Resource
                 ->dehydrateStateUsing(fn ($state, Get $get) => $get('discount_type') === 'flat'
                     ? Money::toCents($state)
                     : (int) $state),
-            TextInput::make('usage_limit')->numeric()->integer()->minValue(1)->helperText('Leave blank for unlimited uses.'),
+            TextInput::make('usage_limit')->numeric()->integer()->minValue(1)->info('Leave blank for unlimited uses.'),
             TextInput::make('used_count')->numeric()->integer()->minValue(0)->disabled()->dehydrated(false)->hiddenOn('create'),
             DateTimePicker::make('valid_from')
                 ->native(false)
@@ -115,7 +117,7 @@ class PromoCodeResource extends Resource
                 ->multiple()
                 ->searchable()
                 ->preload()
-                ->helperText('Leave empty to apply this code globally, to every package. Select one or more packages to restrict it to only those.'),
+                ->info('Leave empty to apply this code globally, to every package. Select one or more packages to restrict it to only those.'),
             Toggle::make('is_active')->default(true),
         ])->columns(2);
     }

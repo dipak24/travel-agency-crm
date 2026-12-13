@@ -131,9 +131,9 @@ test('the invoice view breaks the total down into an order summary with discount
     Livewire::actingAs($customer, 'customer')
         ->test(ViewInvoice::class, ['record' => $invoice->getRouteKey()])
         ->assertSeeText('Order summary')
-        ->assertSeeText('$1,000.00') // subtotal
-        ->assertSeeText('$950.00') // total after the $100 discount
-        ->assertSeeText('$750.00'); // balance due after the $200 gift voucher credit
+        ->assertSeeText('USD 1,000.00') // subtotal
+        ->assertSeeText('USD 950.00') // total after the $100 discount
+        ->assertSeeText('USD 750.00'); // balance due after the $200 gift voucher credit
 });
 
 test('applying a valid percent promo code discounts the invoice total and is blocked from reuse on the same invoice', function () {

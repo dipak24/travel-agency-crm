@@ -29,7 +29,7 @@ enum BookingType: string implements HasColor, HasDescription, HasLabel
     {
         return match ($this) {
             self::FixedGroup => 'Joins a scheduled departure; takes seats and earns group discounts.',
-            self::PrivateGroup => 'Own dates for a private group; earns group discounts.',
+            self::PrivateGroup => 'Own dates for a private group; earns group discounts. Package optional.',
             self::Individual => 'Own dates; no group discount. Package optional for custom trips.',
         };
     }
@@ -55,6 +55,6 @@ enum BookingType: string implements HasColor, HasDescription, HasLabel
 
     public function requiresPackage(): bool
     {
-        return $this !== self::Individual;
+        return $this === self::FixedGroup;
     }
 }

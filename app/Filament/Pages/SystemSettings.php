@@ -85,11 +85,10 @@ class SystemSettings extends Page
                 ->description('While on, the staff panel, customer portal, payment pages and public API show a maintenance notice. This admin panel and payment webhooks keep working.')
                 ->schema([
                     Toggle::make('maintenance_mode')->label('Maintenance mode on')->live(),
-                    Textarea::make('maintenance_message')
+                    Textarea::make('maintenance_message')->limit(500)
                         ->label('Message shown to staff and customers')
                         ->placeholder('We are carrying out scheduled maintenance and will be back shortly.')
-                        ->rows(3)
-                        ->maxLength(1000),
+                        ->rows(3),
                 ]),
         ])->statePath('data')->columns(1);
     }

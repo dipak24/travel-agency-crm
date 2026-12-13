@@ -20,6 +20,16 @@ class BookingAddon extends Model
 
     protected static function booted(): void
     {
+        // Deciding the add-on anywhere (e.g. in the booking's Add-ons tab) settles its request.
+        static::updated(function (self $addon): void {
+            if ($addon->wasChanged('status') && $addon->status !== 'requested') {
+                BookingMessage::query()
+                    ->where('booking_addon_id', $addon->getKey())
+                    ->whereIn('status', ['pending', 'reviewed'])
+                    ->update(['status' => in_array($addon->status, self::BILLABLE_STATUSES, true) ? 'approved' : 'rejected']);
+            }
+        });
+
         static::creating(function (self $addon): void {
             if (blank($addon->name) && $addon->service_id !== null) {
                 $addon->name = (string) Service::query()->whereKey($addon->service_id)->value('name');

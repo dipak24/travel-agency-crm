@@ -1,13 +1,13 @@
 <?php
 
 use App\Filament\Tenant\Resources\BookingResource\Pages\EditBooking;
-use App\Filament\Tenant\Resources\BookingResource\RelationManagers\PaymentsRelationManager as BookingPaymentsRelationManager;
 use App\Filament\Tenant\Resources\InvoiceResource\Pages\CreateInvoice;
 use App\Filament\Tenant\Resources\InvoiceResource\Pages\EditInvoice;
 use App\Filament\Tenant\Resources\InvoiceResource\Pages\ListInvoices;
 use App\Filament\Tenant\Resources\InvoiceResource\RelationManagers\ItemsRelationManager;
 use App\Filament\Tenant\Resources\PaymentResource\Pages\CreatePayment;
 use App\Models\Booking;
+use App\Models\Country;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -16,6 +16,7 @@ use App\Models\TenantUser;
 use App\Notifications\InvoiceEmailed;
 use App\Policies\InvoicePolicy;
 use App\Policies\PaymentPolicy;
+use App\Services\BookingInvoicing;
 use App\Services\InvoicePdf;
 use App\Services\Mail\TenantMailer;
 use App\Support\TenantContext;
@@ -281,7 +282,7 @@ test('the invoice PDF is branded with the agency and lists the lines and transac
     $tenant->update(['primary_color' => '#0055aa', 'address' => 'Thamel, Kathmandu', 'billing_email' => 'billing@northwind.test']);
     app(TenantContext::class)->set($tenant);
 
-    $customer = Customer::factory()->create(['name' => 'Royal Holidays']);
+    $customer = Customer::factory()->create(['full_name' => 'Royal Holidays']);
     $invoice = Invoice::query()->create([
         'customer_id' => $customer->id, 'amount' => 111700, 'total' => 111700, 'currency' => 'NPR', 'status' => 'partially_paid',
     ]);
@@ -301,6 +302,21 @@ test('the invoice PDF is branded with the agency and lists the lines and transac
         ->toContain('PayPal')
         ->toContain('NPR 617.00')
         ->toContain('Partially paid');
+});
+
+test('the invoice PDF leaves out zero rows and an empty transaction list', function () {
+    app(TenantContext::class)->set(billingTenant('Northwind Travel', 'northwind-travel'));
+    $invoice = Invoice::query()->create([
+        'customer_id' => Customer::factory()->create()->id, 'amount' => 1000, 'total' => 1000, 'currency' => 'USD', 'status' => 'issued',
+    ]);
+    $render = fn (): string => app(InvoicePdf::class)->forInvoice($invoice->fresh())->getDomPDF()->getDom()->saveHTML();
+
+    expect($render())->not->toContain('Sub Total', 'Credit/Discount', 'Tax', 'Transactions');
+
+    $invoice->update(['discount' => 100, 'total' => 900]);
+    $invoice->payments()->create(['amount' => 500, 'currency' => 'USD', 'method' => 'cash', 'type' => 'installment', 'status' => 'completed']);
+
+    expect($render())->toContain('Sub Total', 'Credit/Discount', 'Transactions', 'Balance');
 });
 
 test('a staff member cannot open another agency\'s invoice PDF', function () {
@@ -421,9 +437,10 @@ test('a tenant staff member can create a new guest customer inline while invoici
     Livewire::actingAs($owner, 'tenant')->test(CreateInvoice::class)
         ->set('data.booking_id', $booking->id)
         ->mountAction(TestAction::make('createOption')->schemaComponent('customer_id'))
-        ->set('mountedActions.0.data.name', 'Walk-in Guest')
+        ->set('mountedActions.0.data.full_name', 'Walk-in Guest')
+        ->set('mountedActions.0.data.nationality_id', Country::query()->where('phone_code', '+1')->value('id') ?? Country::factory()->create(['phone_code' => '+1'])->id)
         ->set('mountedActions.0.data.email', 'guest@example.test')
-        ->set('mountedActions.0.data.phone', '555-0100')
+        ->set('mountedActions.0.data.mobile_number', '555-0100')
         ->set('mountedActions.0.data.type', 'individual')
         ->callMountedAction()
         ->assertHasNoFormErrors();
@@ -587,10 +604,10 @@ test('a booking surfaces payments across all of its invoices via its nested rela
 
     Filament::setCurrentPanel('tenant');
 
-    Livewire::actingAs($owner, 'tenant')->test(BookingPaymentsRelationManager::class, [
-        'ownerRecord' => $booking,
-        'pageClass' => EditBooking::class,
-    ])
+    Livewire::actingAs($owner, 'tenant')->test(EditBooking::class, ['record' => $booking->getRouteKey()])
         ->assertOk()
-        ->assertCanSeeTableRecords($booking->payments);
+        ->assertSee($invoice->invoice_no)
+        ->assertSee('Partially Paid');
+
+    expect(app(BookingInvoicing::class)->paymentSummary($booking))->toMatchArray(['due' => 5000, 'paid' => 2000, 'balance' => 3000, 'status' => 'Partially paid']);
 });

@@ -17,6 +17,7 @@ use App\Models\PublicLeadPage;
 use App\Models\Service;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
+use App\Models\TenantPaymentGateway;
 use App\Models\TenantSubscription;
 use App\Services\BookingInvoicing;
 use App\Services\PublicBooking;
@@ -52,9 +53,10 @@ function publishSite(Tenant $tenant, array $bookingSettings = []): PublicLeadPag
  */
 function travellerForm(array $overrides = []): array
 {
-    $countryId = Country::query()->value('id') ?? Country::factory()->create()->id;
+    $countryId = Country::query()->value('id') ?? Country::factory()->create(['phone_code' => '+977'])->id;
+    Country::query()->where('phone_code', '+977')->exists() || Country::factory()->create(['phone_code' => '+977']);
 
-    return ['name' => 'Asha Gurung', 'email' => 'asha@example.com', 'phone' => '+9779800000001', 'country_id' => $countryId, 'terms' => '1', ...$overrides];
+    return ['full_name' => 'Asha Gurung', 'email' => 'asha@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000001', 'country_id' => $countryId, 'terms' => '1', ...$overrides];
 }
 
 test('the public pages are hidden until the website is published and each page is switched on', function () {
@@ -176,8 +178,8 @@ test('the departures widget is off while group joining is switched off', functio
     $this->getJson(portalUrl($this->tenant, '/widget/departures'))->assertNotFound();
 });
 
-test('booking a trip online creates a pending booking with the extras, and a deposit invoice to pay without login', function () {
-    publishSite($this->tenant, ['deposit_percent' => 20]);
+test('booking a trip online creates a pending booking with the extras, and an invoice for the whole trip to pay without login', function () {
+    publishSite($this->tenant);
 
     $response = $this->post(portalUrl($this->tenant, '/book/EBC-10'), travellerForm([
         'pax_count' => 2,
@@ -195,7 +197,7 @@ test('booking a trip online creates a pending booking with the extras, and a dep
         ->and($booking->customer->email)->toBe('asha@example.com')
         ->and($booking->total_amount)->toBe(200000 + 20000 + 80000)
         ->and($booking->addons()->sole()->quantity)->toBe(2)
-        ->and($invoice->total)->toBe(60000)
+        ->and($invoice->total)->toBe(300000)
         ->and($invoice->status)->toBe('issued');
 
     $location = $response->assertRedirect()->headers->get('Location');
@@ -203,35 +205,38 @@ test('booking a trip online creates a pending booking with the extras, and a dep
         ->and(Request::create($location)->hasValidSignature())->toBeTrue();
 });
 
-test('a promo code comes off the trip total and a gift voucher pays towards the deposit', function () {
-    publishSite($this->tenant, ['deposit_percent' => 20]);
+test('a promo code comes off the trip total and a gift voucher pays towards the invoice', function () {
+    publishSite($this->tenant);
     $promo = PromoCode::query()->create(['code' => 'SAVE10', 'discount_type' => 'percent', 'discount_value' => 10, 'is_active' => true]);
     $promo->packages()->attach($this->package);
     $voucher = GiftVoucher::query()->create(['code' => 'GV-50', 'value' => 5000, 'currency' => 'USD', 'status' => 'unredeemed']);
     $startDate = now()->addMonth()->toDateString();
 
     $this->post(portalUrl($this->tenant, '/book/EBC-10'), travellerForm([
-        'pax_count' => 1, 'start_date' => $startDate, 'arrival_date' => $startDate,
+        'pax_count' => 1, 'start_date' => $startDate, 'arrival_date' => $arrivalDate = now()->addWeeks(2)->toDateString(),
         'promo_code' => 'save10', 'gift_voucher' => 'gv-50',
-        'city' => 'Pokhara', 'address' => 'Lakeside 6', 'emergency_contact_name' => 'Ram Gurung', 'emergency_contact_phone' => '+9779800000009',
+        'city' => 'Pokhara', 'address' => 'Lakeside 6', 'emergency_contact_full_name' => 'Ram Gurung', 'emergency_contact_mobile_dial_code' => '+977', 'emergency_contact_mobile_number' => '9800000009',
         'notes' => 'Vegetarian',
     ]))->assertRedirect();
 
     $booking = Booking::query()->sole();
     $invoice = Invoice::query()->sole();
 
-    // 1000 − 10% promo = 900; 20% deposit = 180, of which the 50 voucher is already paid.
+    // 1000 − 10% promo = 900, of which the 50 voucher is already paid.
     expect($booking->total_amount)->toBe(90000)
-        ->and($booking->manual_adjustment)->toBe(-10000)
-        ->and($booking->manual_adjustment_reason)->toBe('Promo code SAVE10')
-        ->and($booking->customer_notes)->toBe("Arrival date: {$startDate}\n\nVegetarian")
-        ->and($invoice->total)->toBe(18000)
-        ->and($invoice->balanceDue())->toBe(13000)
+        ->and($booking->promo_code)->toBe('SAVE10')
+        ->and($booking->promo_discount_amount)->toBe(10000)
+        ->and($booking->arrival_date->toDateString())->toBe($arrivalDate)
+        ->and($booking->messages()->sole()->only(['sender_type', 'body']))->toBe(['sender_type' => 'customer', 'body' => 'Vegetarian'])
+        ->and($invoice->total)->toBe(90000)
+        ->and($invoice->balanceDue())->toBe(85000)
         ->and($invoice->status)->toBe('partially_paid')
         ->and($promo->refresh()->used_count)->toBe(1)
         ->and($voucher->refresh()->status)->toBe('redeemed')
-        ->and($booking->customer->only(['address', 'emergency_contact_name', 'country_of_residence_id']))
-        ->toBe(['address' => 'Lakeside 6, Pokhara', 'emergency_contact_name' => 'Ram Gurung', 'country_of_residence_id' => Country::query()->value('id')]);
+        ->and($booking->customer->only(['address', 'country_of_residence_id']))
+        ->toBe(['address' => 'Lakeside 6, Pokhara', 'country_of_residence_id' => Country::query()->value('id')])
+        ->and($booking->customer->emergencyContacts()->sole()->only(['full_name', 'mobile_number', 'is_primary']))
+        ->toBe(['full_name' => 'Ram Gurung', 'mobile_number' => '9800000009', 'is_primary' => true]);
 });
 
 test('an unusable promo code or someone else\'s gift voucher stops the booking', function () {
@@ -320,26 +325,25 @@ test('a booking form filled in by a bot (honeypot) is refused', function () {
     expect(Booking::query()->count())->toBe(0);
 });
 
-test('the balance invoice created later subtracts the online deposit', function () {
-    publishSite($this->tenant, ['deposit_percent' => 25]);
+test('an online booking is invoiced once, so nothing is left to invoice later', function () {
+    publishSite($this->tenant);
     $this->post(portalUrl($this->tenant, '/book/EBC-10'), travellerForm([
         'pax_count' => 1, 'start_date' => now()->addMonth()->toDateString(),
     ]))->assertRedirect();
 
-    $balance = app(BookingInvoicing::class)->createDraft(Booking::query()->sole());
-
-    expect($balance->total)->toBe(75000);
+    expect(app(BookingInvoicing::class)->uninvoiced(Booking::query()->sole()))->toBe(0);
 });
 
 test('anyone can buy gift vouchers for several recipients and is sent to the payment page', function () {
+    Country::factory()->create(['phone_code' => '+977']);
     publishSite($this->tenant);
 
     $response = $this->post(portalUrl($this->tenant, '/gift-vouchers'), [
         'amount' => 150,
-        'purchaser' => ['first_name' => 'Asha', 'last_name' => 'Gurung', 'email' => 'asha@example.com', 'phone' => '+9779800000001'],
+        'purchaser' => ['first_name' => 'Asha', 'last_name' => 'Gurung', 'email' => 'asha@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000001'],
         'recipients' => [
-            ['first_name' => 'Ram', 'last_name' => 'Thapa', 'email' => 'ram@example.com', 'phone' => '+9779800000002'],
-            ['first_name' => 'Sita', 'last_name' => 'Rai', 'email' => 'sita@example.com', 'phone' => '+9779800000003'],
+            ['first_name' => 'Ram', 'last_name' => 'Thapa', 'email' => 'ram@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000002'],
+            ['first_name' => 'Sita', 'last_name' => 'Rai', 'email' => 'sita@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000003'],
         ],
         'terms' => '1',
     ]);
@@ -356,17 +360,28 @@ test('anyone can buy gift vouchers for several recipients and is sent to the pay
 });
 
 test('gift vouchers need unique recipient emails', function () {
+    Country::factory()->create(['phone_code' => '+977']);
     publishSite($this->tenant);
 
     $this->post(portalUrl($this->tenant, '/gift-vouchers'), [
         'amount' => 100,
-        'purchaser' => ['first_name' => 'Asha', 'last_name' => 'Gurung', 'email' => 'asha@example.com', 'phone' => '+9779800000001'],
+        'purchaser' => ['first_name' => 'Asha', 'last_name' => 'Gurung', 'email' => 'asha@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000001'],
         'recipients' => [
-            ['first_name' => 'Ram', 'last_name' => 'Thapa', 'email' => 'ram@example.com', 'phone' => '+9779800000002'],
-            ['first_name' => 'Ram', 'last_name' => 'Again', 'email' => 'ram@example.com', 'phone' => '+9779800000003'],
+            ['first_name' => 'Ram', 'last_name' => 'Thapa', 'email' => 'ram@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000002'],
+            ['first_name' => 'Ram', 'last_name' => 'Again', 'email' => 'ram@example.com', 'mobile_dial_code' => '+977', 'mobile_number' => '9800000003'],
         ],
         'terms' => '1',
     ])->assertSessionHasErrors('recipients');
 
     expect(Invoice::query()->count())->toBe(0);
+});
+
+test('the booking form leaves the payment choice to the invoice and shows the refund policy', function () {
+    publishSite($this->tenant, ['refund_policy' => 'Full refund up to 30 days before departure.']);
+    TenantPaymentGateway::query()->create(['gateway' => 'pay_later', 'enabled' => true, 'customer_message' => 'Pay at our office.']);
+
+    $this->get(portalUrl($this->tenant, '/book/EBC-10'))->assertOk()
+        ->assertDontSee('name="pay_percent"', false)
+        ->assertSee('Full refund up to 30 days before departure.')
+        ->assertSee('Pay at our office.');
 });

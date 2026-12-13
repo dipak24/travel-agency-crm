@@ -38,14 +38,15 @@ class SubscriptionPlanResource extends Resource
                 ->schema([
                     TextInput::make('name')->required()->maxLength(255),
                     MoneyInput::make('price')
-                        ->label('Price (USD)')
+                        ->prefix('USD')
+                        ->label('Price')
                         ->minValue(0)->required(),
                     Select::make('billing_cycle')->options([
                         'monthly' => 'Monthly',
                         'yearly' => 'Yearly',
                     ])->required()->default('monthly'),
                     Toggle::make('is_active')->label('Active')->default(true)
-                        ->helperText('Inactive plans are hidden from the tenant creation/assignment selects.'),
+                        ->info('Inactive plans are hidden from the tenant creation/assignment selects.'),
                 ])
                 ->columns(1),
             Section::make('Features')
@@ -70,7 +71,7 @@ class SubscriptionPlanResource extends Resource
         foreach (PlanFeatures::ALL as $key => $feature) {
             $toggles[] = Toggle::make("features.{$key}")
                 ->label($feature['label'])
-                ->helperText($feature['description'])
+                ->info($feature['description'])
                 ->default(true);
         }
 
@@ -82,7 +83,7 @@ class SubscriptionPlanResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('name')->weight('bold')->searchable()->sortable(),
-                TextColumn::make('price')->money('USD', divideBy: 100)->sortable(),
+                TextColumn::make('price')->currencyAmount('USD')->sortable(),
                 TextColumn::make('billing_cycle')->badge()->sortable(),
                 ToggleColumn::make('is_active')->label('Active'),
                 TextColumn::make('subscriptions_count')->label('Subscribers')->counts('subscriptions'),

@@ -3,6 +3,7 @@
 namespace App\Filament\Tenant\Resources;
 
 use App\Enums\PricingUnit;
+use App\Filament\Forms\Components\DescriptionTextarea;
 use App\Filament\Forms\Components\MoneyInput;
 use App\Filament\Tenant\Resources\IncludeExcludeResource\Pages;
 use App\Models\IncludeExclude;
@@ -11,7 +12,6 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -39,7 +39,7 @@ class IncludeExcludeResource extends Resource
             Select::make('type')
                 ->label('Usually')
                 ->options(['include' => 'Included', 'exclude' => 'Excluded'])
-                ->helperText('A default only — each package decides whether the item is in its price.')
+                ->info('A default only — each package decides whether the item is in its price.')
                 ->required(),
             TextInput::make('title')->required()->maxLength(255),
             MoneyInput::make('unit_price')->label('Unit price')->minValue(0)->default(0)->required(),
@@ -48,7 +48,7 @@ class IncludeExcludeResource extends Resource
                 ->options(PricingUnit::class)
                 ->default(PricingUnit::PerPerson->value)
                 ->required(),
-            Textarea::make('description')->rows(4)->columnSpanFull(),
+            DescriptionTextarea::make(),
             TextInput::make('sort_order')->numeric()->integer()->minValue(0)->default(0),
         ])->columns(2);
     }
@@ -60,7 +60,7 @@ class IncludeExcludeResource extends Resource
                 TextColumn::make('title')->searchable()->sortable(),
                 TextColumn::make('type')->badge(),
                 TextColumn::make('unit_price')->label('Unit price')
-                    ->money(fn (): string => auth('tenant')->user()->tenant->currency ?? 'USD', divideBy: 100)
+                    ->currencyAmount(fn (): string => auth('tenant')->user()->tenant->currency ?? 'USD')
                     ->description(fn (IncludeExclude $record): ?string => $record->pricing_unit?->getLabel()),
                 TextColumn::make('sort_order')->sortable(),
             ])

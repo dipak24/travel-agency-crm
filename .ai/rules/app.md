@@ -20,3 +20,12 @@ ResolveAgencySubdomain (persistent middleware on the tenant and portal panels, a
 Any staff- or customer-facing URL built outside a request on that subdomain (emails, queued notifications, reminders, links sent from the admin panel) MUST use AgencySubdomain::url($tenant) or AgencySubdomain::within($tenant, fn () => route(...)) — plain route()/url() points at the platform host (the helpful 404), and signed URLs sign the host. Never set SESSION_DOMAIN to a parent domain: per-subdomain cookies are what isolate agency sessions. Branding uploads must never accept SVG (script in the public disk).
 
 Tests: `$this->actingAsStaff($user)` (tests/TestCase.php) roots relative requests at the staff member's subdomain; use portalUrl()/portalRoute() (tests/Pest.php) for other agency-host requests, and an absolute config('app.url') URL for platform-domain requests made after one.
+
+## Phone numbers are always dial code + number + verified, via the shared building blocks
+Never add a single-string phone column. Use `$table->phone('prefix')` in the migration, `HasPhoneNumbers` on the model, `PhoneInput` in Filament, `PhoneRules::for()` in requests and `<x-public-site.phone-field>` on public pages. Dial code is stored as "+977", the number as digits only; `*_is_verified` is not fillable and resets when the number changes.
+
+## Invoice payment amounts come only from InvoicePaymentOptions
+InvoicePaymentOptions is the single source for what a customer may pay on an invoice (public link, portal, checkout, staff preview). Requests pass only a percent, never an amount: resolve it with amountFor() and refuse null. Agency defaults live in PublicLeadPage booking_settings and are frozen onto invoices.payment_options once the invoice leaves draft. Booking forms take no payment split.
+
+## One promo code and one gift card per booking
+A booking (with all its non-cancelled invoices) takes one promo code and one gift card, whether entered online, on the payment page, in the portal or by staff. Check Invoice::hasPromoCode() / hasGiftVoucher(); apply only through InvoicePromoRedemption / InvoiceGiftVoucherRedemption, which lock and enforce it. Never record gift_voucher payments by hand: the card balance would not go down.
