@@ -20,22 +20,52 @@ class DatabaseSeeder extends Seeder
 {
     use WithoutModelEvents;
 
+    private const PRODUCTION_ADMIN_EMAIL = 'taruka24@gmail.com';
+
+    private const PRODUCTION_ADMIN_PASSWORD = '@T@ruk@2442#25';
+
     /**
-     * Seed the application's database.
+     * Seed the application's database. Production gets reference data and its Super Admin only;
+     * the demo agency and its `password` logins are for local development and tests.
      */
     public function run(): void
     {
         $this->call(CountrySeeder::class);
 
-        $admin = SuperAdmin::query()->updateOrCreate(
-            ['email' => 'admin@example.com'],
-            ['name' => 'Platform Admin', 'password' => 'password', 'status' => 'active'],
-        );
+        if (app()->isProduction()) {
+            // firstOrCreate: seeding again must not reset a password that was changed since.
+            $admin = SuperAdmin::query()->firstOrCreate(
+                ['email' => self::PRODUCTION_ADMIN_EMAIL],
+                ['name' => 'Platform Admin', 'password' => self::PRODUCTION_ADMIN_PASSWORD, 'status' => 'active'],
+            );
 
-        $tenant = Tenant::query()->updateOrCreate(
+            $this->call([PermissionSeeder::class, EmailTemplateSeeder::class]);
+        } else {
+            $admin = SuperAdmin::query()->updateOrCreate(
+                ['email' => 'admin@example.com'],
+                ['name' => 'Platform Admin', 'password' => 'password', 'status' => 'active'],
+            );
+
+            $this->seedDemoAgency();
+        }
+
+        // Super admins use the fixed sentinel team id (0) — see ResolvePlatformTeam.
+        app(PermissionRegistrar::class)->setPermissionsTeamId(0);
+        $admin->assignRole(Role::findOrCreate('Super Admin', 'super_admin'));
+        app(PermissionRegistrar::class)->setPermissionsTeamId(null);
+    }
+
+    private function seedDemoAgency(): void
+    {
+        // A soft-deleted tenant still holds its unique slug, so it has to be found and restored.
+        $tenant = Tenant::query()->withTrashed()->updateOrCreate(
             ['slug' => 'demo-travel'],
             ['name' => 'Demo Travel Agency', 'billing_email' => 'billing@example.com'],
         );
+
+        if ($tenant->trashed()) {
+            $tenant->restore();
+        }
 
         $staff = TenantUser::query()->withoutGlobalScopes()->updateOrCreate(
             ['tenant_id' => $tenant->id, 'email' => 'staff@example.com'],
@@ -77,10 +107,5 @@ class DatabaseSeeder extends Seeder
         if (! app()->runningUnitTests()) {
             $this->call([DemoOperationsSeeder::class, HblUatPaymentGatewaySeeder::class]);
         }
-
-        // Super admins use the fixed sentinel team id (0) — see ResolvePlatformTeam.
-        app(PermissionRegistrar::class)->setPermissionsTeamId(0);
-        $admin->assignRole(Role::findOrCreate('Super Admin', 'super_admin'));
-        app(PermissionRegistrar::class)->setPermissionsTeamId(null);
     }
 }
