@@ -29,9 +29,4 @@ Route::prefix('v1')->name('api.v1.')->middleware(EnsurePlatformAvailable::class)
             ->whereNumber('departure')
             ->name('departures.waitlist.store');
     });
-
-    Route::get('/subscribers/unsubscribe/{token}', [SubscriberController::class, 'unsubscribe'])
-        ->middleware('throttle:public-api')
-        ->whereAlphaNumeric('token')
-        ->name('subscribers.unsubscribe');
 });

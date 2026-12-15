@@ -41,21 +41,4 @@ class SubscriberController extends Controller
 
         return response()->json(['message' => 'Thank you — please check your email.'], 201);
     }
-
-    /**
-     * Not behind tenant resolution: the token alone identifies the subscriber, and opting out must
-     * keep working whatever the agency's plan or status is.
-     */
-    public function unsubscribe(string $token): JsonResponse
-    {
-        $subscriber = $this->subscriptions->findByToken($token);
-
-        if ($subscriber === null) {
-            return response()->json(['message' => 'This unsubscribe link is not valid.'], 404);
-        }
-
-        $this->subscriptions->unsubscribeEmail($subscriber->tenant_id, $subscriber->email, 'api');
-
-        return response()->json(['message' => 'You have been unsubscribed.']);
-    }
 }

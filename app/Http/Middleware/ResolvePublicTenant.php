@@ -23,11 +23,7 @@ class ResolvePublicTenant
 
     public function handle(Request $request, Closure $next): Response
     {
-        $slug = $this->subdomainSlug($request) ?? $request->query('tenant');
-
-        $tenant = is_string($slug) && $slug !== ''
-            ? Tenant::query()->where('slug', $slug)->where('status', '!=', 'suspended')->first()
-            : $this->customDomainTenant($request);
+        $tenant = $this->tenantFor($request);
 
         // A plan without the public API behaves exactly like an unknown agency.
         if ($tenant === null || ! PlanFeatures::allows($tenant, PlanFeatures::PUBLIC_API)) {
@@ -37,6 +33,18 @@ class ResolvePublicTenant
         $this->tenantContext->set($tenant);
 
         return $next($request);
+    }
+
+    /**
+     * The active tenant a public API request is addressed to, or null when there is none.
+     */
+    public function tenantFor(Request $request): ?Tenant
+    {
+        $slug = $this->subdomainSlug($request) ?? $request->query('tenant');
+
+        return is_string($slug) && $slug !== ''
+            ? Tenant::query()->where('slug', $slug)->where('status', '!=', 'suspended')->first()
+            : $this->customDomainTenant($request);
     }
 
     /**

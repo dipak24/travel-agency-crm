@@ -36,7 +36,7 @@ class DatabaseSeeder extends Seeder
             // firstOrCreate: seeding again must not reset a password that was changed since.
             $admin = SuperAdmin::query()->firstOrCreate(
                 ['email' => self::PRODUCTION_ADMIN_EMAIL],
-                ['name' => 'Platform Admin', 'password' => self::PRODUCTION_ADMIN_PASSWORD, 'status' => 'active'],
+                ['name' => 'Dipak Dhakal', 'password' => self::PRODUCTION_ADMIN_PASSWORD, 'status' => 'active'],
             );
 
             $this->call([PermissionSeeder::class, EmailTemplateSeeder::class]);

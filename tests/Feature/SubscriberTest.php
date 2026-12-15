@@ -90,16 +90,17 @@ test('a subscription is validated', function () {
 test('the unsubscribe token opts out, and the public form cannot opt the address back in', function () {
     $tenant = subscriberTenant();
     $subscriber = Subscriber::factory()->create(['email' => 'asha@example.com']);
+    $unsubscribeUrl = app(Subscriptions::class)->unsubscribeUrl($subscriber);
     app(TenantContext::class)->clear();
 
-    $this->getJson("/api/v1/subscribers/unsubscribe/{$subscriber->unsubscribe_token}")->assertOk();
+    $this->post($unsubscribeUrl)->assertOk();
     $this->postJson('/api/v1/subscribers?tenant=himalaya', ['email' => 'asha@example.com'])->assertCreated();
 
     expect($subscriber->fresh()->status)->toBe(SubscriberStatus::Unsubscribed)
         ->and(app(Subscriptions::class)->isSuppressed($tenant->id, 'asha@example.com'))->toBeTrue()
         ->and(subscriberMailSubjects())->toHaveCount(1);
 
-    $this->getJson('/api/v1/subscribers/unsubscribe/unknowntoken')->assertNotFound();
+    $this->post('/subscribers/unsubscribe/unknowntoken')->assertNotFound();
 });
 
 test('email links only act on a button press, and confirming resubscribes', function () {

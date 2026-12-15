@@ -24,3 +24,5 @@ Homestead.yaml
 Thumbs.db
 HBL-EXAMPL-PACO/*
 docker-compose.override.yml
+ISSUE.md
+plan/

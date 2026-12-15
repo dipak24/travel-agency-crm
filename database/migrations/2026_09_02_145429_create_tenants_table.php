@@ -21,6 +21,8 @@ return new class extends Migration
             $table->phone('mobile');
             $table->string('billing_email')->nullable()->unique();
             $table->string('timezone')->default('UTC');
+            // Browser origins allowed to call the public API for this agency (App\Http\Middleware\PublicApiCors).
+            $table->jsonb('allowed_origins')->nullable();
             // The last Booking ID number issued in each year (App\Services\BookingNumberGenerator).
             $table->jsonb('booking_sequences')->nullable();
             // Same for invoice numbers: the agency's own invoices and the platform's to the agency.

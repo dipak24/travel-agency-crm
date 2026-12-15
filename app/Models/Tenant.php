@@ -6,6 +6,7 @@ use App\Contracts\PlatformAudited;
 use App\Models\Concerns\HasPhoneNumbers;
 use App\Models\Concerns\LogsPlatformActivity;
 use App\Services\PublicCatalogCache;
+use App\Support\CorsOrigin;
 use Database\Factories\TenantFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -22,7 +23,7 @@ class Tenant extends Model implements PlatformAudited
         'name', 'slug', 'status', 'address', 'phone_dial_code', 'phone_number',
         'mobile_dial_code', 'mobile_number',
         'billing_email', 'timezone', 'currency', 'logo', 'favicon', 'primary_color', 'secondary_color', 'trial_ends_at',
-        'reminder_settings', 'review_settings',
+        'reminder_settings', 'review_settings', 'allowed_origins',
     ];
 
     public function phonePrefixes(): array
@@ -32,6 +33,12 @@ class Tenant extends Model implements PlatformAudited
 
     protected static function booted(): void
     {
+        static::saving(function (Tenant $tenant): void {
+            if ($tenant->isDirty('allowed_origins')) {
+                $tenant->allowed_origins = CorsOrigin::normaliseAll($tenant->allowed_origins);
+            }
+        });
+
         // Public API responses embed the tenant's currency, so a settings change must invalidate them.
         static::saved(fn (Tenant $tenant) => app(PublicCatalogCache::class)->flush($tenant->id));
     }
@@ -39,7 +46,7 @@ class Tenant extends Model implements PlatformAudited
     protected function casts(): array
     {
         return [
-            'trial_ends_at' => 'datetime', 'reminder_settings' => 'array', 'review_settings' => 'array',
+            'trial_ends_at' => 'datetime', 'reminder_settings' => 'array', 'review_settings' => 'array', 'allowed_origins' => 'array',
             'phone_is_verified' => 'boolean', 'mobile_is_verified' => 'boolean',
         ];
     }

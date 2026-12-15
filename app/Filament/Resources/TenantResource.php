@@ -12,9 +12,11 @@ use App\Rules\UniquePhoneNumber;
 use App\Services\Auth\AccountSetupLinks;
 use App\Services\Auth\TenantImpersonation;
 use App\Support\AgencySubdomain;
+use App\Support\CorsOrigin;
 use App\Support\Currencies;
 use App\Support\StatusColor;
 use BackedEnum;
+use Closure;
 use DateTimeZone;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -25,6 +27,7 @@ use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
@@ -82,6 +85,26 @@ class TenantResource extends Resource
                         ])->required()->default('trial'),
                     ])
                     ->columns(2),
+                Section::make('Allowed websites')
+                    ->columnSpanFull()
+                    ->description('Only these websites can call this agency\'s public API from a browser (contact forms, newsletter sign-ups, package listings). Its agency address and verified custom domain are always allowed.')
+                    ->schema([
+                        TagsInput::make('allowed_origins')
+                            ->label('Website addresses')
+                            ->placeholder('https://www.youragency.com')
+                            ->rules([
+                                fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
+                                    foreach ((array) $value as $origin) {
+                                        if (CorsOrigin::normalise(is_string($origin) ? $origin : null) === null) {
+                                            $fail("'{$origin}' is not a valid website address. Use https://yourdomain.com with no path or wildcard (http://localhost:3000 is fine for testing).");
+
+                                            return;
+                                        }
+                                    }
+                                },
+                            ])
+                            ->info('The exact address of every site the agency\'s pages are served from, including www and staging. Requests from any other website are blocked.'),
+                    ]),
                 Section::make('Business details')
                     ->columnSpanFull()
                     ->description('The tenant\'s public-facing identity and contact details.')
