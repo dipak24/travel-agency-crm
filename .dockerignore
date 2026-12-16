@@ -5,7 +5,7 @@
 .vscode
 node_modules
 vendor
-public/build
+bootstrap/cache/*.php
 storage/logs
 storage/framework/cache/data
 storage/framework/sessions

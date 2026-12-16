@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\SubscriberController;
 use App\Http\Controllers\Api\V1\WaitlistController;
 use App\Http\Middleware\EnsurePlatformAvailable;
 use App\Http\Middleware\ResolvePublicTenant;
+use App\Support\PlanFeatures;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -24,9 +25,10 @@ Route::prefix('v1')->name('api.v1.')->middleware(EnsurePlatformAvailable::class)
 
     Route::middleware(['throttle:public-api-submissions', ResolvePublicTenant::class])->group(function (): void {
         Route::post('/inquiries', [InquiryController::class, 'store'])->name('inquiries.store');
-        Route::post('/subscribers', [SubscriberController::class, 'store'])->name('subscribers.store');
+        Route::post('/subscribers', [SubscriberController::class, 'store'])->middleware('plan:'.PlanFeatures::SUBSCRIBERS)->name('subscribers.store');
         Route::post('/departures/{departure}/waitlist', [WaitlistController::class, 'store'])
             ->whereNumber('departure')
+            ->middleware('plan:'.PlanFeatures::WAITLISTS)
             ->name('departures.waitlist.store');
     });
 });

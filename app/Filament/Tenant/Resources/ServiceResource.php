@@ -3,12 +3,14 @@
 namespace App\Filament\Tenant\Resources;
 
 use App\Enums\PricingUnit;
+use App\Filament\Concerns\RequiresPlanFeature;
 use App\Filament\Forms\Components\DescriptionTextarea;
 use App\Filament\Forms\Components\MoneyInput;
 use App\Filament\Tenant\Resources\ServiceResource\Pages;
 use App\Models\Service;
 use App\Support\Currencies;
 use App\Support\DisplayCurrency;
+use App\Support\PlanFeatures;
 use BackedEnum;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
@@ -25,6 +27,8 @@ use UnitEnum;
 
 class ServiceResource extends Resource
 {
+    use RequiresPlanFeature;
+
     protected static ?string $model = Service::class;
 
     protected static BackedEnum|string|null $navigationIcon = 'heroicon-o-plus-circle';
@@ -62,5 +66,10 @@ class ServiceResource extends Resource
     public static function getPages(): array
     {
         return ['index' => Pages\ListServices::route('/'), 'create' => Pages\CreateService::route('/create'), 'edit' => Pages\EditService::route('/{record}/edit')];
+    }
+
+    protected static function planFeature(): string
+    {
+        return PlanFeatures::SERVICES;
     }
 }

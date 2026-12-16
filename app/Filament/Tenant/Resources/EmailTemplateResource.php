@@ -5,6 +5,7 @@ namespace App\Filament\Tenant\Resources;
 use App\Filament\Forms\Components\ContentEditor;
 use App\Filament\Tenant\Resources\EmailTemplateResource\Pages;
 use App\Models\EmailTemplate;
+use App\Support\PlanFeatures;
 use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\ActionGroup;
@@ -18,6 +19,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\HtmlString;
 use UnitEnum;
 
@@ -77,6 +79,10 @@ class EmailTemplateResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            // Hides campaign templates from a plan without them; transactional emails always show.
+            ->modifyQueryUsing(fn (Builder $query): Builder => PlanFeatures::allowsCurrentTenant(PlanFeatures::CAMPAIGN_TEMPLATES)
+                ? $query
+                : $query->where('category', EmailTemplate::CATEGORY_TRANSACTIONAL))
             ->columns([
                 TextColumn::make('name')
                     ->searchable()

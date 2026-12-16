@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ContactMethod;
 use App\Enums\CustomerStatus;
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\DeletesReplacedFiles;
 use App\Models\Concerns\HasPhoneNumbers;
 use App\Models\Concerns\NormalisesEmail;
 use App\Support\AgencySubdomain;
@@ -25,7 +26,12 @@ use Spatie\Permission\Traits\HasRoles;
 
 class Customer extends Authenticatable implements FilamentUser, HasAvatar, HasName
 {
-    use BelongsToTenant, HasFactory, HasPhoneNumbers, HasRoles, NormalisesEmail, Notifiable;
+    use BelongsToTenant, DeletesReplacedFiles, HasFactory, HasPhoneNumbers, HasRoles, NormalisesEmail, Notifiable;
+
+    public static function fileColumns(): array
+    {
+        return ['avatar' => 'public'];
+    }
 
     /**
      * `status`, `email_verified_at`, `pending_email*` and `last_login_at` are deliberately not
@@ -72,7 +78,6 @@ class Customer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
             if ($customer->whatsapp_same_as_mobile) {
                 $customer->whatsapp_dial_code = $customer->mobile_dial_code;
                 $customer->whatsapp_number = $customer->mobile_number;
-                $customer->whatsapp_is_verified = (bool) $customer->mobile_is_verified;
             }
         });
     }
@@ -189,8 +194,6 @@ class Customer extends Authenticatable implements FilamentUser, HasAvatar, HasNa
             'status' => CustomerStatus::class,
             'date_of_birth' => 'date',
             'whatsapp_same_as_mobile' => 'boolean',
-            'mobile_is_verified' => 'boolean',
-            'whatsapp_is_verified' => 'boolean',
             'preferred_contact_method' => ContactMethod::class,
             'travel_interests' => 'array',
         ];

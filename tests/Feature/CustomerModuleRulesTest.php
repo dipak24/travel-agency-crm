@@ -54,17 +54,8 @@ test('phone numbers are stored as an E.164 dial code and national digits', funct
         ->and(PhoneNumber::from('+977', ''))->toBeNull();
 });
 
-test('changing a number drops its verified flag and clearing it drops the dial code', function () {
+test('clearing a number drops its dial code', function () {
     $customer = Customer::factory()->create();
-    $customer->forceFill(['mobile_is_verified' => true])->save();
-
-    $customer->update(['mobile_number' => $customer->mobile_number]);
-
-    expect($customer->fresh()->mobile_is_verified)->toBeTrue();
-
-    $customer->update(['mobile_number' => '9811111111']);
-
-    expect($customer->fresh()->mobile_is_verified)->toBeFalse();
 
     $customer->update(['mobile_number' => null]);
 

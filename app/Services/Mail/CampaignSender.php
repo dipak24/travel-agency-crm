@@ -17,6 +17,7 @@ use App\Models\Tenant;
 use App\Models\TenantUser;
 use App\Notifications\CampaignEmail;
 use App\Services\Subscriptions;
+use App\Support\PlanFeatures;
 use App\Support\TenantContext;
 use Carbon\CarbonInterface;
 use Filament\Models\Contracts\HasName;
@@ -118,7 +119,7 @@ class CampaignSender
 
         // A suspended or deleted agency must not keep emailing its customers — including from
         // campaigns it scheduled (or that were mid-send) before it was suspended.
-        if ($tenant === null || $tenant->trashed() || $tenant->status === 'suspended') {
+        if ($tenant === null || $tenant->trashed() || $tenant->status === 'suspended' || ! PlanFeatures::allows($tenant, PlanFeatures::EMAIL_CAMPAIGNS)) {
             $campaign->update(['status' => 'failed']);
 
             return false;
@@ -136,7 +137,7 @@ class CampaignSender
     public function tenantAudienceQuery(string $audience, array $filter = []): ?Builder
     {
         return match ($audience) {
-            'subscribers' => Subscriber::query()
+            'subscribers' => ! PlanFeatures::allows(app(TenantContext::class)->get(), PlanFeatures::SUBSCRIBERS) ? null : Subscriber::query()
                 ->where('status', SubscriberStatus::Active)
                 ->when(! empty($filter['country_ids']), fn (Builder $query) => $query->whereIn('country_id', $filter['country_ids'])),
             'customers' => Customer::query()
@@ -369,6 +370,14 @@ class CampaignSender
     {
         if (! $campaign->isEditable()) {
             throw new InvalidArgumentException('This campaign has already been sent.');
+        }
+
+        if ($campaign->tenant_id !== null) {
+            foreach ([PlanFeatures::EMAIL_CAMPAIGNS => true, PlanFeatures::SUBSCRIBERS => $campaign->audience_type === 'subscribers'] as $feature => $needed) {
+                if ($needed && ! PlanFeatures::allowsTenantId($campaign->tenant_id, $feature)) {
+                    throw new InvalidArgumentException(PlanFeatures::message($feature));
+                }
+            }
         }
 
         if ($this->template($campaign) === null) {

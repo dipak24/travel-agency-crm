@@ -8,6 +8,7 @@ use App\Models\PackageIncludeExclude;
 use App\Models\PackageService;
 use App\Models\Service;
 use App\Support\Money;
+use App\Support\PlanFeatures;
 
 /**
  * The package form's two picking lists: the whole Include / Exclude catalog and every service,
@@ -105,6 +106,11 @@ class PackageFormState
         }
 
         $package->includeExcludeItems()->whereNotIn('include_exclude_id', $keptItems)->get()->each->delete();
+
+        // The hidden add-on list must not remove what the package already offers.
+        if (! PlanFeatures::allowsCurrentTenant(PlanFeatures::SERVICES)) {
+            return;
+        }
 
         $serviceIds = Service::query()->pluck('id')->all();
         $keptServices = [];

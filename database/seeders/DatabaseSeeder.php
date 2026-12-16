@@ -6,7 +6,6 @@ use App\Enums\CustomerStatus;
 use App\Models\Country;
 use App\Models\Customer;
 use App\Models\SubscriptionPlan;
-use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use App\Models\TenantSubscription;
 use App\Models\TenantUser;
@@ -14,45 +13,23 @@ use App\Support\TenantContext;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Role;
-use Spatie\Permission\PermissionRegistrar;
 
 class DatabaseSeeder extends Seeder
 {
     use WithoutModelEvents;
 
-    private const PRODUCTION_ADMIN_EMAIL = 'taruka24@gmail.com';
-
-    private const PRODUCTION_ADMIN_PASSWORD = '@T@ruk@2442#25';
-
     /**
-     * Seed the application's database. Production gets reference data and its Super Admin only;
-     * the demo agency and its `password` logins are for local development and tests.
+     * Seed the application's database. Every environment gets the essential records, which are safe
+     * to seed again on each deployment. The demo agency and its `password` logins are only for
+     * local development and tests.
      */
     public function run(): void
     {
-        $this->call(CountrySeeder::class);
+        $this->call([CountrySeeder::class, SuperAdminSeeder::class, PermissionSeeder::class, EmailTemplateSeeder::class]);
 
-        if (app()->isProduction()) {
-            // firstOrCreate: seeding again must not reset a password that was changed since.
-            $admin = SuperAdmin::query()->firstOrCreate(
-                ['email' => self::PRODUCTION_ADMIN_EMAIL],
-                ['name' => 'Dipak Dhakal', 'password' => self::PRODUCTION_ADMIN_PASSWORD, 'status' => 'active'],
-            );
-
-            $this->call([PermissionSeeder::class, EmailTemplateSeeder::class]);
-        } else {
-            $admin = SuperAdmin::query()->updateOrCreate(
-                ['email' => 'admin@example.com'],
-                ['name' => 'Platform Admin', 'password' => 'password', 'status' => 'active'],
-            );
-
+        if (app()->environment(['local', 'testing'])) {
             $this->seedDemoAgency();
         }
-
-        // Super admins use the fixed sentinel team id (0) — see ResolvePlatformTeam.
-        app(PermissionRegistrar::class)->setPermissionsTeamId(0);
-        $admin->assignRole(Role::findOrCreate('Super Admin', 'super_admin'));
-        app(PermissionRegistrar::class)->setPermissionsTeamId(null);
     }
 
     private function seedDemoAgency(): void
@@ -74,8 +51,11 @@ class DatabaseSeeder extends Seeder
 
         $plan = SubscriptionPlan::query()->updateOrCreate(
             ['name' => 'Starter'],
-            ['price' => 0, 'billing_cycle' => 'monthly', 'feature_limits' => ['max_staff' => 5]],
+            ['price' => 0, 'billing_cycle' => 'monthly'],
         );
+
+        // Creates the new agency's roles, so they exist before the demo accounts get them.
+        $this->call(PermissionSeeder::class);
 
         app(TenantContext::class)->set($tenant);
         $staff->assignRole(Role::findOrCreate('Tenant Owner', 'tenant'));
@@ -95,13 +75,15 @@ class DatabaseSeeder extends Seeder
         );
         $customer->forceFill(['status' => CustomerStatus::Active, 'email_verified_at' => $customer->email_verified_at ?? now()])->save();
 
+        $customer->assignRole(Role::findOrCreate('Customer', 'customer'));
+
         TenantSubscription::query()->updateOrCreate(
             ['tenant_id' => $tenant->id, 'plan_id' => $plan->id],
             ['status' => 'trialing', 'starts_at' => now()],
         );
         app(TenantContext::class)->clear();
 
-        $this->call([PermissionSeeder::class, EmailTemplateSeeder::class, DemoCatalogSeeder::class]);
+        $this->call([EmailTemplateSeeder::class, DemoCatalogSeeder::class]);
 
         // Bookings, invoices, leads, etc. are for clicking around locally; tests build their own.
         if (! app()->runningUnitTests()) {

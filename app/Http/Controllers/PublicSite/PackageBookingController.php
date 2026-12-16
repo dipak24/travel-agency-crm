@@ -128,7 +128,7 @@ class PackageBookingController extends Controller
     {
         return $this->publicInquiry->publicPackages()
             ->where('package_code', $code)
-            ->with(['includeExcludeItems.includeExclude', 'services' => fn ($query) => $query->where('is_active', true)])
+            ->with(['includeExcludeItems.includeExclude', 'services' => fn ($query) => $query->offered()])
             ->firstOrFail();
     }
 

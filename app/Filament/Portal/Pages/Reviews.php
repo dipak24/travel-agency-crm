@@ -2,8 +2,10 @@
 
 namespace App\Filament\Portal\Pages;
 
+use App\Filament\Concerns\RequiresPlanFeature;
 use App\Models\Booking;
 use App\Services\ReviewRequests;
+use App\Support\PlanFeatures;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Pages\Page;
@@ -20,7 +22,7 @@ use Filament\Tables\Table;
  */
 class Reviews extends Page implements HasTable
 {
-    use InteractsWithTable;
+    use InteractsWithTable, RequiresPlanFeature;
 
     protected static BackedEnum|string|null $navigationIcon = 'heroicon-o-star';
 
@@ -30,7 +32,7 @@ class Reviews extends Page implements HasTable
     {
         $customer = auth('customer')->user();
 
-        return $customer !== null && app(ReviewRequests::class)->hasChannels((int) $customer->tenant_id);
+        return $customer !== null && PlanFeatures::allowsCurrentTenant(static::planFeature()) && app(ReviewRequests::class)->hasChannels((int) $customer->tenant_id);
     }
 
     public function content(Schema $schema): Schema
@@ -56,5 +58,10 @@ class Reviews extends Page implements HasTable
                     ->url(fn (Booking $record): string => app(ReviewRequests::class)->url($record))
                     ->openUrlInNewTab(),
             ]);
+    }
+
+    protected static function planFeature(): string
+    {
+        return PlanFeatures::REVIEWS;
     }
 }

@@ -321,7 +321,7 @@ class PublicBooking
 
         $days = app(BookingPricing::class)->daysFor($booking);
 
-        foreach ($package->services()->where('is_active', true)->whereIn('services.id', $serviceIds)->get() as $service) {
+        foreach ($package->services()->offered()->whereIn('services.id', $serviceIds)->get() as $service) {
             /** @var Service $service */
             $quantity = $service->pricing_unit->units($booking->pax_count, $days);
             $unitPrice = $service->unitPriceFor($package->getKey());

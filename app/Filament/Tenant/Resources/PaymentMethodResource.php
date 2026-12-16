@@ -3,9 +3,11 @@
 namespace App\Filament\Tenant\Resources;
 
 use App\Enums\ManualPaymentType;
+use App\Filament\Concerns\RequiresPlanFeature;
 use App\Filament\Tenant\Resources\PaymentMethodResource\Pages;
 use App\Models\TenantPaymentMethod;
 use App\Support\Currencies;
+use App\Support\PlanFeatures;
 use BackedEnum;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
@@ -25,6 +27,8 @@ use Filament\Tables\Table;
 
 class PaymentMethodResource extends Resource
 {
+    use RequiresPlanFeature;
+
     protected static ?string $model = TenantPaymentMethod::class;
 
     protected static ?string $slug = 'payment-methods';
@@ -103,5 +107,10 @@ class PaymentMethodResource extends Resource
             'create' => Pages\CreatePaymentMethod::route('/create'),
             'edit' => Pages\EditPaymentMethod::route('/{record}/edit'),
         ];
+    }
+
+    protected static function planFeature(): string
+    {
+        return PlanFeatures::MANUAL_PAYMENTS;
     }
 }

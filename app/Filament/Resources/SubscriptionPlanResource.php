@@ -7,12 +7,13 @@ use App\Filament\Resources\SubscriptionPlanResource\Pages;
 use App\Models\SubscriptionPlan;
 use App\Support\PlanFeatures;
 use BackedEnum;
-use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\ToggleColumn;
@@ -53,11 +54,6 @@ class SubscriptionPlanResource extends Resource
                 ->description('Modules tenants on this plan can use. Switching one off hides it from their staff panel and portal.')
                 ->schema(self::featureToggles())
                 ->columns(2),
-            Section::make('Feature limits')
-                ->description('Arbitrary key/value limits enforced elsewhere (e.g. max_staff, max_bookings_per_month).')
-                ->schema([
-                    KeyValue::make('feature_limits')->keyPlaceholder('Feature')->valuePlaceholder('Limit')->columnSpanFull(),
-                ]),
         ]);
     }
 
@@ -69,10 +65,27 @@ class SubscriptionPlanResource extends Resource
         $toggles = [];
 
         foreach (PlanFeatures::ALL as $key => $feature) {
-            $toggles[] = Toggle::make("features.{$key}")
+            $parent = PlanFeatures::PARENTS[$key] ?? null;
+
+            $toggle = Toggle::make("features.{$key}")
                 ->label($feature['label'])
                 ->info($feature['description'])
                 ->default(true);
+
+            if (in_array($key, PlanFeatures::PARENTS, true)) {
+                $toggle->live()->afterStateUpdated(function (bool $state, Set $set) use ($key): void {
+                    foreach (array_keys(PlanFeatures::PARENTS, $key, true) as $child) {
+                        $set("features.{$child}", $state);
+                    }
+                });
+            }
+
+            if ($parent !== null) {
+                // Dehydrated while disabled, so the plan saves it as off.
+                $toggle->disabled(fn (Get $get): bool => ! $get("features.{$parent}"))->dehydrated();
+            }
+
+            $toggles[] = $toggle;
         }
 
         return $toggles;

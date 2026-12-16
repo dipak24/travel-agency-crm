@@ -3,8 +3,11 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Support\PlanFeatures;
+use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use LogicException;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -20,6 +23,8 @@ class BookingAddon extends Model
 
     protected static function booted(): void
     {
+        static::saving(fn (self $addon) => $addon->ensureServiceIsInPlan());
+
         // Deciding the add-on anywhere (e.g. in the booking's Add-ons tab) settles its request.
         static::updated(function (self $addon): void {
             if ($addon->wasChanged('status') && $addon->status !== 'requested') {
@@ -89,5 +94,16 @@ class BookingAddon extends Model
             ->logFillable()
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
+    }
+
+    /**
+     * The backstop behind every add-on picker: a service can only be newly attached to a booking
+     * while the plan includes Services. Existing lines stay editable.
+     */
+    private function ensureServiceIsInPlan(): void
+    {
+        if ($this->service_id !== null && $this->isDirty('service_id') && ! PlanFeatures::allows(app(TenantContext::class)->get(), PlanFeatures::SERVICES)) {
+            throw new LogicException(PlanFeatures::message(PlanFeatures::SERVICES));
+        }
     }
 }

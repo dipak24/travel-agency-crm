@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsurePlanFeature;
 use App\Http\Middleware\PublicApiCors;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // `unsubscribe` also takes RFC 8058 one-click POSTs from mail providers, authorized by its URL signature.
         // Gateway return URLs may be POSTed to cross-site; PostedReturnController only redirects them to their GET route.
         $middleware->append(PublicApiCors::class);
+        $middleware->alias(['plan' => EnsurePlanFeature::class]);
 
         $middleware->validateCsrfTokens(except: ['webhooks/*', 'unsubscribe', 'subscribers/unsubscribe/*', 'pay/*/*/return', 'portal/pay/*/*/return']);
     })

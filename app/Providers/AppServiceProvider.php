@@ -67,6 +67,7 @@ use App\Policies\TenantUserPolicy;
 use App\Services\Mail\CommunicationLogger;
 use App\Support\AgencySubdomain;
 use App\Support\Money;
+use App\Support\PlanFeatures;
 use App\Support\TenantContext;
 use Closure;
 use Filament\Auth\Notifications\ResetPassword as FilamentResetPasswordNotification;
@@ -74,6 +75,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Support\Facades\FilamentView;
 use Filament\Tables\Columns\TextColumn;
 use Filament\View\PanelsRenderHook;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -122,12 +124,24 @@ class AppServiceProvider extends ServiceProvider
 
         $this->logOutgoingMail();
 
-        // The three columns behind every phone number (see App\Models\Concerns\HasPhoneNumbers).
+        // The two columns behind every phone number (see App\Models\Concerns\HasPhoneNumbers).
         Blueprint::macro('phone', function (string $prefix): void {
             /** @var Blueprint $this */
             $this->string("{$prefix}_dial_code", 5)->nullable();
             $this->string("{$prefix}_number", 15)->nullable();
-            $this->boolean("{$prefix}_is_verified")->default(false);
+        });
+
+        // A role permission is not enough: the agency's plan must include the module too.
+        Gate::before(function (mixed $user, string $ability, array $arguments = []): ?Response {
+            if (! $user instanceof TenantUser && ! $user instanceof Customer) {
+                return null;
+            }
+
+            $feature = PlanFeatures::featureFor($arguments[0] ?? null, $ability);
+
+            return $feature === null || PlanFeatures::allows($user->tenant, $feature)
+                ? null
+                : Response::deny(PlanFeatures::message($feature));
         });
 
         Gate::policy(TenantUser::class, TenantUserPolicy::class);

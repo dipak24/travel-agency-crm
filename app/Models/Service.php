@@ -4,6 +4,9 @@ namespace App\Models;
 
 use App\Enums\PricingUnit;
 use App\Models\Concerns\BelongsToTenant;
+use App\Support\PlanFeatures;
+use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -52,5 +55,16 @@ class Service extends Model
         }
 
         return $this->price;
+    }
+
+    /**
+     * Add-ons that can be newly picked: active, and only while the agency's plan includes Services.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOffered(Builder $query): void
+    {
+        $query->where('is_active', true)
+            ->when(! PlanFeatures::allows(app(TenantContext::class)->get(), PlanFeatures::SERVICES), fn (Builder $query) => $query->whereRaw('1 = 0'));
     }
 }

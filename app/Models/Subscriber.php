@@ -90,7 +90,6 @@ class Subscriber extends Model
             'status' => SubscriberStatus::class,
             'subscribed_at' => 'datetime',
             'unsubscribed_at' => 'datetime',
-            'mobile_is_verified' => 'boolean',
         ];
     }
 }

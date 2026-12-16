@@ -2,7 +2,9 @@
 
 namespace App\Filament\Tenant\Pages;
 
+use App\Filament\Concerns\RequiresPlanFeature;
 use App\Services\BookingReminders;
+use App\Support\PlanFeatures;
 use App\Support\TenantContext;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -25,6 +27,8 @@ use UnitEnum;
  */
 class ReminderSettings extends Page
 {
+    use RequiresPlanFeature;
+
     protected static BackedEnum|string|null $navigationIcon = 'heroicon-o-bell-alert';
 
     protected static UnitEnum|string|null $navigationGroup = 'Communication';
@@ -69,7 +73,7 @@ class ReminderSettings extends Page
     {
         $user = auth('tenant')->user();
 
-        if (! $user) {
+        if (! $user || ! PlanFeatures::allowsCurrentTenant(static::planFeature())) {
             return false;
         }
 
@@ -128,5 +132,10 @@ class ReminderSettings extends Page
                     Actions::make([Action::make('save')->label('Save')->submit('save')])->key('form-actions'),
                 ]),
         ]);
+    }
+
+    protected static function planFeature(): string
+    {
+        return PlanFeatures::BOOKING_REMINDERS;
     }
 }

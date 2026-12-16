@@ -55,7 +55,7 @@ class PublicLeadPage extends Model
         'refund_policy' => '',
     ];
 
-    /** Phone numbers inside `contact_settings`, each stored as {dial_code, number, is_verified}. */
+    /** Phone numbers inside `contact_settings`, each stored as {dial_code, number}. */
     private const CONTACT_PHONES = ['phone', 'whatsapp'];
 
     protected static function booted(): void
@@ -101,7 +101,6 @@ class PublicLeadPage extends Model
     private function normaliseContactPhones(): void
     {
         $settings = $this->contact_settings ?? [];
-        $original = $this->getOriginal('contact_settings') ?? [];
 
         foreach (self::CONTACT_PHONES as $key) {
             if (! array_key_exists($key, $settings)) {
@@ -109,14 +108,10 @@ class PublicLeadPage extends Model
             }
 
             $phone = PhoneNumber::from($settings[$key]['dial_code'] ?? null, $settings[$key]['number'] ?? null);
-            $previous = $original[$key] ?? [];
 
             $settings[$key] = $phone === null ? null : [
                 'dial_code' => $phone->dialCode,
                 'number' => $phone->number,
-                'is_verified' => ($previous['dial_code'] ?? null) === $phone->dialCode
-                    && ($previous['number'] ?? null) === $phone->number
-                    && ($previous['is_verified'] ?? false),
             ];
         }
 

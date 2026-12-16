@@ -7,6 +7,7 @@ use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
 use App\Support\AgencySubdomain;
 use App\Support\Money;
+use App\Support\PlanFeatures;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
 
@@ -39,7 +40,7 @@ class ManualPaymentLinks
             return false;
         }
 
-        return TenantPaymentMethod::withoutGlobalScopes()
+        return PlanFeatures::allowsTenantId($tenantId, PlanFeatures::MANUAL_PAYMENTS) && TenantPaymentMethod::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
             ->shownToCustomers($invoice?->currency)
             ->exists();

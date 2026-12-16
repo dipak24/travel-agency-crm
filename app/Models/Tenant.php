@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Contracts\PlatformAudited;
+use App\Models\Concerns\DeletesReplacedFiles;
 use App\Models\Concerns\HasPhoneNumbers;
 use App\Models\Concerns\LogsPlatformActivity;
 use App\Services\PublicCatalogCache;
@@ -17,7 +18,12 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Tenant extends Model implements PlatformAudited
 {
     /** @use HasFactory<TenantFactory> */
-    use HasFactory, HasPhoneNumbers, LogsPlatformActivity, SoftDeletes;
+    use DeletesReplacedFiles, HasFactory, HasPhoneNumbers, LogsPlatformActivity, SoftDeletes;
+
+    public static function fileColumns(): array
+    {
+        return ['logo' => 'public', 'favicon' => 'public'];
+    }
 
     protected $fillable = [
         'name', 'slug', 'status', 'address', 'phone_dial_code', 'phone_number',
@@ -47,7 +53,6 @@ class Tenant extends Model implements PlatformAudited
     {
         return [
             'trial_ends_at' => 'datetime', 'reminder_settings' => 'array', 'review_settings' => 'array', 'allowed_origins' => 'array',
-            'phone_is_verified' => 'boolean', 'mobile_is_verified' => 'boolean',
         ];
     }
 
@@ -64,16 +69,6 @@ class Tenant extends Model implements PlatformAudited
     public function subscriptions(): HasMany
     {
         return $this->hasMany(TenantSubscription::class);
-    }
-
-    public function paymentGateways(): HasMany
-    {
-        return $this->hasMany(TenantPaymentGateway::class);
-    }
-
-    public function mailSetting(): HasOne
-    {
-        return $this->hasOne(TenantMailSetting::class);
     }
 
     public function activeSubscription(): HasOne

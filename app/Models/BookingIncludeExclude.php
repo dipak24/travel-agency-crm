@@ -85,25 +85,6 @@ class BookingIncludeExclude extends Model
     }
 
     /**
-     * A catalog item not on the package, added to one booking: it has no package default, so it
-     * is charged when included.
-     *
-     * @return array<string, mixed>
-     */
-    public static function rowFromCatalog(IncludeExclude $item, string $type = 'include'): array
-    {
-        return [
-            'include_exclude_id' => $item->getKey(),
-            'type' => $type,
-            'title' => $item->title,
-            'description' => $item->description,
-            'unit_price' => $item->unit_price,
-            'pricing_unit' => $item->pricing_unit?->value ?? PricingUnit::PerPerson->value,
-            'default_included' => null,
-        ];
-    }
-
-    /**
      * Replaces a booking's inclusion/exclusion rows with the given set (money in cents). Units and
      * line totals are left for BookingPricing::recalculate() to fill in.
      *

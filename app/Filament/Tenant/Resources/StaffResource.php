@@ -2,10 +2,12 @@
 
 namespace App\Filament\Tenant\Resources;
 
+use App\Filament\Concerns\RequiresPlanFeature;
 use App\Filament\Concerns\SendsAccountLinks;
 use App\Filament\Tenant\Resources\StaffResource\Pages;
 use App\Models\TenantUser;
 use App\Services\Auth\AccountSetupLinks;
+use App\Support\PlanFeatures;
 use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -27,7 +29,7 @@ use UnitEnum;
  */
 class StaffResource extends Resource
 {
-    use SendsAccountLinks;
+    use RequiresPlanFeature, SendsAccountLinks;
 
     protected static ?string $model = TenantUser::class;
 
@@ -125,5 +127,10 @@ class StaffResource extends Resource
             'create' => Pages\CreateStaff::route('/create'),
             'edit' => Pages\EditStaff::route('/{record}/edit'),
         ];
+    }
+
+    protected static function planFeature(): string
+    {
+        return PlanFeatures::STAFF;
     }
 }

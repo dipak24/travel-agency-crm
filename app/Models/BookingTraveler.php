@@ -37,9 +37,16 @@ class BookingTraveler extends Model
     {
         return [
             'dob' => 'date',
-            'mobile_is_verified' => 'boolean',
             'passport_no' => 'encrypted',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Through Eloquent, so their files are removed: the database cascade would leave them.
+        static::deleting(function (self $traveler): void {
+            $traveler->documents()->withoutGlobalScopes()->get()->each->delete();
+        });
     }
 
     public function phonePrefixes(): array

@@ -62,6 +62,6 @@ class CustomerEmergencyContact extends Model
 
     protected function casts(): array
     {
-        return ['is_primary' => 'boolean', 'mobile_is_verified' => 'boolean'];
+        return ['is_primary' => 'boolean'];
     }
 }

@@ -31,6 +31,9 @@
         <env name="MAIL_MAILER" value="array" force="true"/>
         <env name="QUEUE_CONNECTION" value="sync" force="true"/>
         <env name="SESSION_DRIVER" value="array" force="true"/>
+        <env name="SUPER_ADMIN_EMAIL" value="" force="true"/>
+        <env name="SUPER_ADMIN_NAME" value="" force="true"/>
+        <env name="SUPER_ADMIN_PASSWORD" value="" force="true"/>
         <env name="PULSE_ENABLED" value="false" force="true"/>
         <env name="TELESCOPE_ENABLED" value="false" force="true"/>
         <env name="NIGHTWATCH_ENABLED" value="false" force="true"/>

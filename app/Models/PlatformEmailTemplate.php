@@ -8,7 +8,6 @@ use App\Models\Concerns\LogsPlatformActivity;
 use App\Support\SystemEmailTypes;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
 
 /**
@@ -32,11 +31,6 @@ class PlatformEmailTemplate extends Model implements PlatformAudited
                 throw new LogicException('System email templates are managed by the platform and can\'t be created or re-categorised by hand.');
             }
         });
-    }
-
-    public function creator(): BelongsTo
-    {
-        return $this->belongsTo(SuperAdmin::class, 'created_by');
     }
 
     public function isSystem(): bool

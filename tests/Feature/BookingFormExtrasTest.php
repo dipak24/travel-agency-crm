@@ -21,6 +21,22 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
+/**
+ * A catalog item added to one booking only, so it has no package default.
+ *
+ * @return array<string, mixed>
+ */
+function catalogRow(IncludeExclude $item, string $type = 'include'): array
+{
+    return [
+        ...$item->only(['title', 'description', 'unit_price']),
+        'include_exclude_id' => $item->getKey(),
+        'type' => $type,
+        'pricing_unit' => $item->pricing_unit?->value ?? 'per_person',
+        'default_included' => null,
+    ];
+}
+
 function bookingExtrasTenant(string $name, string $slug): Tenant
 {
     return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
@@ -43,8 +59,8 @@ test('syncing rows snapshots catalog items onto the booking, and a later sync re
     $tips = IncludeExclude::query()->create(['type' => 'exclude', 'title' => 'Tips', 'description' => 'Not included']);
 
     BookingIncludeExclude::syncRows($booking, [
-        BookingIncludeExclude::rowFromCatalog($transfer),
-        BookingIncludeExclude::rowFromCatalog($tips, 'exclude'),
+        catalogRow($transfer),
+        catalogRow($tips, 'exclude'),
     ]);
 
     $transferRow = $booking->includeExcludes()->where('include_exclude_id', $transfer->id)->first();
@@ -54,7 +70,7 @@ test('syncing rows snapshots catalog items onto the booking, and a later sync re
         ->and($transferRow->type)->toBe('include')
         ->and($transferRow->unit_price)->toBe(3000);
 
-    BookingIncludeExclude::syncRows($booking, [BookingIncludeExclude::rowFromCatalog($tips, 'exclude')]);
+    BookingIncludeExclude::syncRows($booking, [catalogRow($tips, 'exclude')]);
 
     expect($booking->includeExcludes()->count())->toBe(1)
         ->and($booking->includeExcludes()->where('include_exclude_id', $transfer->id)->exists())->toBeFalse();

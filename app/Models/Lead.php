@@ -31,7 +31,6 @@ class Lead extends Model
             'pax_count' => 'integer',
             'follow_up_date' => 'date',
             'opened_at' => 'datetime',
-            'mobile_is_verified' => 'boolean',
         ];
     }
 

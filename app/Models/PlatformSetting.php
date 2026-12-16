@@ -40,9 +40,4 @@ class PlatformSetting extends Model implements PlatformAudited
             'maintenance_message' => null,
         ]);
     }
-
-    public static function inMaintenance(): bool
-    {
-        return (bool) static::query()->where('maintenance_mode', true)->exists();
-    }
 }

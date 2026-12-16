@@ -8,6 +8,7 @@ use App\Models\TenantReviewChannel;
 use App\Notifications\ReviewRequest;
 use App\Services\Mail\TenantMailer;
 use App\Support\AgencySubdomain;
+use App\Support\PlanFeatures;
 use App\Support\TenantContext;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -57,7 +58,7 @@ class ReviewRequests
 
     public function hasChannels(int $tenantId): bool
     {
-        return TenantReviewChannel::withoutGlobalScopes()
+        return PlanFeatures::allowsTenantId($tenantId, PlanFeatures::REVIEWS) && TenantReviewChannel::withoutGlobalScopes()
             ->where('tenant_id', $tenantId)
             ->where('is_active', true)
             ->exists();
@@ -84,7 +85,7 @@ class ReviewRequests
      */
     public function send(Booking $booking): bool
     {
-        if (blank($booking->customer?->email)) {
+        if (blank($booking->customer?->email) || ! PlanFeatures::allowsTenantId($booking->tenant_id, PlanFeatures::REVIEWS)) {
             return false;
         }
 

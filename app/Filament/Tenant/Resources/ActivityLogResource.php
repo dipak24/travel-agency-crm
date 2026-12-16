@@ -3,8 +3,10 @@
 namespace App\Filament\Tenant\Resources;
 
 use App\Filament\Concerns\PresentsActivityLog;
+use App\Filament\Concerns\RequiresPlanFeature;
 use App\Filament\Tenant\Resources\ActivityLogResource\Pages;
 use App\Models\Activity;
+use App\Support\PlanFeatures;
 use App\Support\TenantContext;
 use BackedEnum;
 use Filament\Actions\ViewAction;
@@ -21,7 +23,7 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class ActivityLogResource extends Resource
 {
-    use PresentsActivityLog;
+    use PresentsActivityLog, RequiresPlanFeature;
 
     protected static ?string $model = Activity::class;
 
@@ -59,5 +61,10 @@ class ActivityLogResource extends Resource
             'index' => Pages\ListActivityLogs::route('/'),
             'view' => Pages\ViewActivityLog::route('/{record}'),
         ];
+    }
+
+    protected static function planFeature(): string
+    {
+        return PlanFeatures::AUDIT_LOG;
     }
 }

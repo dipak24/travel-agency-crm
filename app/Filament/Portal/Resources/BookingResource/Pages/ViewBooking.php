@@ -94,7 +94,7 @@ class ViewBooking extends ViewRecord
             Action::make('requestAddon')
                 ->label('Request add-on')
                 ->icon('heroicon-o-plus-circle')
-                ->visible(fn (): bool => Service::query()->where('is_active', true)->exists())
+                ->visible(fn (): bool => Service::query()->offered()->exists())
                 ->form([
                     Select::make('service_id')
                         ->label('Add-on service')
@@ -104,7 +104,7 @@ class ViewBooking extends ViewRecord
                     TextInput::make('quantity')->numeric()->integer()->minValue(1)->maxValue(100)->default(1)->required(),
                 ])
                 ->action(function (Booking $record, array $data): void {
-                    $service = Service::query()->where('is_active', true)->find($data['service_id']);
+                    $service = Service::query()->offered()->find($data['service_id']);
 
                     if (! $service) {
                         Notification::make()->title('That add-on is no longer available.')->danger()->send();

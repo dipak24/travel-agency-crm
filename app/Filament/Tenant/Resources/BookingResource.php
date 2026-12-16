@@ -144,7 +144,7 @@ class BookingResource extends Resource
      */
     public static function serviceOptions(mixed $packageId): array
     {
-        $services = Service::query()->where('is_active', true)->orderBy('name')->get();
+        $services = Service::query()->offered()->orderBy('name')->get();
         $linked = filled($packageId)
             ? Package::query()->find($packageId)?->services()->pluck('services.id')->all() ?? []
             : [];

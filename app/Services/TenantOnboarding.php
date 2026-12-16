@@ -9,7 +9,6 @@ use App\Models\TenantUser;
 use App\Services\Mail\EmailTemplates;
 use App\Support\TenantContext;
 use Illuminate\Support\Facades\DB;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 class TenantOnboarding
@@ -33,15 +32,9 @@ class TenantOnboarding
                     'status' => 'active',
                 ]);
 
-                // The owner is this tenant's portal super admin: it must hold
-                // every tenant-guard permission that exists, or a freshly
-                // created tenant's owner logs in to an empty panel (no nav
-                // items pass their resource policies). PermissionSeeder only
-                // wires this up for tenants that already existed at seed
-                // time, so a new tenant created here needs the same sync.
-                $role = Role::findOrCreate('Tenant Owner', 'tenant');
-                $role->syncPermissions(Permission::query()->where('guard_name', 'tenant')->get());
-                $owner->assignRole($role);
+                // Default roles and their permissions, so the owner doesn't sign in to an empty panel.
+                app(RoleProvisioner::class)->provisionTenant($tenant);
+                $owner->assignRole(Role::findOrCreate('Tenant Owner', 'tenant'));
 
                 TenantSubscription::query()->create([
                     'plan_id' => $plan->getKey(),

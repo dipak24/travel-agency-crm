@@ -7,9 +7,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * For models holding phone numbers as `{prefix}_dial_code`, `{prefix}_number` and
- * `{prefix}_is_verified` columns (see the `phone` Blueprint macro). Numbers are normalised on
- * every save, and changing one drops its verified flag. `is_verified` is not fillable.
+ * For models holding phone numbers as `{prefix}_dial_code` and `{prefix}_number` columns
+ * (see the `phone` Blueprint macro). Numbers are normalised on every save.
  */
 trait HasPhoneNumbers
 {
@@ -38,10 +37,6 @@ trait HasPhoneNumbers
 
             $this->setAttribute("{$prefix}_number", $number);
             $this->setAttribute("{$prefix}_dial_code", $number === null ? null : $dialCode);
-
-            if ($this->isDirty(["{$prefix}_dial_code", "{$prefix}_number"]) && ! $this->isDirty("{$prefix}_is_verified")) {
-                $this->setAttribute("{$prefix}_is_verified", false);
-            }
         }
     }
 

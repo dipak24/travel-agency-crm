@@ -9,10 +9,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-test('the application returns a successful response', function () {
-    $response = $this->get('/');
+test('the root URL opens the admin panel on the platform and the portal on an agency subdomain', function () {
+    $tenant = Tenant::query()->create(['name' => 'Travel Agency', 'slug' => 'travel-agency']);
 
-    $response->assertSuccessful();
+    $this->get('/')->assertRedirect('/admin');
+    $this->get(portalUrl($tenant, '/'))->assertRedirectContains('/portal');
 });
 
 test('tenant and customer panels expose dedicated login pages', function () {

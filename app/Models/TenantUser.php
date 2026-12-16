@@ -20,7 +20,7 @@ class TenantUser extends Authenticatable implements FilamentUser
     use BelongsToTenant, HasFactory, HasRoles, Notifiable;
 
     protected $fillable = [
-        'tenant_id', 'name', 'email', 'password', 'status', 'avatar',
+        'tenant_id', 'name', 'email', 'password', 'status',
         'designation', 'department', 'joining_date',
     ];
 

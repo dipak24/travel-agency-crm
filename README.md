@@ -24,7 +24,7 @@ business schema:
   campaigns, recipients, unsubscribes, and notifications.
 - Platform tables: `saas_leads` and platform-owned email templates.
 - Row-locked fixed-departure capacity reservations.
-- Permission, activity-log, and media-library package scaffolding.
+- Permission and activity-log package scaffolding.
 
 The database schema is intentionally created ahead of feature delivery. Business
 services, policies, Filament resources, public API endpoints, and workflows are

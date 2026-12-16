@@ -9,6 +9,8 @@ use App\Models\FixedDeparture;
 use App\Models\Lead;
 use App\Models\Package;
 use App\Support\PhoneNumber;
+use App\Support\PlanFeatures;
+use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -79,6 +81,8 @@ class PublicInquiry
      */
     public function joinWaitlist(int $departureId, array $data): BookingWaitlist
     {
+        abort_unless(PlanFeatures::allows(app(TenantContext::class)->get(), PlanFeatures::WAITLISTS), 403, PlanFeatures::message(PlanFeatures::WAITLISTS));
+
         return DB::transaction(function () use ($departureId, $data): BookingWaitlist {
             $departure = $this->publicDepartures()->whereKey($departureId)->lockForUpdate()->first();
 

@@ -33,7 +33,6 @@ class GiftVoucher extends Model
         return [
             'value' => 'integer',
             'expires_at' => 'datetime',
-            'recipient_mobile_is_verified' => 'boolean',
         ];
     }
 
@@ -55,11 +54,6 @@ class GiftVoucher extends Model
     public function sourceInvoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class, 'source_invoice_id');
-    }
-
-    public function sourceInvoiceItem(): BelongsTo
-    {
-        return $this->belongsTo(InvoiceItem::class, 'source_invoice_item_id');
     }
 
     /**

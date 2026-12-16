@@ -70,7 +70,7 @@ class DemoOperationsSeeder extends Seeder
         PublicLeadPage::query()->firstOrCreate([], [
             'is_active' => true,
             'booking_settings' => PublicLeadPage::BOOKING_DEFAULTS,
-            'contact_settings' => ['email' => 'hello@demo-travel.test', 'phone' => ['dial_code' => '+977', 'number' => '14000000', 'is_verified' => false]],
+            'contact_settings' => ['email' => 'hello@demo-travel.test', 'phone' => ['dial_code' => '+977', 'number' => '14000000']],
         ]);
 
         EmailUnsubscribe::query()->updateOrCreate(['tenant_id' => $staff->tenant_id, 'email' => 'no-marketing@example.com'], ['unsubscribed_at' => now()->subWeek(), 'source' => 'manual']);

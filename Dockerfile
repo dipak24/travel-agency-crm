@@ -1,15 +1,3 @@
-FROM node:22-alpine AS assets
-
-WORKDIR /app
-
-COPY package.json package-lock.json ./
-RUN npm ci
-
-COPY resources ./resources
-COPY public ./public
-COPY vite.config.js .
-RUN npm run build
-
 FROM php:8.4-apache
 
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
@@ -39,7 +27,6 @@ RUN composer install \
     --optimize-autoloader \
     --no-scripts
 
-COPY --from=assets /app/public/build ./public/build
 COPY . .
 COPY docker/apache-vhost.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint
