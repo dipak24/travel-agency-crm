@@ -13,7 +13,7 @@ export MSYS_NO_PATHCONV := 1
 
 .DEFAULT_GOAL := help
 .PHONY: help build rebuild up start down stop restart update ps logs logs-app shell tinker \
-	artisan migrate seed fresh test pint cache-clear queue-restart db-shell vendor assets \
+	artisan migrate seed fresh test pint cache-clear queue-restart db-shell vendor \
 	clean clean-local reinstall
 
 help: ## List every command with its description
@@ -94,10 +94,6 @@ vendor: ## Copy vendor/ out of the app container, so the editor sees PHP 8.4 dep
 	rm -rf vendor
 	docker cp "$$($(COMPOSE) ps -q $(APP)):/var/www/html/vendor" ./vendor
 
-assets: ## Reinstall node_modules and build the frontend assets locally
-	npm ci
-	npm run build
-
 ## ---- Clean slate ---------------------------------------------------------------
 
 clean: ## DANGER: remove containers, built images AND volumes (database, uploads) for this project
@@ -108,5 +104,5 @@ clean-local: ## Delete local vendor/, node_modules/, public/build and cached fra
 	rm -f bootstrap/cache/*.php
 	find storage/framework/cache/data storage/framework/sessions storage/framework/views -type f ! -name .gitignore -delete
 
-reinstall: clean clean-local rebuild up fresh vendor assets ## DANGER: wipe everything and set the project up again from scratch
+reinstall: clean clean-local rebuild up fresh vendor ## DANGER: wipe everything and set the project up again from scratch
 	@echo "Done: app is running on $${APP_URL:-http://localhost:8000} with fresh demo data."

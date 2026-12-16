@@ -20,12 +20,21 @@ WORKDIR /var/www/html
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY composer.json composer.lock ./
-RUN composer install \
+# Downloads from GitHub can drop mid-transfer, so retry. The cache mount keeps the packages
+# already fetched, so a retry (or the next build) only downloads what is still missing.
+RUN --mount=type=cache,target=/tmp/composer-cache \
+    export COMPOSER_CACHE_DIR=/tmp/composer-cache; \
+    for attempt in 1 2 3 4 5; do \
+    composer install \
     --no-interaction \
     --no-progress \
     --prefer-dist \
     --optimize-autoloader \
-    --no-scripts
+    --no-scripts && exit 0; \
+    echo "composer install failed (attempt $attempt of 5)"; \
+    sleep 10; \
+    done; \
+    exit 1
 
 COPY . .
 COPY docker/apache-vhost.conf /etc/apache2/sites-available/000-default.conf
