@@ -11,6 +11,7 @@ use Jose\Component\Checker\IssuerChecker;
 use Jose\Component\Checker\NotBeforeChecker;
 use Jose\Component\Core\AlgorithmManager;
 use Jose\Component\Core\JWK;
+use Jose\Component\Core\JWKSet;
 use Jose\Component\Encryption\Algorithm\ContentEncryption\A128CBCHS256;
 use Jose\Component\Encryption\Algorithm\KeyEncryption\RSAOAEP;
 use Jose\Component\Encryption\JWEBuilder;
@@ -20,6 +21,7 @@ use Jose\Component\Encryption\JWETokenSupport;
 use Jose\Component\Encryption\Serializer\CompactSerializer as JWECompactSerializer;
 use Jose\Component\Encryption\Serializer\JWESerializerManager;
 use Jose\Component\KeyManagement\JWKFactory;
+use Jose\Component\KeyManagement\JWKFactoryInterface;
 use Jose\Component\Signature\Algorithm\PS256;
 use Jose\Component\Signature\JWSBuilder;
 use Jose\Component\Signature\JWSLoader;
@@ -53,6 +55,8 @@ class JoseCodec
      */
     private const ALLOWED_CLOCK_DRIFT_SECONDS = 300;
 
+    public function __construct(private readonly JWKFactoryInterface $keyFactory = new JWKFactory) {}
+
     /**
      * @param  array<string, mixed>  $payload
      *
@@ -62,7 +66,7 @@ class JoseCodec
     {
         $jwsBuilder = new JWSBuilder(new AlgorithmManager([new PS256]));
 
-        $jws = $jwsBuilder->create()
+        $jws = $jwsBuilder
             ->withPayload(json_encode($payload, JSON_THROW_ON_ERROR))
             ->addSignature($this->privateKey($signingPrivateKeyPem), [
                 'alg' => self::JWS_ALGORITHM,
@@ -72,7 +76,7 @@ class JoseCodec
 
         $jweBuilder = new JWEBuilder(new AlgorithmManager([new RSAOAEP, new A128CBCHS256]));
 
-        $jwe = $jweBuilder->create()
+        $jwe = $jweBuilder
             ->withPayload((new JWSCompactSerializer)->serialize($jws))
             ->withSharedProtectedHeader([
                 'alg' => self::JWE_ALGORITHM,
@@ -102,8 +106,7 @@ class JoseCodec
             ),
         );
 
-        $recipient = null;
-        $jwe = $jweLoader->loadAndDecryptWithKey($token, $this->privateKey($decryptingPrivateKeyPem), $recipient);
+        $jwe = $jweLoader->loadAndDecrypt($token, new JWKSet([$this->privateKey($decryptingPrivateKeyPem)]))->getJwe();
 
         $jwsLoader = new JWSLoader(
             new JWSSerializerManager([new JWSCompactSerializer]),
@@ -114,8 +117,7 @@ class JoseCodec
             ),
         );
 
-        $signature = null;
-        $jws = $jwsLoader->loadAndVerifyWithKey($jwe->getPayload(), $this->publicKey($verifyingPublicKeyPem), $signature);
+        $jws = $jwsLoader->loadAndVerify($jwe->getPayload(), new JWKSet([$this->publicKey($verifyingPublicKeyPem)]))->getJws();
 
         $claims = json_decode($jws->getPayload(), true, flags: JSON_THROW_ON_ERROR);
 
@@ -133,12 +135,12 @@ class JoseCodec
 
     private function privateKey(string $key): JWK
     {
-        return JWKFactory::createFromKey($this->normalizePem($key, 'RSA PRIVATE KEY'));
+        return $this->keyFactory->fromKey($this->normalizePem($key, 'RSA PRIVATE KEY'));
     }
 
     private function publicKey(string $key): JWK
     {
-        return JWKFactory::createFromKey($this->normalizePem($key, 'PUBLIC KEY'));
+        return $this->keyFactory->fromKey($this->normalizePem($key, 'PUBLIC KEY'));
     }
 
     private function normalizePem(string $key, string $label): string

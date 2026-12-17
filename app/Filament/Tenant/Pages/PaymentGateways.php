@@ -3,6 +3,7 @@
 namespace App\Filament\Tenant\Pages;
 
 use App\Models\TenantPaymentGateway;
+use App\Services\PaymentGateways\HblGateway;
 use App\Services\PaymentGateways\PaymentGatewayResolver;
 use App\Support\TenantContext;
 use BackedEnum;
@@ -65,7 +66,7 @@ class PaymentGateways extends Page
 
         $this->hblForm->fill(array_merge(
             [
-                'mode' => 'uat', 'office_id' => null, 'api_key' => null,
+                'mode' => 'uat', 'currency' => HblGateway::DEFAULT_CURRENCY, 'office_id' => null, 'api_key' => null,
                 'encryption_key_id' => null, 'merchant_signing_private_key' => null,
                 'merchant_decryption_private_key' => null, 'paco_encryption_public_key' => null,
                 'paco_signing_public_key' => null,
@@ -151,6 +152,10 @@ class PaymentGateways extends Page
                             'uat' => 'UAT (testing)',
                             'live' => 'Live',
                         ])->required()->default('uat'),
+                        Select::make('currency')->label('Card payment currency')
+                            ->options(HblGateway::CURRENCIES)
+                            ->required()->selectablePlaceholder(false)->default(HblGateway::DEFAULT_CURRENCY)
+                            ->info('The currency your HBL merchant account accepts. HBL is offered only on invoices in this currency; amounts are not converted.'),
                         TextInput::make('office_id')->label('Office ID (Merchant ID)')->maxLength(255)
                             ->required(fn (Get $get): bool => (bool) $get('enabled')),
                         TextInput::make('api_key')->label('API key')->password()->revealable()->maxLength(255)

@@ -109,8 +109,7 @@ function hblReadMerchantRequest(string $body, array $paco, string $merchantSigni
         null,
     );
 
-    $recipient = null;
-    $jwe = $jweLoader->loadAndDecryptWithKey($body, JWKFactory::createFromKey($paco['encryption']['private']), $recipient);
+    $jwe = $jweLoader->loadAndDecrypt($body, (new JWKFactory)->fromKey($paco['encryption']['private']))->getJwe();
 
     $jwsLoader = new JWSLoader(
         new JWSSerializerManager([new Jose\Component\Signature\Serializer\CompactSerializer]),
@@ -118,8 +117,7 @@ function hblReadMerchantRequest(string $body, array $paco, string $merchantSigni
         null,
     );
 
-    $signature = null;
-    $jws = $jwsLoader->loadAndVerifyWithKey($jwe->getPayload(), JWKFactory::createFromKey($merchantSigningPublicKey), $signature);
+    $jws = $jwsLoader->loadAndVerify($jwe->getPayload(), (new JWKFactory)->fromKey($merchantSigningPublicKey))->getJws();
 
     return json_decode($jws->getPayload(), true, flags: JSON_THROW_ON_ERROR);
 }

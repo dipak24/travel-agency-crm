@@ -35,6 +35,16 @@ class HblGateway implements PaymentGateway
 {
     use ResolvesTenantCredentials;
 
+    /**
+     * The currencies an agency's HBL merchant account can be set to take. Amounts are never
+     * converted, so only invoices raised in the chosen one can be paid through HBL.
+     *
+     * @var array<string, string>
+     */
+    public const CURRENCIES = ['USD' => 'USD - US Dollar', 'NPR' => 'NPR - Nepalese Rupee'];
+
+    public const DEFAULT_CURRENCY = 'USD';
+
     private const REQUEST_CURRENCY_DECIMAL_PLACES = 2;
 
     /**
@@ -79,6 +89,10 @@ class HblGateway implements PaymentGateway
         $settings = $this->settingsFor($invoice);
 
         if (! $settings?->enabled) {
+            return false;
+        }
+
+        if ($invoice->currency !== ($settings->credentials['currency'] ?? self::DEFAULT_CURRENCY)) {
             return false;
         }
 
@@ -240,6 +254,16 @@ class HblGateway implements PaymentGateway
             $payment = $this->recordAttempt($invoice, $orderNo, $amount, (string) ($currency ?: $invoice->currency));
         }
 
+        if (in_array($status, ['declined', 'cancelled', 'expired'], true)) {
+            Log::warning('HBL payment did not go through.', [
+                'invoice_id' => $invoice->id,
+                'order_no' => $orderNo,
+                'paco_status' => $pacoStatus,
+                'response_code' => $this->field($transaction, 'PspResponse', 'ResponseCode'),
+                'response_description' => $this->field($transaction, 'PspResponse', 'ResponseDescription'),
+            ]);
+        }
+
         if ($payment->status !== $status) {
             // PACO reports what the card was charged, bank charge included.
             $this->updateAttempt($invoice, $payment, $status, $status === 'completed' ? array_filter([
@@ -273,7 +297,7 @@ class HblGateway implements PaymentGateway
             'localMakerChecker' => [
                 'maker' => [
                     'username' => $actor?->name ?? 'system',
-                    'email' => $actor?->email ?? 'system@'.parse_url(config('app.url'), PHP_URL_HOST),
+                    'email' => $actor?->email ?? 'system@' . parse_url(config('app.url'), PHP_URL_HOST),
                 ],
             ],
         ];
@@ -285,7 +309,7 @@ class HblGateway implements PaymentGateway
             throw new RuntimeException("HBL did not accept the refund ({$reason}).");
         }
 
-        $refundReference = $decoded['response']['Data']['refundTransactionId'] ?? $decoded['response']['Data']['orderNo'] ?? 'refund-'.$payment->transaction_ref;
+        $refundReference = $decoded['response']['Data']['refundTransactionId'] ?? $decoded['response']['Data']['orderNo'] ?? 'refund-' . $payment->transaction_ref;
 
         return $payment->invoice->payments()->create([
             'tenant_id' => $payment->tenant_id,
@@ -343,7 +367,7 @@ class HblGateway implements PaymentGateway
 
     private function recordAttempt(Invoice $invoice, string $orderNo, int $amount, string $currency, int $bankCharge = 0): Payment
     {
-        return app(TenantContext::class)->wrap($invoice->tenant()->firstOrFail(), fn (): Payment => Payment::query()->withoutGlobalScopes()->firstOrCreate(
+        return app(TenantContext::class)->wrap($invoice->tenant()->firstOrFail(), fn(): Payment => Payment::query()->withoutGlobalScopes()->firstOrCreate(
             ['tenant_id' => $invoice->tenant_id, 'transaction_ref' => $orderNo],
             [
                 'invoice_id' => $invoice->id,
@@ -362,7 +386,7 @@ class HblGateway implements PaymentGateway
      */
     private function updateAttempt(Invoice $invoice, Payment $payment, string $status, array $attributes = []): void
     {
-        app(TenantContext::class)->wrap($invoice->tenant()->firstOrFail(), fn (): bool => $payment->update([
+        app(TenantContext::class)->wrap($invoice->tenant()->firstOrFail(), fn(): bool => $payment->update([
             ...$attributes,
             'status' => $status,
             'paid_at' => $status === 'completed' ? now() : $payment->paid_at,
@@ -422,7 +446,7 @@ class HblGateway implements PaymentGateway
                 return null;
             }
 
-            $match = array_values(array_filter(array_keys($value), fn ($candidate): bool => strcasecmp((string) $candidate, $key) === 0));
+            $match = array_values(array_filter(array_keys($value), fn($candidate): bool => strcasecmp((string) $candidate, $key) === 0));
             $value = $match === [] ? null : $value[$match[0]];
         }
 
@@ -525,7 +549,7 @@ class HblGateway implements PaymentGateway
     {
         $separator = str_contains($returnUrl, '?') ? '&' : '?';
 
-        return $returnUrl.$separator.http_build_query([
+        return $returnUrl . $separator . http_build_query([
             'status' => $status,
             'orderNo' => $orderNo,
         ]);
@@ -540,11 +564,14 @@ class HblGateway implements PaymentGateway
     {
         return sprintf(
             '%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
-            random_int(0, 0xFFFF), random_int(0, 0xFFFF),
+            random_int(0, 0xFFFF),
+            random_int(0, 0xFFFF),
             random_int(0, 0xFFFF),
             random_int(0, 0x0FFF) | 0x4000,
             random_int(0, 0x3FFF) | 0x8000,
-            random_int(0, 0xFFFF), random_int(0, 0xFFFF), random_int(0, 0xFFFF),
+            random_int(0, 0xFFFF),
+            random_int(0, 0xFFFF),
+            random_int(0, 0xFFFF),
         );
     }
 
