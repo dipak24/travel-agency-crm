@@ -19,6 +19,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
+      # Apache only starts after the entrypoint has migrated, seeded and cached the application.
+      start_period: 180s
     volumes:
       - laravel_storage:/var/www/html/storage
       - laravel_cache:/var/www/html/bootstrap/cache

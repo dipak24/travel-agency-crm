@@ -1,9 +1,34 @@
 name: Deploy to Linode
 
+# How the production database is treated on a deployment ("database mode"):
+#
+#   migrate  Keeps all data. Runs only the migrations that have not run yet, then the essential
+#            seeders (countries, first Super Admin, permissions and roles, email templates).
+#   fresh    DELETES ALL DATA. Drops every table, runs every migration again and seeds. Needed
+#            whenever an existing migration file was edited, renamed or deleted, because `migrate`
+#            never re-runs a migration the database has already recorded.
+#
+# A push to main uses the repository variable DEPLOY_DB_MODE (Settings -> Secrets and variables ->
+# Actions -> Variables), or `migrate` when it is not set. "Run workflow" on the Actions tab deploys
+# main once with the mode picked there.
+
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      database:
+        description: "Database mode (fresh DELETES ALL production data)"
+        type: choice
+        options:
+          - migrate
+          - fresh
+        default: migrate
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -12,21 +37,62 @@ jobs:
     steps:
       - name: Deploy to Linode
         uses: appleboy/ssh-action@v1.2.2
+        env:
+          DB_MODE: ${{ inputs.database || vars.DEPLOY_DB_MODE || 'migrate' }}
         with:
           host: ${{ secrets.LINODE_HOST }}
           username: ${{ secrets.LINODE_USER }}
           key: ${{ secrets.LINODE_SSH_KEY }}
+          command_timeout: 30m
+          envs: DB_MODE
           script: |
-            set -e
+            set -eu
+
+            case "$DB_MODE" in
+              migrate|fresh) echo "Database mode: $DB_MODE" ;;
+              *) echo "Unknown database mode '$DB_MODE': use migrate or fresh."; exit 1 ;;
+            esac
 
             cd /var/www/multitenant
 
             git fetch origin main
             git reset --hard origin/main
+            RELEASE="$(git rev-parse HEAD)"
 
-            docker compose build
-            docker compose up -d --wait
+            docker compose build --build-arg APP_RELEASE="$RELEASE"
 
-            docker compose exec -T app php artisan migrate --force
-            docker compose exec -T app php artisan db:seed --force
-            docker compose exec -T app php artisan optimize
+            if [ "$DB_MODE" = "fresh" ]; then
+              # Checked before anything is dropped: without these the Super Admin cannot be recreated.
+              if ! grep -Eq '^SUPER_ADMIN_EMAIL=.+' .env || ! grep -Eq '^SUPER_ADMIN_PASSWORD=.+' .env; then
+                echo "Set SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD in /var/www/multitenant/.env before a fresh deployment."
+                exit 1
+              fi
+
+              docker compose stop app queue scheduler
+              docker compose run --rm -T app sh -c \
+                'find bootstrap/cache -mindepth 1 ! -name .gitignore -delete && php artisan migrate:fresh --force'
+            fi
+
+            # The app container's entrypoint migrates, runs the essential seeders and caches the
+            # application before Apache starts, so "healthy" means the release is fully prepared.
+            if ! docker compose up -d --wait --remove-orphans; then
+              docker compose ps
+              docker compose logs --tail=150 app
+              exit 1
+            fi
+
+            if [ "$DB_MODE" = "fresh" ]; then
+              # Outside production this also brings back the demo agency.
+              docker compose exec -T --user www-data app php artisan db:seed --force
+            fi
+
+            RUNNING="$(docker compose exec -T app printenv APP_RELEASE)"
+            if [ "$RUNNING" != "$RELEASE" ]; then
+              echo "The app container runs release '$RUNNING' but '$RELEASE' was deployed."
+              exit 1
+            fi
+
+            docker compose exec -T app php artisan migrate:status
+            docker compose ps
+            docker image prune -f
+            echo "Deployed $RELEASE (database mode: $DB_MODE)."

@@ -20,13 +20,13 @@ class DatabaseSeeder extends Seeder
     use WithoutModelEvents;
 
     /**
-     * Seed the application's database. Every environment gets the essential records, which are safe
-     * to seed again on each deployment. The demo agency and its `password` logins are only for
-     * local development and tests.
+     * Seed the application's database. Every environment gets the essential records (see
+     * EssentialSeeder), which are safe to seed again on each deployment. The demo agency and its
+     * `password` logins are only for local development and tests.
      */
     public function run(): void
     {
-        $this->call([CountrySeeder::class, SuperAdminSeeder::class, PermissionSeeder::class, EmailTemplateSeeder::class]);
+        $this->call(EssentialSeeder::class);
 
         if (app()->environment(['local', 'testing'])) {
             $this->seedDemoAgency();
