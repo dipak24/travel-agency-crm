@@ -16,7 +16,7 @@ uses(RefreshDatabase::class);
 
 function catalogTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 test('all catalog modules are isolated between tenants', function () {

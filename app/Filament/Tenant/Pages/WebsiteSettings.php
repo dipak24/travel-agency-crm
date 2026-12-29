@@ -124,7 +124,8 @@ class WebsiteSettings extends Page
                         ->placeholder('https://www.youragency.com/terms-and-conditions')
                         ->info('The booking and gift voucher pages link "terms and conditions" to this page on your marketing site.')
                         ->columnSpanFull(),
-                    TextInput::make('contact_settings.email')->label('Email')->email()->maxLength(255),
+                    TextInput::make('contact_settings.email')->label('Website contact email')->email()->maxLength(255)
+                        ->info('Only shown on your website. Leave empty to show the public contact email from Settings. Alerts to your team go to "Notification email alerts" in Settings.'),
                     PhoneInput::make('contact_settings.phone', 'Phone'),
                     PhoneInput::make('contact_settings.whatsapp', 'WhatsApp'),
                     TextInput::make('contact_settings.address')->label('Address')->maxLength(255),

@@ -23,7 +23,7 @@ uses(RefreshDatabase::class);
 
 function subscriberTenant(string $slug = 'himalaya'): Tenant
 {
-    $tenant = Tenant::query()->create(['name' => ucfirst($slug), 'slug' => $slug]);
+    $tenant = Tenant::factory()->create(['name' => ucfirst($slug), 'slug' => $slug]);
     app(TenantContext::class)->set($tenant);
 
     return $tenant;

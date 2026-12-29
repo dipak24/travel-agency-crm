@@ -13,19 +13,26 @@ return new class extends Migration
     {
         Schema::create('tenants', function (Blueprint $table) {
             $table->id();
+            // The customer this login/site belongs to; all platform billing is on the company.
+            $table->foreignId('company_id')->unique()->constrained()->restrictOnDelete();
             $table->string('name');
             $table->string('slug')->unique();
             $table->string('status')->default('trial');
+            $table->boolean('dashboard_enabled')->default(true);
+            $table->boolean('public_site_enabled')->default(true);
             $table->string('address')->nullable();
             $table->phone('phone');
             $table->phone('mobile');
-            $table->string('billing_email')->nullable()->unique();
+            // Public: what travellers see on the agency's website and invoices. Platform billing uses companies.email.
+            $table->string('contact_email')->nullable();
+            // Private: where every alert to the agency goes (Tenant::notificationEmail() has the fallbacks).
+            $table->string('notification_email')->nullable();
             $table->string('timezone')->default('UTC');
             // Browser origins allowed to call the public API for this agency (App\Http\Middleware\PublicApiCors).
             $table->jsonb('allowed_origins')->nullable();
             // The last Booking ID number issued in each year (App\Services\BookingNumberGenerator).
             $table->jsonb('booking_sequences')->nullable();
-            // Same for invoice numbers: the agency's own invoices and the platform's to the agency.
+            // Same for the numbers of the agency's own invoices.
             $table->jsonb('invoice_sequences')->nullable();
             $table->string('currency', 3)->default('USD');
             $table->string('logo')->nullable();

@@ -67,6 +67,7 @@ class PublicInquiry
             ]);
 
             $lead->customFields()->createMany($customFields);
+            app(AgencyAlert::class)->inquiry($lead);
 
             return $lead;
         });
@@ -125,6 +126,8 @@ class PublicInquiry
                     'Waitlisted departure' => "{$package->name}, {$departure->start_date->toDateString()} to {$departure->end_date->toDateString()}",
                 ]),
             ]);
+
+            app(AgencyAlert::class)->inquiry($lead);
 
             return BookingWaitlist::query()->create([
                 'fixed_departure_id' => $departure->id,

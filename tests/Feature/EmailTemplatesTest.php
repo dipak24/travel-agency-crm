@@ -3,16 +3,20 @@
 use App\Filament\Tenant\Resources\EmailTemplateResource\Pages\CreateEmailTemplate;
 use App\Filament\Tenant\Resources\EmailTemplateResource\Pages\EditEmailTemplate;
 use App\Models\Booking;
+use App\Models\Company;
 use App\Models\Customer;
 use App\Models\EmailCampaign;
 use App\Models\EmailTemplate;
+use App\Models\PlatformMailSetting;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
+use App\Models\TenantMailSetting;
 use App\Models\TenantUser;
 use App\Notifications\BookingStatusChanged;
 use App\Notifications\CustomerAccountLink;
 use App\Services\Mail\EmailTemplates;
 use App\Services\TenantOnboarding;
+use App\Support\EmailDesign;
 use App\Support\TenantContext;
 use App\Support\TransactionalEmailTypes;
 use Filament\Facades\Filament;
@@ -25,7 +29,7 @@ uses(RefreshDatabase::class);
 
 function templatesTenant(string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => ucfirst($slug).' Travel', 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => ucfirst($slug).' Travel', 'slug' => $slug]);
 }
 
 function templatesOwner(Tenant $tenant): TenantUser
@@ -61,6 +65,7 @@ test('onboarding a tenant seeds one active transactional template per type', fun
     $plan = SubscriptionPlan::query()->create(['name' => 'Starter', 'price' => 0, 'billing_cycle' => 'monthly']);
 
     $tenant = app(TenantOnboarding::class)->create(
+        Company::factory()->create(),
         ['name' => 'Northwind Travel', 'slug' => 'northwind'],
         ['name' => 'Owner', 'email' => 'owner@northwind.test', 'password' => 'password'],
         $plan,
@@ -237,4 +242,121 @@ test('a template created in the panel is always a marketing template', function 
         ->and($template->tenant_id)->toBe($tenant->id)
         ->and($template->email_template_type_id)->toBeNull()
         ->and($template->updated_by)->toBe($owner->id);
+});
+
+function templatesMailSetting(Tenant $tenant, array $attributes): TenantMailSetting
+{
+    return app(TenantContext::class)->wrap($tenant, fn (): TenantMailSetting => TenantMailSetting::query()->create($attributes));
+}
+
+function templatesStatusEmailHtml(Tenant $tenant): string
+{
+    return app(TenantContext::class)->wrap($tenant, function (): string {
+        $customer = Customer::factory()->create();
+        $booking = Booking::query()->create(['customer_id' => $customer->id, 'trip_name' => 'Everest Base Camp', 'status' => 'confirmed']);
+        $mail = (new BookingStatusChanged($booking))->toMail($customer);
+
+        return view($mail->view, $mail->viewData)->render();
+    });
+}
+
+test('a tenant\'s email header and footer replace the default sender lines in its emails', function () {
+    $tenant = templatesTenant('northwind');
+    templatesMailSetting($tenant, ['email_header' => '<p>Welcome from {{ tenant_name }}</p>', 'email_footer' => '<p>Thamel, Kathmandu</p>']);
+
+    expect(templatesStatusEmailHtml($tenant))
+        ->toContain('<p>Welcome from Northwind Travel</p>')
+        ->toContain('<p>Thamel, Kathmandu</p>')
+        ->not->toContain('mailto:');
+});
+
+test('a tenant without its own header and footer gets its contact details by default and never another sender\'s', function () {
+    $other = templatesTenant('other');
+    templatesMailSetting($other, ['email_header' => '<p>Other header</p>', 'email_footer' => '<p>Other footer</p>']);
+    PlatformMailSetting::query()->create(['email_header' => '<p>Platform header</p>', 'email_footer' => '<p>Platform footer</p>']);
+
+    $tenant = templatesTenant('northwind');
+    $tenant->update(['address' => 'Thamel, Kathmandu']);
+
+    expect(templatesStatusEmailHtml($tenant))
+        ->toContain('Thamel, Kathmandu')
+        ->toContain("mailto:{$tenant->contact_email}")
+        ->toContain('&copy; '.now()->format('Y').' Northwind Travel. All rights reserved.')
+        ->not->toContain('Other header')
+        ->not->toContain('Other footer')
+        ->not->toContain('Platform header')
+        ->not->toContain('Platform footer');
+});
+
+test('previewing a template shows the unsaved wording with sample values inside the header and footer', function () {
+    $tenant = templatesTenant('northwind');
+    $owner = templatesOwner($tenant);
+    app(EmailTemplates::class)->seedTenantTemplates($tenant);
+    $template = templatesTransactional($tenant, TransactionalEmailTypes::BOOKING_STATUS_CHANGED);
+    templatesMailSetting($tenant, ['email_header' => '<p>Northwind header</p>', 'email_footer' => '<p>Northwind footer</p>']);
+    app(TenantContext::class)->set($tenant);
+    Filament::setCurrentPanel('tenant');
+
+    Livewire::actingAs($owner, 'tenant')->test(EditEmailTemplate::class, ['record' => $template->getRouteKey()])
+        ->set('data.subject', 'Unsaved subject for {{ trip_name }}')
+        ->set('data.body_html', '<p>Unsaved wording for {{ customer_name }}</p>')
+        ->mountAction('preview')
+        ->assertMountedActionModalSee('Unsaved subject for Trip Name')
+        ->assertMountedActionModalSee('Unsaved wording for Customer Name')
+        ->assertMountedActionModalSee('Northwind header')
+        ->assertMountedActionModalSee('Northwind footer');
+
+    expect($template->fresh()->subject)->not->toBe('Unsaved subject for {{ trip_name }}');
+});
+
+test('a new template can be previewed before any required field is filled in', function () {
+    $tenant = templatesTenant('northwind');
+    $owner = templatesOwner($tenant);
+    app(TenantContext::class)->set($tenant);
+    Filament::setCurrentPanel('tenant');
+
+    Livewire::actingAs($owner, 'tenant')->test(CreateEmailTemplate::class)
+        ->set('data.body_html', '<p>Hello {{ recipient_name }}</p>')
+        ->mountAction('preview')
+        ->assertMountedActionModalSee('Hello Recipient Name')
+        ->assertMountedActionModalSee('Unsubscribe');
+});
+
+test('the banner design shows the agency name on its brand colour, with brand coloured social icons in the footer', function () {
+    $tenant = templatesTenant('northwind');
+    $tenant->update(['primary_color' => '#0f766e']);
+    templatesMailSetting($tenant, [
+        'header_style' => EmailDesign::HEADER_BANNER,
+        'email_header' => '<p>Treks since 1998</p>',
+        'social_links' => ['instagram' => 'https://www.instagram.com/northwind', 'myspace' => 'https://myspace.com/northwind', 'facebook' => 'not a link'],
+    ]);
+
+    expect(templatesStatusEmailHtml($tenant))
+        ->toContain('bgcolor="#0f766e"')
+        ->toContain('Northwind Travel</div>')
+        ->toContain('<p>Treks since 1998</p>')
+        ->toContain('href="https://www.instagram.com/northwind"')
+        ->toContain('images/email/social/instagram.png')
+        ->not->toContain('myspace')
+        ->not->toContain('facebook.png');
+});
+
+test('every social network offered in the settings has an icon file', function () {
+    foreach (array_keys(EmailDesign::SOCIAL_NETWORKS) as $network) {
+        expect(public_path("images/email/social/{$network}.png"))->toBeFile();
+    }
+});
+
+test('the agency\'s own details can be used as merge tags in a template, the header and the footer', function () {
+    $tenant = templatesTenant('northwind');
+    $tenant->update(['address' => 'Thamel <Kathmandu>', 'contact_email' => 'hello@northwind.test']);
+    app(EmailTemplates::class)->seedTenantTemplates($tenant);
+    templatesTransactional($tenant, TransactionalEmailTypes::BOOKING_STATUS_CHANGED)
+        ->update(['body_html' => '<p>Visit us at {{ tenant_address }} or write to {{ tenant_email }}.</p>']);
+    templatesMailSetting($tenant, ['email_header' => '<p>{{ tenant_name }} travel desk</p>', 'email_footer' => '<p>{{ tenant_address }} | {{ current_year }}</p>']);
+
+    expect(templatesStatusEmailHtml($tenant))
+        ->toContain('<p>Visit us at Thamel &lt;Kathmandu&gt; or write to hello@northwind.test.</p>')
+        ->toContain('<p>Northwind Travel travel desk</p>')
+        ->toContain('<p>Thamel &lt;Kathmandu&gt; | '.now()->format('Y').'</p>');
 });

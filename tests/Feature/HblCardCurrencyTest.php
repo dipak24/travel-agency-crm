@@ -15,7 +15,7 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $this->tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($this->tenant);
 });
 

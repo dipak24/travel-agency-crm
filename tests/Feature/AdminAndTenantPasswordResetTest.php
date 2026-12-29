@@ -27,7 +27,7 @@ test('a super admin can use the admin panel forgot-password page', function () {
 });
 
 test('a tenant staff member can use the tenant panel forgot-password page', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     $staff = TenantUser::factory()->create();
 

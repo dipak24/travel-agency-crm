@@ -52,7 +52,7 @@ function waitlistStaff(Tenant $tenant, string $role = 'Tenant Owner'): TenantUse
 
 test('staff can notify a waiting customer that seats are available', function () {
     Notification::fake();
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
     $staff = waitlistStaff($tenant);
     $entry = waitlistEntry($tenant);
     app(TenantContext::class)->set($tenant);
@@ -68,7 +68,7 @@ test('staff can notify a waiting customer that seats are available', function ()
 });
 
 test('the notify action is only offered for waiting entries', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
     $staff = waitlistStaff($tenant);
     $entry = waitlistEntry($tenant, ['status' => 'notified']);
     app(TenantContext::class)->set($tenant);
@@ -80,7 +80,7 @@ test('the notify action is only offered for waiting entries', function () {
 });
 
 test('an entry stays waiting when the email could not be delivered', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
     $staff = waitlistStaff($tenant);
     $entry = waitlistEntry($tenant);
     $this->mock(TenantMailer::class)->shouldReceive('send')->andReturnFalse();

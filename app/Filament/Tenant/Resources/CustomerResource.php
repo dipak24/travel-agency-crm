@@ -603,7 +603,7 @@ class CustomerResource extends Resource
                 ->maxDate(fn (Get $get) => static::specialDateType($get)?->requiresPastDate() ? today() : null)
                 ->validationMessages(['before_or_equal' => 'An anniversary date cannot be in the future.'])
                 ->info('Reminders repeat every year on this day and month.'),
-            Toggle::make('remind')->label('Remind our team')->live()->inline(false),
+            Toggle::make('remind')->label('Remind our team')->info('Sent to "Notification email alerts" in Settings.')->live()->inline(false),
             Select::make('remind_days_before')->label('Remind this many days before')
                 ->options(ReminderLeadTime::class)
                 ->required()

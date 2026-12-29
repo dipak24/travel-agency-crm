@@ -23,7 +23,7 @@ uses(RefreshDatabase::class);
 
 function manualPayTenant(string $slug = 'northwind-travel'): Tenant
 {
-    $tenant = Tenant::query()->create(['name' => str($slug)->headline()->toString(), 'slug' => $slug]);
+    $tenant = Tenant::factory()->create(['name' => str($slug)->headline()->toString(), 'slug' => $slug]);
     app(TenantContext::class)->set($tenant);
 
     return $tenant;

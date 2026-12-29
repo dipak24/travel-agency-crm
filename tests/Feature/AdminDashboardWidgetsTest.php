@@ -41,8 +41,8 @@ test('the admin dashboard renders all platform widgets', function () {
 test('tenant overview counts tenants accurately by status', function () {
     $this->seed();
 
-    Tenant::query()->create(['name' => 'Active Co', 'slug' => 'active-co', 'status' => 'active']);
-    Tenant::query()->create(['name' => 'Suspended Co', 'slug' => 'suspended-co', 'status' => 'suspended']);
+    Tenant::factory()->create(['name' => 'Active Co', 'slug' => 'active-co', 'status' => 'active']);
+    Tenant::factory()->create(['name' => 'Suspended Co', 'slug' => 'suspended-co', 'status' => 'suspended']);
 
     $admin = SuperAdmin::query()->where('email', 'admin@example.com')->firstOrFail();
     $this->actingAs($admin, 'super_admin');
@@ -59,14 +59,14 @@ test('tenant overview counts tenants accurately by status', function () {
 test('platform activity totals bookings and revenue across every tenant, not just one', function () {
     $this->seed();
 
-    $tenantA = Tenant::query()->create(['name' => 'A Travel', 'slug' => 'a-travel', 'currency' => 'USD']);
+    $tenantA = Tenant::factory()->create(['name' => 'A Travel', 'slug' => 'a-travel', 'currency' => 'USD']);
     app(TenantContext::class)->set($tenantA);
     $customerA = Customer::factory()->create();
     Booking::query()->create(['customer_id' => $customerA->id, 'trip_name' => 'A trip']);
     $invoiceA = Invoice::query()->create(['customer_id' => $customerA->id, 'amount' => 5000, 'total' => 5000, 'currency' => 'USD', 'status' => 'paid']);
     Payment::query()->create(['invoice_id' => $invoiceA->id, 'amount' => 5000, 'currency' => 'USD', 'method' => 'cash', 'type' => 'full', 'status' => 'completed']);
 
-    $tenantB = Tenant::query()->create(['name' => 'B Travel', 'slug' => 'b-travel', 'currency' => 'USD']);
+    $tenantB = Tenant::factory()->create(['name' => 'B Travel', 'slug' => 'b-travel', 'currency' => 'USD']);
     app(TenantContext::class)->set($tenantB);
     $customerB = Customer::factory()->create();
     Booking::query()->create(['customer_id' => $customerB->id, 'trip_name' => 'B trip']);

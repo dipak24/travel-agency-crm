@@ -39,7 +39,7 @@ function catalogRow(IncludeExclude $item, string $type = 'include'): array
 
 function bookingExtrasTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 function bookingExtrasOwner(Tenant $tenant): TenantUser

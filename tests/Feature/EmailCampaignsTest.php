@@ -11,6 +11,7 @@ use App\Models\SaasLead;
 use App\Models\Subscriber;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
+use App\Models\TenantMailSetting;
 use App\Models\TenantUser;
 use App\Notifications\CampaignEmail;
 use App\Services\Mail\CampaignSender;
@@ -31,7 +32,7 @@ uses(RefreshDatabase::class);
 
 function campaignTenant(string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => ucfirst($slug).' Travel', 'slug' => $slug]);
+    return Tenant::factory()->create(['contact_email' => null, 'name' => ucfirst($slug).' Travel', 'slug' => $slug]);
 }
 
 function campaignOwner(Tenant $tenant): TenantUser
@@ -188,8 +189,8 @@ test('the send now button reports an inactive template instead of sending', func
 
 test('a platform campaign reaches active tenants and honors only platform-level unsubscribes', function () {
     $active = campaignTenant('northwind');
-    $active->update(['billing_email' => 'billing@northwind.test']);
-    campaignTenant('suspended')->update(['status' => 'suspended', 'billing_email' => 'billing@suspended.test']);
+    $active->update(['contact_email' => 'billing@northwind.test']);
+    campaignTenant('suspended')->update(['status' => 'suspended', 'contact_email' => 'billing@suspended.test']);
     $noBillingEmail = campaignTenant('everest');
     app(TenantContext::class)->wrap($noBillingEmail, fn () => TenantUser::factory()->create(['tenant_id' => $noBillingEmail->id, 'email' => 'owner@everest.test']));
     EmailUnsubscribe::query()->create(['tenant_id' => $active->id, 'email' => 'billing@northwind.test', 'unsubscribed_at' => now()]);
@@ -318,4 +319,17 @@ test('a campaign to selected leads reaches only those without a customer account
     ]));
 
     expect(campaignSentTo())->toBe(['picked@example.com']);
+});
+
+test('a campaign email with a custom footer still carries the unsubscribe link', function () {
+    $tenant = campaignTenant('northwind');
+    campaignCustomer($tenant, 'asha@example.com');
+    app(TenantContext::class)->wrap($tenant, fn () => TenantMailSetting::query()->create(['email_footer' => '<p>Thamel, Kathmandu</p>']));
+
+    app(CampaignSender::class)->sendNow(campaignForTenant($tenant));
+
+    expect(Mail::getSymfonyTransport()->messages()->sole()->getOriginalMessage()->getHtmlBody())
+        ->toContain('<p>Thamel, Kathmandu</p>')
+        ->toContain('/unsubscribe?')
+        ->not->toContain('mailto:');
 });

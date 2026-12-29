@@ -15,6 +15,8 @@ use App\Models\Package;
 use App\Models\PackageIncludeExclude;
 use App\Models\PromoCode;
 use App\Models\Service;
+use App\Notifications\BookingReceived;
+use App\Services\Mail\TenantMailer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -104,7 +106,29 @@ class PublicBooking
                 $this->redeemVoucher($invoice, (string) $data['gift_voucher']);
             }
 
+            app(AgencyAlert::class)->booking($booking);
+
+            $this->confirmToCustomer($booking, $invoice);
+
             return $invoice->refresh();
+        });
+    }
+
+    /**
+     * Emails the customer who booked, once the booking is safely saved. The other travellers on it
+     * are not emailed.
+     */
+    private function confirmToCustomer(Booking $booking, Invoice $invoice): void
+    {
+        DB::afterCommit(function () use ($booking, $invoice): void {
+            $booking = $booking->fresh(['tenant', 'customer']);
+
+            app(TenantMailer::class)->send(
+                $booking->tenant_id,
+                $booking->customer,
+                new BookingReceived($booking, app(InvoicePaymentLinks::class)->url($invoice->refresh())),
+                $booking,
+            );
         });
     }
 

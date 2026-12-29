@@ -3,6 +3,7 @@
 use App\Filament\Tenant\Resources\InvoiceResource\Pages\EditInvoice;
 use App\Filament\Tenant\Resources\InvoiceResource\RelationManagers\PaymentsRelationManager as InvoicePaymentsRelationManager;
 use App\Models\Booking;
+use App\Models\CommunicationLog;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -175,7 +176,7 @@ test('JoseCodec can sign+encrypt then decrypt+verify a payload round trip', func
 });
 
 test('an hbl gateway with no configured credentials is not enabled', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     $customer = Customer::factory()->create();
     $invoice = hblInvoiceFor($customer);
@@ -184,7 +185,7 @@ test('an hbl gateway with no configured credentials is not enabled', function ()
 });
 
 test('starting hbl checkout builds a correctly signed request and returns the payment page url', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     $setup = hblSetup($tenant);
     $customer = Customer::factory()->create();
@@ -249,7 +250,7 @@ function hblPendingAttempt(Invoice $invoice, string $orderNo, int $amount = 5000
 }
 
 test('handleReturn falls back to the browser outcome when HBL has no record of the order', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     $setup = hblSetup($tenant);
     $invoice = hblInvoiceFor(Customer::factory()->create());
@@ -264,7 +265,7 @@ test('handleReturn falls back to the browser outcome when HBL has no record of t
 });
 
 test('handleReturn reports an already confirmed payment as completed without asking HBL again', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     hblSetup($tenant);
     $invoice = hblInvoiceFor(Customer::factory()->create());
@@ -282,7 +283,7 @@ test('handleReturn reports an already confirmed payment as completed without ask
 });
 
 test('returning from HBL confirms an approved payment with HBL and records it against the invoice', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     $setup = hblSetup($tenant);
     $invoice = hblInvoiceFor(Customer::factory()->create(), ['total' => 50000]);
@@ -294,11 +295,12 @@ test('returning from HBL confirms an approved payment with HBL and records it ag
     expect($result->status)->toBe('completed')
         ->and($attempt->refresh()->status)->toBe('completed')
         ->and($attempt->paid_at)->not->toBeNull()
-        ->and($invoice->refresh()->status)->toBe('paid');
+        ->and($invoice->refresh()->status)->toBe('paid')
+        ->and(CommunicationLog::query()->withoutGlobalScopes()->where('recipient_email', $tenant->contact_email)->where('subject', 'like', 'Payment received%')->count())->toBe(1);
 });
 
 test('an order HBL reports as unsuccessful is recorded with its outcome and takes no money', function (string $pacoStatus, string $recorded, string $returned, string $message) {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     $setup = hblSetup($tenant);
     $invoice = hblInvoiceFor(Customer::factory()->create(), ['total' => 50000]);
@@ -319,7 +321,7 @@ test('an order HBL reports as unsuccessful is recorded with its outcome and take
 ]);
 
 test('a failed redirect closes an attempt HBL still shows as open, but a success redirect alone never marks it paid', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     $setup = hblSetup($tenant);
     $invoice = hblInvoiceFor(Customer::factory()->create(), ['total' => 50000]);
@@ -338,7 +340,7 @@ test('a failed redirect closes an attempt HBL still shows as open, but a success
 });
 
 test('an HBL notification re-checks the order with HBL and records the payment only once', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     $setup = hblSetup($tenant);
     $invoice = hblInvoiceFor(Customer::factory()->create(), ['total' => 50000]);
@@ -363,7 +365,7 @@ test('an HBL notification re-checks the order with HBL and records the payment o
 });
 
 test('an HBL notification for an order raised for another invoice records nothing', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     $setup = hblSetup($tenant);
     $invoice = hblInvoiceFor(Customer::factory()->create());
@@ -376,7 +378,7 @@ test('an HBL notification for an order raised for another invoice records nothin
 });
 
 test('a webhook that fails to decrypt/verify is rejected', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     hblSetup($tenant);
     $customer = Customer::factory()->create();
@@ -389,7 +391,7 @@ test('a webhook that fails to decrypt/verify is rejected', function () {
 });
 
 test('refunding an hbl payment calls the gateway and records a refund entry', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     $setup = hblSetup($tenant);
     $customer = Customer::factory()->create();
@@ -439,7 +441,7 @@ test('a gateway POSTing the customer back is redirected to the GET return route 
 });
 
 test('staff can check a pending HBL payment with HBL from the invoice', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     $this->seed();
     app(TenantContext::class)->set($tenant);
     $owner = TenantUser::factory()->create();
@@ -462,7 +464,7 @@ test('staff can check a pending HBL payment with HBL from the invoice', function
 });
 
 test('the HBL UAT seeder puts the configured test credentials on the demo agency', function () {
-    $tenant = Tenant::query()->create(['name' => 'Demo Travel Agency', 'slug' => 'demo-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Demo Travel Agency', 'slug' => 'demo-travel']);
     config(['services.hbl_uat' => ['office_id' => '9104137120'] + array_fill_keys(HblGateway::requiredCredentialKeys(), 'value')]);
 
     (new HblUatPaymentGatewaySeeder)->run();
@@ -475,7 +477,7 @@ test('the HBL UAT seeder puts the configured test credentials on the demo agency
 });
 
 test('the HBL UAT seeder does nothing until every credential is configured', function () {
-    Tenant::query()->create(['name' => 'Demo Travel Agency', 'slug' => 'demo-travel']);
+    Tenant::factory()->create(['name' => 'Demo Travel Agency', 'slug' => 'demo-travel']);
     config(['services.hbl_uat' => ['api_key' => null] + array_fill_keys(HblGateway::requiredCredentialKeys(), 'value')]);
 
     (new HblUatPaymentGatewaySeeder)->run();
@@ -484,7 +486,7 @@ test('the HBL UAT seeder does nothing until every credential is configured', fun
 });
 
 test('HBL reports the card total, and only the amount without the bank charge is credited', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     $setup = hblSetup($tenant);
     $invoice = hblInvoiceFor(Customer::factory()->create());
@@ -500,7 +502,7 @@ test('HBL reports the card total, and only the amount without the bank charge is
 });
 
 test('pending hbl payments are checked with the bank on a schedule', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     $setup = hblSetup($tenant);
     $invoice = hblInvoiceFor(Customer::factory()->create(), ['total' => 50000]);

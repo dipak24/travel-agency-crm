@@ -15,7 +15,7 @@ uses(RefreshDatabase::class);
 
 function corsTenant(array $allowedOrigins = []): Tenant
 {
-    $tenant = Tenant::query()->create(['name' => 'Hat', 'slug' => 'hat', 'currency' => 'NPR', 'allowed_origins' => $allowedOrigins]);
+    $tenant = Tenant::factory()->create(['name' => 'Hat', 'slug' => 'hat', 'currency' => 'NPR', 'allowed_origins' => $allowedOrigins]);
     app(TenantContext::class)->wrap($tenant, fn () => PublicLeadPage::query()->create(['is_active' => true]));
 
     return $tenant;
@@ -55,7 +55,7 @@ test('a website that is not on the list is refused and nothing is saved', functi
 
 test('one agency cannot be called from another agency allowed website', function () {
     corsTenant(['https://www.hat-trek.com']);
-    Tenant::query()->create(['name' => 'Other', 'slug' => 'other', 'currency' => 'NPR']);
+    Tenant::factory()->create(['name' => 'Other', 'slug' => 'other', 'currency' => 'NPR']);
 
     $this->postJson('/api/v1/subscribers?tenant=other', ['email' => 'a@example.com'], ['Origin' => 'https://www.hat-trek.com'])
         ->assertForbidden();

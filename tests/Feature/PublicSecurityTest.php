@@ -28,7 +28,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     Notification::fake();
-    $this->tenant = Tenant::query()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']);
+    $this->tenant = Tenant::factory()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']);
     app(TenantContext::class)->set($this->tenant);
     $this->customer = Customer::factory()->create();
 });

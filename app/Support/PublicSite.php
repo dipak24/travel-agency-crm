@@ -9,8 +9,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 
 /**
- * Which of an agency's public pages (on its own subdomain) are live. Every page needs the agency's
- * website to be published (tenant Website settings) and its own switch there; trip booking and
+ * Which of an agency's public pages (on its own subdomain) are live. Every page needs the platform
+ * admin's "Public site" switch on the tenant, the agency's website to be published (tenant Website
+ * settings) and its own switch there; trip booking and
  * group joining also need the plan's "Online booking" feature, and gift vouchers the plan's
  * "Gift vouchers" feature.
  */
@@ -39,6 +40,10 @@ class PublicSite
 
     public static function allows(Tenant $tenant, string $section): bool
     {
+        if (! $tenant->public_site_enabled) {
+            return false;
+        }
+
         $page = static::page($tenant);
 
         if ($page === null || ! $page->is_active || ! $page->bookingSettings()[$section]) {

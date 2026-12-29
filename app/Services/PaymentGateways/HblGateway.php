@@ -6,6 +6,7 @@ use App\Contracts\PaymentGateway;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Tenant;
+use App\Services\AgencyAlert;
 use App\Services\PaymentGateways\Concerns\ResolvesTenantCredentials;
 use App\Services\PaymentGateways\Hbl\JoseCodec;
 use App\Support\PaymentReturnResult;
@@ -391,6 +392,10 @@ class HblGateway implements PaymentGateway
             'status' => $status,
             'paid_at' => $status === 'completed' ? now() : $payment->paid_at,
         ]));
+
+        if ($status === 'completed') {
+            app(AgencyAlert::class)->payment($payment);
+        }
     }
 
     /**

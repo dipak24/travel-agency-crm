@@ -3,11 +3,12 @@
 namespace Database\Seeders;
 
 use App\Enums\CustomerStatus;
+use App\Models\Company;
+use App\Models\CompanySubscription;
 use App\Models\Country;
 use App\Models\Customer;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
-use App\Models\TenantSubscription;
 use App\Models\TenantUser;
 use App\Support\TenantContext;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
@@ -34,10 +35,14 @@ class DatabaseSeeder extends Seeder
 
     private function seedDemoAgency(): void
     {
+        $company = $this->seedCompany('600000001', [
+            'name' => 'Demo Travel Agency', 'email' => 'billing@example.com', 'address' => 'Thamel, Kathmandu',
+        ]);
+
         // A soft-deleted tenant still holds its unique slug, so it has to be found and restored.
         $tenant = Tenant::query()->withTrashed()->updateOrCreate(
             ['slug' => 'demo-travel'],
-            ['name' => 'Demo Travel Agency', 'billing_email' => 'billing@example.com'],
+            ['company_id' => $company->id, 'name' => 'Demo Travel Agency', 'contact_email' => 'billing@example.com'],
         );
 
         if ($tenant->trashed()) {
@@ -77,11 +82,13 @@ class DatabaseSeeder extends Seeder
 
         $customer->assignRole(Role::findOrCreate('Customer', 'customer'));
 
-        TenantSubscription::query()->updateOrCreate(
-            ['tenant_id' => $tenant->id, 'plan_id' => $plan->id],
+        CompanySubscription::query()->updateOrCreate(
+            ['company_id' => $company->id, 'plan_id' => $plan->id],
             ['status' => 'trialing', 'starts_at' => now()],
         );
         app(TenantContext::class)->clear();
+
+        $this->seedBillingOnlyCompany();
 
         $this->call([EmailTemplateSeeder::class, DemoCatalogSeeder::class]);
 
@@ -89,5 +96,40 @@ class DatabaseSeeder extends Seeder
         if (! app()->runningUnitTests()) {
             $this->call([DemoOperationsSeeder::class, HblUatPaymentGatewaySeeder::class]);
         }
+    }
+
+    /**
+     * A customer that never uses the CRM: hosting and invoices, no tenant.
+     */
+    private function seedBillingOnlyCompany(): void
+    {
+        $company = $this->seedCompany('600000002', [
+            'name' => 'Demo Hosting Client', 'email' => 'accounts@hosting-client.test', 'address' => 'Lakeside, Pokhara', 'currency' => 'NPR',
+        ]);
+
+        $plan = SubscriptionPlan::query()->updateOrCreate(
+            ['name' => 'Business Hosting'],
+            ['type' => 'hosting', 'price' => 500000, 'currency' => 'NPR', 'billing_cycle' => 'yearly'],
+        );
+
+        CompanySubscription::query()->firstOrCreate(
+            ['company_id' => $company->id, 'plan_id' => $plan->id],
+            ['status' => 'active', 'starts_at' => now(), 'next_billing_at' => now()->addYear()],
+        );
+    }
+
+    /**
+     * @param  array<string, string>  $details
+     */
+    private function seedCompany(string $panNumber, array $details): Company
+    {
+        // A soft-deleted company still holds its unique PAN, so it has to be found and restored.
+        $company = Company::query()->withTrashed()->updateOrCreate(['pan_number' => $panNumber], $details);
+
+        if ($company->trashed()) {
+            $company->restore();
+        }
+
+        return $company;
     }
 }

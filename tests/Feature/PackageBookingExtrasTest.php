@@ -29,12 +29,12 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->tenant = Tenant::query()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']);
+    $this->tenant = Tenant::factory()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']);
     app(TenantContext::class)->set($this->tenant);
 });
 
 test('a package cannot link another tenant\'s catalog item or service', function () {
-    $other = Tenant::query()->create(['name' => 'Other Agency', 'slug' => 'other-agency']);
+    $other = Tenant::factory()->create(['name' => 'Other Agency', 'slug' => 'other-agency']);
     [$foreignItem, $foreignService] = app(TenantContext::class)->wrap($other, fn (): array => [
         IncludeExclude::factory()->create(), Service::factory()->create(),
     ]);

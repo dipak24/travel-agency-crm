@@ -29,3 +29,22 @@ InvoicePaymentOptions is the single source for what a customer may pay on an inv
 
 ## One promo code and one gift card per booking
 A booking (with all its non-cancelled invoices) takes one promo code and one gift card, whether entered online, on the payment page, in the portal or by staff. Check Invoice::hasPromoCode() / hasGiftVoucher(); apply only through InvoicePromoRedemption / InvoiceGiftVoucherRedemption, which lock and enforce it. Never record gift_voucher payments by hand: the card balance would not go down.
+
+## The platform bills companies, never tenants
+Decided 2026-12-29: `Company` is every customer's main record and owns the platform's billing — `CompanySubscription` (plans), `CompanyInvoice`, `CompanyPayment`. None of them are tenant-owned, so they need no TenantContext. `Tenant` is optional (login and site only), at most one per company, and its features come from the company's latest plan of type `crm` (`Tenant::activeSubscription()`); hosting/domain/other plans are billing only.
+
+- An invoice prints its own `billed_*` copy of the customer's details; never read them from the company.
+- A payment without an invoice is an advance. Recurring invoices are created as drafts and go live through `CompanyInvoice::issue()`.
+- `tenants.dashboard_enabled` closes the staff panel to everyone, Impersonate included; `tenants.public_site_enabled` closes the public pages and API. Any new way in must check the matching one.
+
+## Each email address has one job
+Decided 2026-12-29. Never reuse one for another purpose, and label it by its job, never just "Billing email" or "Email":
+
+- `companies.email` ("Invoice email"): unique, printed on the platform's invoices to that customer.
+- `tenants.contact_email` ("Public contact email"): shown to travellers on the agency's website, invoices and payment page.
+- `tenants.notification_email` ("Notification email alerts"): private, gets every alert to the agency. Send them only through `App\Services\AgencyAlert`, never to individual staff; `Tenant::notificationEmail()` falls back to the contact email, then the owner's login.
+- `tenant_users.email` ("Owner login email" for the first account): unique, for signing in and that person's own account emails (password links).
+
+One of contact/notification email is required. Neither is unique: both may repeat the owner's email.
+
+Every new way to create a booking must call `AgencyAlert::booking()`, and every gateway that completes a payment `AgencyAlert::payment()`. Booking emails to customers go only to the booking's own customer, never to each traveller.

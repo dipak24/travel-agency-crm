@@ -17,7 +17,7 @@ uses(RefreshDatabase::class);
 
 function bookingDocsTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 test('booking documents and add-ons stay tenant scoped and reviewable', function () {

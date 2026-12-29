@@ -222,6 +222,7 @@ class CampaignSender
             $campaign->subject_override ?: $template['subject'],
             $template['body'],
             [
+                ...app(EmailTemplates::class)->senderTags($tenant),
                 'recipient_name' => $this->recipientName($recipient),
                 'recipient_email' => $recipient->email,
                 'tenant_name' => $tenant?->name ?? config('app.name'),
@@ -331,7 +332,7 @@ class CampaignSender
                 ->map(fn (Tenant $tenant): array => [
                     'recipient_type' => 'tenant',
                     'recipient_id' => $tenant->id,
-                    'email' => $tenant->billing_email ?? TenantUser::query()->withoutGlobalScopes()
+                    'email' => $tenant->contact_email ?? TenantUser::query()->withoutGlobalScopes()
                         ->where('tenant_id', $tenant->id)
                         ->orderBy('id')
                         ->value('email'),

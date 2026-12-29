@@ -2,12 +2,12 @@
 
 use App\Filament\Resources\ActivityLogResource\Pages\ListActivityLogs;
 use App\Models\Activity;
+use App\Models\CompanyInvoice;
 use App\Models\EmailCampaign;
 use App\Models\PlatformMailSetting;
 use App\Models\SubscriptionPlan;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
-use App\Models\TenantInvoice;
 use App\Models\TenantUser;
 use App\Support\TenantContext;
 use Filament\Facades\Filament;
@@ -50,21 +50,19 @@ test('a change a super admin makes to a plan shows up in the admin audit log', f
 });
 
 test('platform billing is logged for the platform only, never in the tenant audit log', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind', 'slug' => 'northwind']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind', 'slug' => 'northwind']);
 
-    $invoice = app(TenantContext::class)->wrap($tenant, fn (): TenantInvoice => TenantInvoice::query()->create([
-        'tenant_id' => $tenant->id, 'status' => 'draft', 'currency' => 'USD', 'total' => 5000,
-    ]));
+    $invoice = CompanyInvoice::query()->create(['company_id' => $tenant->company_id, 'status' => 'draft', 'currency' => 'USD', 'total' => 5000]);
 
-    expect(platformAuditEntry(TenantInvoice::class, $invoice->id, 'created')->tenant_id)->toBeNull();
+    expect(platformAuditEntry(CompanyInvoice::class, $invoice->id, 'created')->tenant_id)->toBeNull();
 });
 
 test('a tenant staff change to their own business settings stays in the tenant audit log', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind', 'slug' => 'northwind']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind', 'slug' => 'northwind']);
 
     app(TenantContext::class)->wrap($tenant, function () use ($tenant): void {
         auth('tenant')->setUser(TenantUser::factory()->create(['tenant_id' => $tenant->id]));
-        $tenant->update(['billing_email' => 'accounts@northwind.test']);
+        $tenant->update(['contact_email' => 'accounts@northwind.test']);
     });
 
     expect(platformAuditEntry(Tenant::class, $tenant->id, 'updated')->tenant_id)->toBe($tenant->id);
@@ -81,7 +79,7 @@ test('secrets are never written to the audit log, but changing one is recorded',
 });
 
 test('a tenant mailing campaign is not platform activity', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind', 'slug' => 'northwind']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind', 'slug' => 'northwind']);
 
     EmailCampaign::query()->create([
         'owner_type' => EmailCampaign::OWNER_TENANT, 'tenant_id' => $tenant->id,

@@ -17,7 +17,7 @@ uses(RefreshDatabase::class);
 
 function travelersPortalBooking(string $customerType): Booking
 {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     Filament::setCurrentPanel('portal');
 

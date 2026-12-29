@@ -1,6 +1,7 @@
 <?php
 
 use App\Filament\Tenant\Resources\StaffResource\Pages\EditStaff;
+use App\Models\Company;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantUser;
@@ -20,6 +21,7 @@ test('a newly onboarded tenant owner immediately has every tenant permission, no
     $plan = SubscriptionPlan::query()->create(['name' => 'Growth']);
 
     $tenant = app(TenantOnboarding::class)->create(
+        Company::factory()->create(),
         [
             'name' => 'Fresh Agency',
             'slug' => 'fresh-agency',

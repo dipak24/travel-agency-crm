@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Concerns\SendsAccountLinks;
 use App\Filament\Forms\Components\PhoneInput;
 use App\Filament\Resources\TenantResource\Pages;
+use App\Models\Company;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantUser;
@@ -26,12 +27,17 @@ use Filament\Actions\RestoreAction;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TrashedFilter;
@@ -39,6 +45,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use UnitEnum;
 
@@ -61,6 +68,49 @@ class TenantResource extends Resource
         return $schema
             ->columns(1)
             ->components([
+                Section::make('Company')
+                    ->columnSpanFull()
+                    ->description('The customer this login and site are for. Its plans, invoices and transactions are on the company itself.')
+                    ->schema([
+                        Select::make('company_id')->label('Company')
+                            ->options(fn (?Tenant $record): array => $record === null
+                                ? static::companiesWithoutTenant()
+                                : [$record->company_id => $record->company->name])
+                            ->searchable()
+                            ->required()
+                            ->disabledOn('edit')
+                            ->live()
+                            ->afterStateUpdated(function (Get $get, Set $set): void {
+                                foreach (static::detailsFrom($get('company_id')) as $field => $value) {
+                                    $set($field, $value);
+                                }
+                            })
+                            ->info('Only companies without a tenant are listed. A deleted tenant still counts: restore it instead.'),
+                        Placeholder::make('current_plan')->label('CRM plan')
+                            ->visible(fn (Get $get, ?Tenant $record): bool => $record !== null || static::companyHasCrmPlan($get('company_id')))
+                            ->content(fn (Get $get): string => Company::query()->withTrashed()->find($get('company_id'))?->currentCrmSubscription()?->plan->label() ?? 'None — add one on the company page'),
+                        Select::make('plan_id')->label('CRM plan')
+                            ->options(fn (): array => SubscriptionPlan::query()->crm()->where('is_active', true)->orderBy('name')->get()
+                                ->mapWithKeys(fn (SubscriptionPlan $plan): array => [$plan->id => $plan->label()])->all())
+                            ->searchable()
+                            ->required()
+                            ->visible(fn (Get $get, ?Tenant $record): bool => $record === null && ! static::companyHasCrmPlan($get('company_id')))
+                            ->info('Decides which features this tenant has. Added to the company, where you can change it later.'),
+                        DateTimePicker::make('trial_ends_at')->label('Trial ends at')
+                            // An ended trial must not stop the rest of the tenant from being edited.
+                            ->minDate(fn (?Tenant $record): ?Carbon => $record === null ? now() : null)
+                            ->info('Must be a future date and time.'),
+                    ])
+                    ->columns(2),
+                Section::make('Access')
+                    ->columnSpanFull()
+                    ->schema([
+                        Toggle::make('dashboard_enabled')->label('Dashboard access')->default(true)->live()
+                            ->info('Off: nobody can sign in to the staff dashboard, including you through Impersonate.'),
+                        Toggle::make('public_site_enabled')->label('Public site')->default(true)
+                            ->info('Off: the booking pages and website API stop answering. On: the agency still has to publish its website in its own settings.'),
+                    ])
+                    ->columns(2),
                 Section::make('Platform settings')
                     ->columnSpanFull()
                     ->schema([
@@ -139,7 +189,7 @@ class TenantResource extends Resource
                         // No SVG for either upload: an SVG served from the public disk can carry script.
                         FileUpload::make('logo')
                             ->image()
-                            ->info('Any shape works — horizontal or vertical. The logo is shown at the exact size you upload, never cropped, so upload it at the size you want it to appear (for example 200×50 px for the header). PNG with a transparent background looks best. Max 2 MB. Without a logo, the business name is shown.')
+                            ->info('Any shape works — horizontal or vertical. The logo is shown at the exact size you upload, never cropped, so upload it at the size you want it to appear (for example 200×50 px for the header). PNG with a transparent background looks best. Max 2 MB. Left empty on a new tenant, the company\'s logo is used; without either, the business name is shown.')
                             ->disk('public')
                             ->directory('tenant-logos')
                             ->visibility('public')
@@ -157,46 +207,97 @@ class TenantResource extends Resource
                             ->acceptedFileTypes(['image/png', 'image/x-icon', 'image/vnd.microsoft.icon']),
                     ])
                     ->columns(2),
-                Section::make('Billing details')
+                Section::make('Agency email addresses')
                     ->columnSpanFull()
-                    ->description('Where invoices and billing correspondence for this tenant are sent.')
+                    ->description('Fill in at least one. They can be the same as each other and as the owner login email. Your invoices to this customer use the invoice email on the company instead.')
                     ->schema([
-                        TextInput::make('billing_email')->label('Billing email')->email()->maxLength(255)
-                            ->rules(fn (?Tenant $record): array => [
-                                Rule::unique('tenants', 'billing_email')->ignore($record?->getKey()),
-                            ]),
-                        Select::make('currency')->searchable()->options(fn (?Tenant $record): array => Currencies::options($record?->currency))->required()->default(fn (): string => Currencies::defaultCode()),
+                        TextInput::make('contact_email')->label('Public contact email')->email()->maxLength(255)
+                            ->requiredWithout('notification_email')
+                            ->validationMessages(['required_without' => Tenant::EMAIL_REQUIRED_MESSAGE])
+                            ->helperText('Shown to travellers on the agency\'s website, invoices and payment page. Filled in from the company, so change it if that address is private.'),
+                        TextInput::make('notification_email')->label('Notification email alerts')->email()->maxLength(255)
+                            ->requiredWithout('contact_email')
+                            ->validationMessages(['required_without' => Tenant::EMAIL_REQUIRED_MESSAGE])
+                            ->helperText('Every alert to the agency goes here: new bookings, online payments, website inquiries, customer messages and special date reminders. Empty: the public contact email is used.'),
+                        Select::make('currency')->label('Agency currency')->searchable()->options(fn (?Tenant $record): array => Currencies::options($record?->currency))->required()->default(fn (): string => Currencies::defaultCode())
+                            ->helperText('What the agency charges its travellers in.'),
                     ])
                     ->columns(2),
-                Section::make('Owner account')
+                Section::make('Agency owner login')
                     ->columnSpanFull()
-                    ->description('The tenant\'s first account, created with the "Tenant Owner" role. The owner is emailed a secure link to choose their own password.')
+                    ->description('The agency\'s main administrator: the person who signs in to its dashboard with full access ("Tenant Owner" role). This can be a different person and email from the addresses above.')
                     ->schema([
-                        TextInput::make('owner_name')->label('Owner name')->required()->maxLength(255),
-                        TextInput::make('owner_email')->label('Owner email')->email()->required()->maxLength(255)
+                        Placeholder::make('owner_account')->label('Owner')
+                            ->visible(fn (?Tenant $record): bool => static::hasStaff($record))
+                            ->content(fn (Tenant $record): string => ($owner = static::staffAccounts($record)->first()) === null ? 'No active account' : "{$owner->name} ({$owner->email})"),
+                        TextInput::make('owner_name')->label('Owner name')->required()->maxLength(255)
+                            ->hidden(fn (?Tenant $record): bool => static::hasStaff($record)),
+                        TextInput::make('owner_email')->label('Owner login email')->email()->required()->maxLength(255)
+                            ->helperText('Used to sign in, so no other account can have it. A secure link to choose a password is emailed here.')
+                            ->hidden(fn (?Tenant $record): bool => static::hasStaff($record))
                             ->rules([Rule::unique('tenant_users', 'email')]),
                     ])
                     ->columns(2)
-                    ->visibleOn('create'),
-                Section::make('Subscription')
-                    ->columnSpanFull()
-                    ->schema([
-                        Select::make('plan_id')->label('Subscription plan')
-                            ->options(fn (): array => SubscriptionPlan::query()->where('is_active', true)->pluck('name', 'id')->all())
-                            ->searchable()
-                            ->required()
-                            ->default(fn (?Tenant $record): ?int => $record?->activeSubscription?->plan_id),
-                        DateTimePicker::make('trial_ends_at')->label('Trial ends at')
-                            ->minDate(now())
-                            ->info('Must be a future date and time.'),
-                    ])
-                    ->columns(2),
+                    ->visible(fn (Get $get, ?Tenant $record): bool => (bool) $get('dashboard_enabled') || static::hasStaff($record)),
             ]);
+    }
+
+    private static function hasStaff(?Tenant $tenant): bool
+    {
+        return $tenant !== null && $tenant->users()->withoutGlobalScopes()->exists();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private static function companiesWithoutTenant(): array
+    {
+        return Company::query()
+            ->whereDoesntHave('tenant', fn (Builder $query): Builder => $query->withTrashed())
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->all();
+    }
+
+    private static function companyHasCrmPlan(mixed $companyId): bool
+    {
+        return filled($companyId) && Company::query()->find($companyId)?->currentCrmSubscription() !== null;
+    }
+
+    /**
+     * The company whose page linked here (?company_id=…), if it can still get a tenant.
+     */
+    public static function requestedCompanyId(): ?int
+    {
+        $id = (int) request()->query('company_id');
+
+        return isset(static::companiesWithoutTenant()[$id]) ? $id : null;
+    }
+
+    /**
+     * The company's basic details as tenant form fields. The logo is copied on save instead (see
+     * TenantOnboarding), because the two records can't share one file.
+     *
+     * @return array<string, ?string>
+     */
+    public static function detailsFrom(mixed $companyId): array
+    {
+        $company = blank($companyId) ? null : Company::query()->find($companyId);
+
+        return $company === null ? [] : [
+            'name' => $company->name,
+            'slug' => Str::limit(Str::slug($company->name), 63, ''),
+            'address' => $company->address,
+            'phone_dial_code' => $company->phone_dial_code,
+            'phone_number' => $company->phone_number,
+            'contact_email' => $company->email,
+            'currency' => $company->currency,
+        ];
     }
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with('activeSubscription.plan');
+        return parent::getEloquentQuery()->with(['company', 'activeSubscription.plan']);
     }
 
     public static function table(Table $table): Table
@@ -210,14 +311,17 @@ class TenantResource extends Resource
                     ->defaultImageUrl(fn (Tenant $record): string => 'https://ui-avatars.com/api/?name='.urlencode($record->name).'&background=random'),
                 TextColumn::make('name')->label('Business name')->weight('bold')->searchable()->sortable()
                     ->description(fn (Tenant $record): string => AgencySubdomain::rootFor($record)),
+                TextColumn::make('company.name')->label('Company')->searchable()->toggleable(),
                 TextColumn::make('status')->badge()->sortable()
                     ->color(fn (string $state): string => StatusColor::for($state)),
                 TextColumn::make('activeSubscription.plan.name')->label('Plan')->badge()->color('info')->placeholder('—'),
                 TextColumn::make('activeSubscription.status')->label('Subscription')->badge()->placeholder('—')
                     ->color(fn (?string $state): string => StatusColor::for($state)),
+                IconColumn::make('dashboard_enabled')->label('Dashboard')->boolean(),
+                IconColumn::make('public_site_enabled')->label('Public site')->boolean(),
                 TextColumn::make('trial_ends_at')->label('Trial ends')->date('M j, Y')->sortable()->placeholder('—')
                     ->color(fn (?Carbon $state): ?string => $state?->isPast() ? 'danger' : null),
-                TextColumn::make('billing_email')->label('Billing email')->icon('heroicon-m-envelope')->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('contact_email')->label('Public contact email')->icon('heroicon-m-envelope')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('currency')->badge()->color('gray')->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('created_at')->label('Created')->date('M j, Y')->sortable()->toggleable(isToggledHiddenByDefault: true),
             ])
@@ -245,6 +349,7 @@ class TenantResource extends Resource
                         ->label('Send password reset link')
                         ->icon('heroicon-o-key')
                         ->visible(fn (Tenant $record): bool => ! $record->trashed()
+                            && $record->dashboard_enabled
                             && (bool) auth('super_admin')->user()?->can('update', $record))
                         ->modalDescription('The account holder is emailed a secure, single-use link to choose their own password — a setup link if they have never set one.')
                         ->form([
@@ -269,6 +374,7 @@ class TenantResource extends Resource
                         ->color('warning')
                         ->visible(fn (Tenant $record): bool => ! $record->trashed()
                             && $record->status !== 'suspended'
+                            && $record->dashboard_enabled
                             && (bool) auth('super_admin')->user()?->can('update', $record))
                         ->modalDescription('Opens this business\'s tenant dashboard signed in as the chosen account. The start and end are recorded in the audit log, and a banner stays on screen until you end it.')
                         ->form([
@@ -333,13 +439,6 @@ class TenantResource extends Resource
             ->where('status', 'active')
             ->orderBy('id')
             ->get();
-    }
-
-    public static function getRelations(): array
-    {
-        return [
-            TenantResource\RelationManagers\InvoicesRelationManager::class,
-        ];
     }
 
     public static function getPages(): array

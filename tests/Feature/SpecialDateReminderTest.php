@@ -3,14 +3,13 @@
 use App\Models\Customer;
 use App\Models\CustomerSpecialDate;
 use App\Models\Tenant;
-use App\Models\TenantUser;
 use App\Notifications\SpecialDateReminder;
 use App\Services\SpecialDateReminders;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
-use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
@@ -21,10 +20,6 @@ beforeEach(function () {
     $this->tenant = Tenant::query()->where('slug', 'demo-travel')->firstOrFail();
     app(TenantContext::class)->set($this->tenant);
     CustomerSpecialDate::query()->delete();
-
-    $this->owner = TenantUser::factory()->create();
-    $this->owner->assignRole(Role::query()->where('name', 'Tenant Owner')->where('guard_name', 'tenant')->where('team_id', $this->tenant->id)->firstOrFail());
-    $this->outsider = TenantUser::factory()->create();
 
     $this->occasion = CustomerSpecialDate::query()->create([
         'customer_id' => Customer::factory()->create()->id,
@@ -40,7 +35,7 @@ function sendSpecialDates(string $today): int
     return app(SpecialDateReminders::class)->sendDue(CarbonImmutable::parse($today));
 }
 
-test('staff are reminded once per year inside the lead time', function () {
+test('the agency is reminded once per year inside the lead time', function () {
     expect(sendSpecialDates('2027-06-12'))->toBe(0);
     Notification::assertNothingSent();
 
@@ -49,8 +44,8 @@ test('staff are reminded once per year inside the lead time', function () {
         ->and($this->occasion->fresh()->reminded_for_date->toDateString())->toBe('2027-06-20')
         ->and(sendSpecialDates('2028-06-13'))->toBe(1);
 
-    Notification::assertSentTo($this->owner, SpecialDateReminder::class);
-    Notification::assertNotSentTo($this->outsider, SpecialDateReminder::class);
+    Notification::assertSentOnDemandTimes(SpecialDateReminder::class, 2);
+    Notification::assertSentOnDemand(SpecialDateReminder::class, fn (SpecialDateReminder $reminder, array $channels, AnonymousNotifiable $to): bool => $to->routes['mail'] === $this->tenant->notificationEmail());
 });
 
 test('nothing is sent when the reminder is off', function () {

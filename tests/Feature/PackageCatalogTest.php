@@ -8,8 +8,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 test('package catalog records are isolated between tenants', function () {
-    $firstTenant = Tenant::query()->create(['name' => 'First Agency', 'slug' => 'first-agency']);
-    $secondTenant = Tenant::query()->create(['name' => 'Second Agency', 'slug' => 'second-agency']);
+    $firstTenant = Tenant::factory()->create(['name' => 'First Agency', 'slug' => 'first-agency']);
+    $secondTenant = Tenant::factory()->create(['name' => 'Second Agency', 'slug' => 'second-agency']);
 
     app(TenantContext::class)->set($firstTenant);
     $package = Package::query()->create([
@@ -29,7 +29,7 @@ test('package catalog records are isolated between tenants', function () {
 });
 
 test('package itinerary is stored as free text and copied into bookings as-is', function () {
-    $tenant = Tenant::query()->create(['name' => 'Travel Agency', 'slug' => 'travel-agency']);
+    $tenant = Tenant::factory()->create(['name' => 'Travel Agency', 'slug' => 'travel-agency']);
     app(TenantContext::class)->set($tenant);
 
     $package = Package::query()->create([

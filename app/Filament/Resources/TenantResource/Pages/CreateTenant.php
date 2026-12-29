@@ -4,11 +4,13 @@ namespace App\Filament\Resources\TenantResource\Pages;
 
 use App\Filament\Concerns\HasFullWidthForm;
 use App\Filament\Resources\TenantResource;
+use App\Models\Company;
 use App\Models\SubscriptionPlan;
 use App\Models\TenantUser;
 use App\Services\TenantOnboarding;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 
 class CreateTenant extends CreateRecord
 {
@@ -18,34 +20,27 @@ class CreateTenant extends CreateRecord
 
     private ?string $ownerEmail = null;
 
+    /**
+     * Opened from a company's page (?company_id=…): start with that company's details.
+     */
+    protected function afterFill(): void
+    {
+        $companyId = TenantResource::requestedCompanyId();
+
+        if ($companyId !== null) {
+            $this->data = [...$this->data, 'company_id' => $companyId, ...TenantResource::detailsFrom($companyId)];
+        }
+    }
+
     protected function handleRecordCreation(array $data): Model
     {
-        $plan = SubscriptionPlan::query()->findOrFail($data['plan_id']);
-        $this->ownerEmail = $data['owner_email'];
+        $this->ownerEmail = $data['owner_email'] ?? null;
 
         return app(TenantOnboarding::class)->create(
-            [
-                'name' => $data['name'],
-                'slug' => $data['slug'],
-                'status' => $data['status'],
-                'trial_ends_at' => $data['trial_ends_at'] ?? null,
-                'billing_email' => $data['billing_email'] ?? null,
-                'address' => $data['address'] ?? null,
-                'phone_dial_code' => $data['phone_dial_code'] ?? null,
-                'phone_number' => $data['phone_number'] ?? null,
-                'mobile_dial_code' => $data['mobile_dial_code'] ?? null,
-                'mobile_number' => $data['mobile_number'] ?? null,
-                'timezone' => $data['timezone'],
-                'currency' => $data['currency'],
-                'logo' => $data['logo'] ?? null,
-                'primary_color' => $data['primary_color'] ?? null,
-                'secondary_color' => $data['secondary_color'] ?? null,
-            ],
-            [
-                'name' => $data['owner_name'],
-                'email' => $data['owner_email'],
-            ],
-            $plan,
+            Company::query()->findOrFail($data['company_id']),
+            Arr::except($data, ['company_id', 'plan_id', 'owner_name', 'owner_email']),
+            $this->ownerEmail === null ? null : ['name' => $data['owner_name'], 'email' => $this->ownerEmail],
+            isset($data['plan_id']) ? SubscriptionPlan::query()->findOrFail($data['plan_id']) : null,
         );
     }
 
@@ -54,7 +49,9 @@ class CreateTenant extends CreateRecord
      */
     protected function afterCreate(): void
     {
-        $owner = TenantUser::query()->withoutGlobalScopes()->where('email', $this->ownerEmail)->first();
+        $owner = $this->ownerEmail === null
+            ? null
+            : TenantUser::query()->withoutGlobalScopes()->where('email', $this->ownerEmail)->first();
 
         if ($owner !== null) {
             TenantResource::sendStaffAccessLink($owner);

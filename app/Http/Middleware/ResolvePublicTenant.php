@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Resolves the tenant for an unauthenticated public API request — from the subdomain under
  * `config('app.public_domain')` first, falling back to a `?tenant=slug` query parameter. Suspended
- * and soft-deleted tenants, and tenants whose plan switches off the public API, are treated as not
+ * and soft-deleted tenants, tenants whose public site is off, and tenants whose plan switches off the public API, are treated as not
  * found, so a suspended agency's catalog disappears from the public API the moment it's suspended.
  */
 class ResolvePublicTenant
@@ -43,7 +43,7 @@ class ResolvePublicTenant
         $slug = $this->subdomainSlug($request) ?? $request->query('tenant');
 
         return is_string($slug) && $slug !== ''
-            ? Tenant::query()->where('slug', $slug)->where('status', '!=', 'suspended')->first()
+            ? Tenant::query()->where('slug', $slug)->where('status', '!=', 'suspended')->where('public_site_enabled', true)->first()
             : $this->customDomainTenant($request);
     }
 
@@ -70,7 +70,7 @@ class ResolvePublicTenant
 
         return $page === null
             ? null
-            : Tenant::query()->whereKey($page->tenant_id)->where('status', '!=', 'suspended')->first();
+            : Tenant::query()->whereKey($page->tenant_id)->where('status', '!=', 'suspended')->where('public_site_enabled', true)->first();
     }
 
     private function subdomainSlug(Request $request): ?string

@@ -69,7 +69,7 @@ test('an impersonation link expires after a minute', function () {
 
 test('an impersonation token cannot be redeemed on another agency', function () {
     $this->seed();
-    $other = Tenant::query()->create(['name' => 'Other Agency', 'slug' => 'other-agency']);
+    $other = Tenant::factory()->create(['name' => 'Other Agency', 'slug' => 'other-agency']);
     $url = app(TenantImpersonation::class)->start(impersonatingAdmin(), impersonatedStaff());
     $token = basename(parse_url($url, PHP_URL_PATH));
 
@@ -104,7 +104,7 @@ test('staff of a suspended agency cannot be impersonated', function () {
 test('the impersonate action is offered for active agencies only', function () {
     $this->seed();
     $active = Tenant::query()->where('slug', 'demo-travel')->firstOrFail();
-    $suspended = Tenant::query()->create(['name' => 'Suspended Agency', 'slug' => 'suspended-agency', 'status' => 'suspended']);
+    $suspended = Tenant::factory()->create(['name' => 'Suspended Agency', 'slug' => 'suspended-agency', 'status' => 'suspended']);
     Filament::setCurrentPanel('admin');
 
     Livewire::actingAs(impersonatingAdmin(), 'super_admin')->test(ListTenants::class)

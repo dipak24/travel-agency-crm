@@ -3,6 +3,7 @@
 use App\Enums\BookingType;
 use App\Enums\PricingUnit;
 use App\Models\Booking;
+use App\Models\CompanySubscription;
 use App\Models\Country;
 use App\Models\Customer;
 use App\Models\FixedDeparture;
@@ -18,7 +19,6 @@ use App\Models\Service;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantPaymentGateway;
-use App\Models\TenantSubscription;
 use App\Services\BookingInvoicing;
 use App\Services\PublicBooking;
 use App\Support\PlanFeatures;
@@ -30,7 +30,7 @@ use Illuminate\Validation\ValidationException;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->tenant = Tenant::query()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails', 'currency' => 'USD']);
+    $this->tenant = Tenant::factory()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails', 'currency' => 'USD']);
     app(TenantContext::class)->set($this->tenant);
     $this->package = Package::factory()->create(['name' => 'Everest Base Camp', 'slug' => 'everest-base-camp', 'package_code' => 'EBC-10', 'sales_price' => 100000, 'duration_days' => 10]);
     $porter = IncludeExclude::factory()->exclude()->create(['title' => 'Porter', 'unit_price' => 2000, 'pricing_unit' => PricingUnit::PerDay]);
@@ -75,7 +75,7 @@ test('the public pages are hidden until the website is published and each page i
 test('the plan must include online booking for trip and group pages', function () {
     publishSite($this->tenant);
     $plan = SubscriptionPlan::query()->create(['name' => 'Lite', 'price' => 0, 'billing_cycle' => 'monthly', 'features' => [PlanFeatures::ONLINE_BOOKING => false]]);
-    TenantSubscription::query()->withoutGlobalScopes()->create(['tenant_id' => $this->tenant->id, 'plan_id' => $plan->id, 'status' => 'active', 'starts_at' => now()]);
+    CompanySubscription::query()->create(['company_id' => $this->tenant->company_id, 'plan_id' => $plan->id, 'status' => 'active', 'starts_at' => now()]);
 
     $this->get(portalUrl($this->tenant, '/book/EBC-10'))->assertNotFound();
     $this->get(portalUrl($this->tenant, '/widget/departures'))->assertNotFound();

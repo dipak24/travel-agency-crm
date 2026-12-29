@@ -24,7 +24,7 @@ uses(RefreshDatabase::class);
 
 function pgsTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 function pgsOwner(Tenant $tenant): TenantUser

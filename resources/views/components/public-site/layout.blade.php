@@ -14,7 +14,7 @@
         'Group departures' => PublicSite::allows($tenant, PublicSite::GROUPS) ? route('public.departures.index') : null,
         'Gift vouchers' => PublicSite::allows($tenant, PublicSite::GIFTS) ? route('public.gift-vouchers.create') : null,
     ]);
-    $email = $contact['email'] ?? $tenant->billing_email;
+    $email = $contact['email'] ?? $tenant->contact_email;
     $phone = $site?->contactPhone('phone')?->format() ?? $tenant->formattedPhone('phone') ?? $tenant->formattedPhone('mobile');
     $whatsapp = $site?->contactPhone('whatsapp');
 @endphp

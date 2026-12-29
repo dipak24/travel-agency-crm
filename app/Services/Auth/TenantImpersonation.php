@@ -30,13 +30,13 @@ class TenantImpersonation
     public const TOKEN_TTL_SECONDS = 60;
 
     /**
-     * @throws InvalidArgumentException when the staff account can't be signed in to.
+     * @throws InvalidArgumentException when the staff account can't be signed in to, or the agency's dashboard is off.
      */
     public function start(SuperAdmin $admin, TenantUser $staff): string
     {
         $tenant = Tenant::query()->find($staff->tenant_id);
 
-        if ($tenant === null || $tenant->status === 'suspended' || $staff->status !== 'active') {
+        if ($tenant === null || $tenant->status === 'suspended' || ! $tenant->dashboard_enabled || $staff->status !== 'active') {
             throw new InvalidArgumentException('Only active staff of an active agency can be impersonated.');
         }
 

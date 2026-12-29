@@ -9,7 +9,6 @@ use App\Models\Customer;
 use App\Models\TenantUser;
 use App\Notifications\BookingMessageReceived;
 use App\Services\Mail\TenantMailer;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -34,9 +33,7 @@ class BookingConversation
         ]);
 
         if ($notify && ! $alreadyWaiting) {
-            foreach ($this->staffToAlert($booking) as $staff) {
-                app(TenantMailer::class)->send($booking->tenant_id, $staff, new BookingMessageReceived($message));
-            }
+            app(AgencyAlert::class)->send($booking->tenant, new BookingMessageReceived($message));
         }
 
         return $message;
@@ -110,29 +107,5 @@ class BookingConversation
     public function markReadByCustomer(Booking $booking): void
     {
         $booking->messages()->unreadByCustomer()->update(['read_by_customer_at' => now()]);
-    }
-
-    /**
-     * Whoever created the booking; with nobody on it (an online booking), the agency's owners.
-     *
-     * @return Collection<int, TenantUser>
-     */
-    private function staffToAlert(Booking $booking): Collection
-    {
-        if ($booking->createdByStaff !== null) {
-            return collect([$booking->createdByStaff]);
-        }
-
-        $previousTeam = getPermissionsTeamId();
-        setPermissionsTeamId($booking->tenant_id);
-
-        try {
-            return TenantUser::query()
-                ->where('tenant_id', $booking->tenant_id)
-                ->whereHas('roles', fn ($query) => $query->where('name', 'Tenant Owner'))
-                ->get();
-        } finally {
-            setPermissionsTeamId($previousTeam);
-        }
     }
 }

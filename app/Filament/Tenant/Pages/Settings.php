@@ -44,7 +44,7 @@ class Settings extends Page
 
         $this->form->fill($this->tenant->only([
             'name', 'address', 'phone_dial_code', 'phone_number', 'mobile_dial_code', 'mobile_number', 'timezone', 'logo',
-            'billing_email', 'currency',
+            'contact_email', 'notification_email', 'currency',
         ]));
     }
 
@@ -89,10 +89,17 @@ class Settings extends Page
                         ->columnSpanFull(),
                 ])
                 ->columns(2),
-            Section::make('Billing details')
-                ->description('Where invoices and billing correspondence are sent.')
+            Section::make('Emails and currency')
+                ->description('Fill in at least one email. They can be the same. These are not logins: each team member signs in with the email on their own staff account.')
                 ->schema([
-                    TextInput::make('billing_email')->label('Billing email')->email()->maxLength(255),
+                    TextInput::make('contact_email')->label('Public contact email')->email()->maxLength(255)
+                        ->requiredWithout('notification_email')
+                        ->validationMessages(['required_without' => Tenant::EMAIL_REQUIRED_MESSAGE])
+                        ->helperText('Shown to your customers on invoices and the payment page, and on your website unless you set another one in Website settings.'),
+                    TextInput::make('notification_email')->label('Notification email alerts')->email()->maxLength(255)
+                        ->requiredWithout('contact_email')
+                        ->validationMessages(['required_without' => Tenant::EMAIL_REQUIRED_MESSAGE])
+                        ->helperText('Every alert to your team goes here: new bookings, online payments, website inquiries, customer messages and special date reminders. Leave empty to use the public contact email.'),
                     Select::make('currency')->searchable()->options(fn (): array => Currencies::options($this->tenant->currency))->required(),
                 ])
                 ->columns(2),

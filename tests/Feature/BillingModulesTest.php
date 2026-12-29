@@ -34,7 +34,7 @@ uses(RefreshDatabase::class);
 
 function billingTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 test('invoices are tenant-scoped and generate unique invoice numbers', function () {
@@ -279,7 +279,7 @@ test('a tenant staff member can download an invoice as a PDF', function () {
 
 test('the invoice PDF is branded with the agency and lists the lines and transactions', function () {
     $tenant = billingTenant('Northwind Travel', 'northwind-travel');
-    $tenant->update(['primary_color' => '#0055aa', 'address' => 'Thamel, Kathmandu', 'billing_email' => 'billing@northwind.test']);
+    $tenant->update(['primary_color' => '#0055aa', 'address' => 'Thamel, Kathmandu', 'contact_email' => 'billing@northwind.test']);
     app(TenantContext::class)->set($tenant);
 
     $customer = Customer::factory()->create(['full_name' => 'Royal Holidays']);

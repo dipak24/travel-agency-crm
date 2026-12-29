@@ -2,8 +2,10 @@
 
 namespace App\Filament\Resources\PlatformEmailTemplateResource\Pages;
 
+use App\Filament\Concerns\PreviewsEmailTemplate;
 use App\Filament\Resources\PlatformEmailTemplateResource;
 use App\Models\PlatformEmailTemplate;
+use App\Models\Tenant;
 use App\Services\Mail\EmailTemplates;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
@@ -16,6 +18,8 @@ use Illuminate\Support\Arr;
  */
 class EditPlatformEmailTemplate extends EditRecord
 {
+    use PreviewsEmailTemplate;
+
     protected static string $resource = PlatformEmailTemplateResource::class;
 
     /**
@@ -40,6 +44,7 @@ class EditPlatformEmailTemplate extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            $this->previewAction(),
             Action::make('resetToDefault')
                 ->label('Reset to default wording')
                 ->color('gray')
@@ -54,5 +59,18 @@ class EditPlatformEmailTemplate extends EditRecord
                 }),
             DeleteAction::make(),
         ];
+    }
+
+    protected function previewTenant(): ?Tenant
+    {
+        return null;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function previewMergeTags(): array
+    {
+        return PlatformEmailTemplateResource::mergeTagsFor($this->getRecord());
     }
 }

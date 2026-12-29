@@ -2,33 +2,34 @@
 
 namespace App\Services;
 
+use App\Models\CompanyInvoice;
+use App\Models\CompanySubscription;
+use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
-use App\Models\TenantInvoice;
-use App\Models\TenantSubscription;
-use App\Support\TenantContext;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Raises the recurring platform invoice for every subscription whose `next_billing_at` has passed,
- * then moves `next_billing_at` on by one billing cycle. Run daily by `app:bill-subscriptions`.
+ * Drafts the recurring platform invoice for every automatically billed company plan whose
+ * `next_billing_at` has passed, then moves `next_billing_at` on by one billing cycle. Run daily by
+ * `app:bill-subscriptions`. A super admin reviews and issues the drafts.
  *
+ * - Plans billed manually are never invoiced here.
  * - One invoice per billing period; missed periods (the scheduler was down) are caught up, up to
  *   MAX_PERIODS_PER_RUN per subscription per run.
  * - The subscription row is locked while it is billed, so overlapping runs can't double-bill.
  * - Free plans (price 0) just advance the date — no zero-value invoices.
- * - Subscriptions with no `next_billing_at` yet start billing at the end of the tenant's trial, or
- *   now — never retroactively.
- * - Cancelled/ended subscriptions and suspended/deleted tenants are skipped.
+ * - Subscriptions with no `next_billing_at` yet start billing now — never retroactively — or, for a
+ *   CRM plan, at the end of the tenant's trial.
+ * - Cancelled/ended subscriptions and deleted companies are skipped. A suspended or deleted tenant
+ *   pauses only its company's CRM plan; hosting, domain and other plans keep billing.
  */
 class SubscriptionBilling
 {
     public const MAX_PERIODS_PER_RUN = 12;
 
     public const PAYMENT_TERMS_DAYS = 14;
-
-    public function __construct(private TenantContext $tenantContext) {}
 
     /**
      * @return int the number of invoices created
@@ -39,7 +40,8 @@ class SubscriptionBilling
 
         $created = 0;
 
-        $dueIds = TenantSubscription::query()->withoutGlobalScopes()
+        $dueIds = CompanySubscription::query()
+            ->where('billing_mode', CompanySubscription::AUTOMATIC)
             ->whereIn('status', ['trialing', 'active', 'past_due'])
             ->whereNotNull('next_billing_at')
             ->where('next_billing_at', '<=', now())
@@ -62,12 +64,14 @@ class SubscriptionBilling
 
     private function scheduleFirstBilling(): void
     {
-        TenantSubscription::query()->withoutGlobalScopes()
+        CompanySubscription::query()
+            ->with(['plan', 'company.tenant'])
+            ->where('billing_mode', CompanySubscription::AUTOMATIC)
             ->whereNull('next_billing_at')
             ->whereIn('status', ['trialing', 'active', 'past_due'])
             ->get()
-            ->each(function (TenantSubscription $subscription): void {
-                $tenant = Tenant::query()->find($subscription->tenant_id);
+            ->each(function (CompanySubscription $subscription): void {
+                $tenant = $subscription->plan?->type === SubscriptionPlan::TYPE_CRM ? $subscription->company?->tenant : null;
 
                 $subscription->forceFill(['next_billing_at' => self::firstBillingDate($tenant)])->saveQuietly();
             });
@@ -76,14 +80,12 @@ class SubscriptionBilling
     private function bill(int $subscriptionId): int
     {
         return DB::transaction(function () use ($subscriptionId): int {
-            $subscription = TenantSubscription::query()->withoutGlobalScopes()
-                ->with('plan')
+            $subscription = CompanySubscription::query()
+                ->with(['plan', 'company'])
                 ->lockForUpdate()
                 ->find($subscriptionId);
 
-            $tenant = $subscription === null ? null : Tenant::query()->find($subscription->tenant_id);
-
-            if ($subscription === null || $tenant === null || $tenant->status === 'suspended' || $subscription->plan === null) {
+            if ($subscription === null || $subscription->plan === null || $subscription->company->trashed() || $this->isPaused($subscription)) {
                 return 0;
             }
 
@@ -95,7 +97,7 @@ class SubscriptionBilling
                 $nextBillingAt = $this->addCycle($periodStart, $subscription->plan->billing_cycle);
 
                 if ($subscription->plan->price > 0) {
-                    $this->createInvoice($tenant, $subscription, $periodStart, $nextBillingAt->copy()->subDay());
+                    $this->createInvoice($subscription, $periodStart, $nextBillingAt->copy()->subDay());
                     $created++;
                 }
 
@@ -107,36 +109,42 @@ class SubscriptionBilling
         });
     }
 
-    private function createInvoice(Tenant $tenant, TenantSubscription $subscription, Carbon $periodStart, Carbon $periodEnd): void
+    private function isPaused(CompanySubscription $subscription): bool
+    {
+        if ($subscription->plan->type !== SubscriptionPlan::TYPE_CRM) {
+            return false;
+        }
+
+        // A company billed for the CRM before its tenant is set up has nothing to pause.
+        $tenant = $subscription->company->tenant()->withTrashed()->first();
+
+        return $tenant !== null && ($tenant->trashed() || $tenant->status === 'suspended');
+    }
+
+    private function createInvoice(CompanySubscription $subscription, Carbon $periodStart, Carbon $periodEnd): void
     {
         $plan = $subscription->plan;
         $cycle = $plan->billing_cycle === 'yearly' ? 'Yearly' : 'Monthly';
 
-        $this->tenantContext->set($tenant);
+        $invoice = CompanyInvoice::query()->create([
+            'company_id' => $subscription->company_id,
+            'company_subscription_id' => $subscription->getKey(),
+            'status' => 'draft',
+            'currency' => $plan->currency,
+            'issue_date' => now()->toDateString(),
+            'due_date' => now()->addDays(self::PAYMENT_TERMS_DAYS)->toDateString(),
+        ]);
 
-        try {
-            $invoice = TenantInvoice::query()->create([
-                'tenant_subscription_id' => $subscription->getKey(),
-                'status' => 'issued',
-                'currency' => 'USD',
-                'issue_date' => now()->toDateString(),
-                'due_date' => now()->addDays(self::PAYMENT_TERMS_DAYS)->toDateString(),
-                'notes' => 'Generated automatically for your subscription.',
-            ]);
+        $invoice->items()->create([
+            'type' => $plan->type === SubscriptionPlan::TYPE_CRM ? 'subscription' : $plan->type,
+            'description' => "{$plan->name} — {$cycle} ({$periodStart->format('M j, Y')} – {$periodEnd->format('M j, Y')})",
+            'qty' => 1,
+            'unit_price' => $plan->price,
+            'period_start' => $periodStart->toDateString(),
+            'period_end' => $periodEnd->toDateString(),
+        ]);
 
-            $invoice->items()->create([
-                'type' => 'subscription',
-                'description' => "{$plan->name} plan — {$cycle} ({$periodStart->format('M j, Y')} – {$periodEnd->format('M j, Y')})",
-                'qty' => 1,
-                'unit_price' => $plan->price,
-                'period_start' => $periodStart->toDateString(),
-                'period_end' => $periodEnd->toDateString(),
-            ]);
-
-            $invoice->refreshTotals();
-        } finally {
-            $this->tenantContext->clear();
-        }
+        $invoice->refreshTotals();
     }
 
     private function addCycle(Carbon $date, string $billingCycle): Carbon

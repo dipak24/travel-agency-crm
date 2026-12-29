@@ -6,6 +6,7 @@ use App\Filament\Concerns\HasFullWidthForm;
 use App\Filament\Concerns\HasTabbedSaveActions;
 use App\Filament\Tenant\Resources\BookingResource;
 use App\Filament\Tenant\Resources\BookingResource\Concerns\SyncsBookingExtras;
+use App\Services\AgencyAlert;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateBooking extends CreateRecord
@@ -30,5 +31,6 @@ class CreateBooking extends CreateRecord
     {
         $this->syncBookingExtras();
         $this->record->ensureLeadTraveller();
+        app(AgencyAlert::class)->booking($this->record);
     }
 }

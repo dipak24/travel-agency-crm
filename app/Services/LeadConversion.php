@@ -114,6 +114,8 @@ class LeadConversion
 
             BookingWaitlist::query()->where('lead_id', $lockedLead->id)->whereNull('customer_id')->update(['customer_id' => $customer->id]);
 
+            app(AgencyAlert::class)->booking($booking);
+
             return $booking;
         });
 

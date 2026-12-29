@@ -3,6 +3,7 @@
 use App\Filament\Portal\Resources\InvoiceResource\Pages\ViewInvoice;
 use App\Filament\Tenant\Resources\PaymentResource\Pages\ListPayments;
 use App\Models\Booking;
+use App\Models\CommunicationLog;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -24,7 +25,7 @@ uses(RefreshDatabase::class);
 
 function paymentGatewayTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 function paymentGatewayInvoice(Customer $customer, array $overrides = []): Invoice
@@ -156,7 +157,8 @@ test('returning from paypal captures the order and records a completed payment',
         ->and($payment->amount)->toBe(50000)
         ->and($payment->status)->toBe('completed')
         ->and($payment->method)->toBe('paypal')
-        ->and($invoice->refresh()->status)->toBe('paid');
+        ->and($invoice->refresh()->status)->toBe('paid')
+        ->and(CommunicationLog::query()->withoutGlobalScopes()->where('recipient_email', $tenant->contact_email)->where('subject', 'like', 'Payment received%')->count())->toBe(1);
 });
 
 test('a paypal order for more than is still owed is not captured', function () {

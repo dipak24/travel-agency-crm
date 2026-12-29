@@ -12,8 +12,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 test('the seeder creates every system email and every tenant\'s transactional templates', function () {
-    $first = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
-    $second = Tenant::query()->create(['name' => 'Everest Travel', 'slug' => 'everest']);
+    $first = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $second = Tenant::factory()->create(['name' => 'Everest Travel', 'slug' => 'everest']);
 
     $this->seed(EmailTemplateSeeder::class);
 
@@ -29,7 +29,7 @@ test('the seeder creates every system email and every tenant\'s transactional te
 });
 
 test('re-running the seeder adds nothing twice and keeps edited wording', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
     $this->seed(EmailTemplateSeeder::class);
 
     $tenantTemplate = EmailTemplate::query()->withoutGlobalScopes()->where('tenant_id', $tenant->id)->firstOrFail();

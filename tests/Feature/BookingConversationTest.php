@@ -15,6 +15,7 @@ use App\Services\BookingConversation;
 use App\Support\TenantContext;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
@@ -23,7 +24,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     Notification::fake();
-    $this->tenant = Tenant::query()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']);
+    $this->tenant = Tenant::factory()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']);
     $this->seed();
     app(TenantContext::class)->set($this->tenant);
     $this->owner = TenantUser::factory()->create(['tenant_id' => $this->tenant->id]);
@@ -33,11 +34,13 @@ beforeEach(function () {
     $this->conversation = app(BookingConversation::class);
 });
 
-it('alerts staff once for a run of unread messages, and the customer once for a reply', function () {
+it('alerts the agency once for a run of unread messages, and the customer once for a reply', function () {
     $this->conversation->fromCustomer($this->booking, $this->customer, 'Can we change hotel?', 'change');
     $this->conversation->fromCustomer($this->booking, $this->customer, 'Any 4 star one.');
 
-    Notification::assertSentToTimes($this->owner, BookingMessageReceived::class, 1);
+    Notification::assertSentOnDemandTimes(BookingMessageReceived::class, 1);
+    Notification::assertSentOnDemand(BookingMessageReceived::class, fn (BookingMessageReceived $alert, array $channels, AnonymousNotifiable $to): bool => $to->routes['mail'] === $this->tenant->contact_email
+        && str_contains((string) $alert->toMail($to)->render(), 'Hello Himalayan Trails'));
     expect(BookingResource::getNavigationBadge())->toBe('1');
 
     $this->conversation->fromStaff($this->booking, $this->owner, 'Yes, we can.');

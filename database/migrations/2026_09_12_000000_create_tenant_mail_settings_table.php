@@ -15,6 +15,10 @@ return new class extends Migration
             $table->string('from_name')->nullable();
             $table->string('from_address')->nullable();
             $table->text('credentials')->nullable();
+            $table->string('header_style')->default('simple');
+            $table->text('email_header')->nullable();
+            $table->text('email_footer')->nullable();
+            $table->jsonb('social_links')->nullable();
             $table->timestamps();
             $table->unique('tenant_id');
         });

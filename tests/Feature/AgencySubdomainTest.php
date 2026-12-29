@@ -28,8 +28,8 @@ uses(RefreshDatabase::class);
  */
 function twoAgenciesSharingAnEmail(): array
 {
-    $north = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
-    $blue = Tenant::query()->create(['name' => 'Blue Peak', 'slug' => 'blue-peak']);
+    $north = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $blue = Tenant::factory()->create(['name' => 'Blue Peak', 'slug' => 'blue-peak']);
 
     $northCustomer = app(TenantContext::class)->wrap($north, fn (): Customer => Customer::factory()->create(['email' => 'shared@example.test', 'password' => 'north-password']));
     $blueCustomer = app(TenantContext::class)->wrap($blue, fn (): Customer => Customer::factory()->create(['email' => 'shared@example.test', 'password' => 'blue-password']));
@@ -38,7 +38,7 @@ function twoAgenciesSharingAnEmail(): array
 }
 
 test('the portal only answers on an existing agency subdomain', function () {
-    $agency = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $agency = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
     $domain = config('agency.domain');
 
     $this->get(portalUrl($agency, '/portal/login'))->assertOk();
@@ -49,7 +49,7 @@ test('the portal only answers on an existing agency subdomain', function () {
 });
 
 test('staff sign in on their agency subdomain, and the super admin only on the platform domain', function () {
-    $agency = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $agency = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
 
     $this->get(portalUrl($agency, '/tenant/login'))->assertOk();
     $this->get(portalUrl($agency, '/admin/login'))->assertNotFound();
@@ -60,8 +60,8 @@ test('staff sign in on their agency subdomain, and the super admin only on the p
 });
 
 test('a staff member of one agency is refused on another agency\'s staff panel', function () {
-    $north = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
-    $blue = Tenant::query()->create(['name' => 'Blue Peak', 'slug' => 'blue-peak']);
+    $north = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $blue = Tenant::factory()->create(['name' => 'Blue Peak', 'slug' => 'blue-peak']);
     $blueStaff = app(TenantContext::class)->wrap($blue, fn (): TenantUser => TenantUser::factory()->create(['password' => 'blue-password']));
     app(TenantContext::class)->clear();
 
@@ -77,7 +77,7 @@ test('a staff member of one agency is refused on another agency\'s staff panel',
 });
 
 test('the staff and portal login pages carry the agency\'s own name, logo and favicon', function () {
-    $agency = Tenant::query()->create([
+    $agency = Tenant::factory()->create([
         'name' => 'Northwind Travel',
         'slug' => 'northwind',
         'logo' => 'tenant-logos/northwind.png',
@@ -96,7 +96,7 @@ test('the staff and portal login pages carry the agency\'s own name, logo and fa
 });
 
 test('staff password links point at the agency subdomain', function () {
-    $agency = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $agency = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
     $staff = app(TenantContext::class)->wrap($agency, fn (): TenantUser => TenantUser::factory()->create(['password' => null]));
     Notification::fake();
 

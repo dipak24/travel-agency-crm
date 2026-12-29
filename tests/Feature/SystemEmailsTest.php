@@ -5,6 +5,7 @@ use App\Models\Customer;
 use App\Models\EmailCampaign;
 use App\Models\EmailTemplate;
 use App\Models\PlatformEmailTemplate;
+use App\Models\PlatformMailSetting;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use App\Models\TenantMailSetting;
@@ -74,7 +75,7 @@ test('a system email can never be switched off, deleted, or forged', function ()
 });
 
 test('the staff reset email names the agency and goes through the agency\'s own SMTP', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
     app(TenantContext::class)->wrap($tenant, fn () => TenantMailSetting::query()->create([
         'enabled' => true, 'from_name' => 'Northwind', 'from_address' => 'hello@northwind.test',
         'credentials' => ['host' => 'smtp.northwind.test', 'port' => 587, 'username' => 'u', 'password' => 'p', 'encryption' => 'tls'],
@@ -92,7 +93,7 @@ test('the staff reset email names the agency and goes through the agency\'s own 
 });
 
 test('the customer portal reset email uses the tenant\'s own editable template', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
     app(EmailTemplates::class)->seedTenantTemplates($tenant);
     EmailTemplate::query()->withoutGlobalScopes()->where('tenant_id', $tenant->id)
         ->whereHas('type', fn ($query) => $query->where('key', TransactionalEmailTypes::CUSTOMER_PASSWORD_RESET))
@@ -205,4 +206,28 @@ test('a system template can never be sent as a platform campaign', function () {
 
     expect(fn () => app(CampaignSender::class)->sendNow($campaign))->toThrow(InvalidArgumentException::class)
         ->and($campaign->fresh()->status)->toBe('draft');
+});
+
+test('a system email carries the platform header and footer, and its preview matches', function () {
+    $this->seed();
+    $admin = SuperAdmin::query()->where('email', 'admin@example.com')->firstOrFail();
+    PlatformMailSetting::query()->create(['email_header' => '<p>{{ app_name }} HQ</p>', 'email_footer' => '<p>Platform support desk</p>']);
+    $appName = e(config('app.name'));
+
+    $notification = new PasswordResetRequested('token-123');
+    $notification->url = 'https://app.test/reset/token-123';
+    $mail = $notification->toMail($admin);
+
+    expect(view($mail->view, $mail->viewData)->render())
+        ->toContain("<p>{$appName} HQ</p>")
+        ->toContain('<p>Platform support desk</p>');
+
+    Filament::setCurrentPanel('admin');
+
+    Livewire::actingAs($admin, 'super_admin')
+        ->test(EditPlatformEmailTemplate::class, ['record' => systemTemplate(SystemEmailTypes::ADMIN_PASSWORD_RESET)->getRouteKey()])
+        ->set('data.body_html', '<p>Unsaved wording for {{ user_name }}</p>')
+        ->mountAction('preview')
+        ->assertMountedActionModalSee('Unsaved wording for User Name')
+        ->assertMountedActionModalSee('Platform support desk');
 });

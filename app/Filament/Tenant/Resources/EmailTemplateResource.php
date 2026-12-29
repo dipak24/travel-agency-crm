@@ -5,6 +5,7 @@ namespace App\Filament\Tenant\Resources;
 use App\Filament\Forms\Components\ContentEditor;
 use App\Filament\Tenant\Resources\EmailTemplateResource\Pages;
 use App\Models\EmailTemplate;
+use App\Support\EmailDesign;
 use App\Support\PlanFeatures;
 use App\Support\StatusColor;
 use BackedEnum;
@@ -112,13 +113,25 @@ class EmailTemplateResource extends Resource
         ];
     }
 
-    private static function mergeTagHelp(?EmailTemplate $record): HtmlString
+    /**
+     * The merge tags a template may use: its type's own for a transactional template, the
+     * campaign ones for a marketing template (including one not saved yet).
+     *
+     * @return array<int, string>
+     */
+    public static function mergeTagsFor(?EmailTemplate $record): array
     {
         $tags = $record?->isTransactional()
             ? ($record->type?->available_merge_tags ?? [])
             : self::MARKETING_MERGE_TAGS;
 
-        $list = collect($tags)->map(fn (string $tag): string => '<code>{{ '.e($tag).' }}</code>')->implode(' ');
+        // The agency's own details work in every template, as in the header and footer.
+        return array_values(array_unique([...$tags, ...EmailDesign::TENANT_TAGS]));
+    }
+
+    private static function mergeTagHelp(?EmailTemplate $record): HtmlString
+    {
+        $list = collect(static::mergeTagsFor($record))->map(fn (string $tag): string => '<code>{{ '.e($tag).' }}</code>')->implode(' ');
         $description = $record?->type?->description ? e($record->type->description).'<br>' : '';
 
         return new HtmlString("{$description}Type these anywhere in the subject or body: {$list}");

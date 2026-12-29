@@ -5,10 +5,15 @@ namespace App\Services\Mail;
 use App\Models\EmailTemplate;
 use App\Models\EmailTemplateType;
 use App\Models\PlatformEmailTemplate;
+use App\Models\PlatformMailSetting;
+use App\Models\PublicLeadPage;
 use App\Models\Tenant;
+use App\Models\TenantMailSetting;
+use App\Support\EmailDesign;
 use App\Support\SystemEmailTypes;
 use App\Support\TenantContext;
 use App\Support\TransactionalEmailTypes;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -171,6 +176,113 @@ class EmailTemplates
             'subject' => Str::squish($this->substitute($subject, $mergeData, escape: false)),
             'html' => $this->substitute($bodyHtml, $mergeData, escape: true),
         ];
+    }
+
+    /**
+     * Values for the sender's own merge tags (EmailDesign::TENANT_TAGS / PLATFORM_TAGS), available
+     * in the header and footer text and in every template's subject and body. A detail the sender
+     * hasn't filled in is an empty string.
+     *
+     * @return array<string, string>
+     */
+    public function senderTags(?Tenant $tenant): array
+    {
+        if ($tenant === null) {
+            return ['app_name' => (string) config('app.name'), 'app_url' => (string) config('app.url'), 'current_year' => now()->format('Y')];
+        }
+
+        // Scoped explicitly by tenant_id: this runs from the panel, the scheduler and the queue.
+        $website = PublicLeadPage::query()->withoutGlobalScopes()->where('tenant_id', $tenant->id)->value('contact_settings');
+
+        return [
+            'tenant_name' => (string) $tenant->name,
+            'tenant_email' => (string) $tenant->contact_email,
+            'tenant_phone' => (string) ($tenant->formattedPhone('phone') ?? $tenant->formattedPhone('mobile')),
+            'tenant_address' => (string) $tenant->address,
+            'tenant_website' => (string) ($website['website_url'] ?? ''),
+            'current_year' => now()->format('Y'),
+        ];
+    }
+
+    /**
+     * Everything the shared layout (resources/views/emails/templated.blade.php) needs around an
+     * already rendered template. Used for real sends and for the panel's preview alike, so the two
+     * can never drift apart.
+     *
+     * @param  array{subject: string, html: string}  $rendered
+     * @return array{subject: string, html: string, senderName: string, brandColor: string, logoUrl: ?string, contact: array<string, string>, year: string, headerStyle: string, header: ?string, footer: ?string, socialLinks: list<array{label: string, url: string, icon: string}>, unsubscribeUrl: ?string}
+     */
+    public function layoutData(array $rendered, ?Tenant $tenant, ?string $unsubscribeUrl = null): array
+    {
+        $tags = $this->senderTags($tenant);
+
+        return [
+            'subject' => $rendered['subject'],
+            'html' => $rendered['html'],
+            'senderName' => $tenant?->name ?? config('app.name'),
+            'brandColor' => $tenant?->primary_color ?: '#2563eb',
+            'logoUrl' => filled($tenant?->logo) ? Storage::disk('public')->url($tenant->logo) : null,
+            // The default footer, shown when no footer text is set: whatever contact details exist.
+            'contact' => array_filter([
+                'address' => $tags['tenant_address'] ?? '',
+                'phone' => $tags['tenant_phone'] ?? '',
+                'email' => $tags['tenant_email'] ?? '',
+                'website' => $tags['tenant_website'] ?? $tags['app_url'] ?? '',
+            ]),
+            'year' => $tags['current_year'],
+            ...$this->design($tenant, $tags),
+            'unsubscribeUrl' => $unsubscribeUrl,
+        ];
+    }
+
+    /**
+     * The design set on the Email Settings page (App\Support\EmailDesign): the tenant's own for a
+     * tenant email, the platform's for a platform email. A tenant without one never inherits the
+     * platform's — the layout falls back to its built-in header and footer instead. Independent
+     * of the SMTP toggle.
+     *
+     * @param  array<string, string>  $senderTags
+     * @return array{headerStyle: string, header: ?string, footer: ?string, socialLinks: list<array{label: string, url: string, icon: string}>}
+     */
+    private function design(?Tenant $tenant, array $senderTags): array
+    {
+        $settings = $tenant === null
+            ? PlatformMailSetting::query()->first()
+            : TenantMailSetting::query()->withoutGlobalScopes()->where('tenant_id', $tenant->id)->first();
+
+        $style = $settings?->header_style;
+
+        return [
+            'headerStyle' => array_key_exists((string) $style, EmailDesign::HEADER_STYLES) ? $style : EmailDesign::HEADER_SIMPLE,
+            'header' => $this->layoutHtml($settings?->email_header, $senderTags),
+            'footer' => $this->layoutHtml($settings?->email_footer, $senderTags),
+            'socialLinks' => collect(EmailDesign::socialLinks($settings?->social_links))
+                ->map(fn (string $url, string $key): array => [
+                    'label' => EmailDesign::SOCIAL_NETWORKS[$key],
+                    'url' => $url,
+                    'icon' => asset("images/email/social/{$key}.png"),
+                ])
+                ->values()
+                ->all(),
+        ];
+    }
+
+    /**
+     * An editor left empty still submits markup such as `<p></p>`; that counts as "not set".
+     */
+    public static function blankToNull(?string $html): ?string
+    {
+        return trim(strip_tags((string) $html)) === '' ? null : $html;
+    }
+
+    /**
+     * @param  array<string, scalar|null>  $mergeData
+     */
+    private function layoutHtml(?string $html, array $mergeData): ?string
+    {
+        $html = self::blankToNull($html);
+
+        return $html === null ? null : $this->substitute($html, $mergeData, escape: true);
     }
 
     /**

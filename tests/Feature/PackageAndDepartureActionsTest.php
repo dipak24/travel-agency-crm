@@ -23,7 +23,7 @@ uses(RefreshDatabase::class);
 
 function padTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 function padOwner(Tenant $tenant): TenantUser

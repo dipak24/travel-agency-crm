@@ -10,7 +10,7 @@ use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
-test('a tenant owner can access the settings page and save billing details', function () {
+test('a tenant owner can access the settings page and save its emails and currency', function () {
     $this->seed();
 
     $owner = TenantUser::query()->withoutGlobalScopes()->where('email', 'staff@example.com')->firstOrFail();
@@ -21,13 +21,32 @@ test('a tenant owner can access the settings page and save billing details', fun
     $test = Livewire::actingAs($owner, 'tenant')->test(Settings::class);
 
     $test->set('data.currency', 'NPR')
-        ->set('data.billing_email', 'new-billing@example.com')
+        ->set('data.contact_email', 'hello@example.com')
+        ->set('data.notification_email', 'bookings@example.com')
         ->call('save');
 
     $tenant = Tenant::query()->where('slug', 'demo-travel')->firstOrFail();
 
     expect($tenant->currency)->toBe('NPR')
-        ->and($tenant->billing_email)->toBe('new-billing@example.com');
+        ->and($tenant->contact_email)->toBe('hello@example.com')
+        ->and($tenant->notification_email)->toBe('bookings@example.com');
+});
+
+test('one of the two emails is required, and either may repeat another agency\'s or the owner\'s', function () {
+    $this->seed();
+    $owner = TenantUser::query()->withoutGlobalScopes()->where('email', 'staff@example.com')->firstOrFail();
+    Tenant::factory()->create(['contact_email' => 'staff@example.com']);
+
+    Livewire::actingAs($owner, 'tenant')->test(Settings::class)
+        ->set('data.contact_email', null)
+        ->set('data.notification_email', null)
+        ->call('save')
+        ->assertHasErrors(['data.contact_email', 'data.notification_email'])
+        ->set('data.contact_email', 'staff@example.com')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($owner->tenant->fresh())->contact_email->toBe('staff@example.com')->notification_email->toBeNull();
 });
 
 test('business details fields are disabled and cannot be changed from the settings page', function () {

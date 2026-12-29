@@ -84,7 +84,7 @@ test('a custom domain must be a bare domain outside the platform domain', functi
 
 test('a domain already connected to another agency is rejected', function () {
     $this->seed();
-    $other = Tenant::query()->create(['name' => 'Other Agency', 'slug' => 'other-agency']);
+    $other = Tenant::factory()->create(['name' => 'Other Agency', 'slug' => 'other-agency']);
     websitePageFor($other, ['custom_domain' => 'trips.example.org']);
 
     $owner = websiteOwner();

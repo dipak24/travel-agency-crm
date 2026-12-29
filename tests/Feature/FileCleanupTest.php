@@ -22,7 +22,7 @@ function cleanupTenant(array $attributes = [], string $slug = 'file-travel'): Te
         Storage::disk('public')->put($path, 'x');
     }
 
-    return Tenant::query()->create(['name' => $slug, 'slug' => $slug, ...$attributes]);
+    return Tenant::factory()->create(['name' => $slug, 'slug' => $slug, ...$attributes]);
 }
 
 function cleanupDocument(Booking $booking, string $path, array $attributes = []): BookingDocument
@@ -72,7 +72,7 @@ it('keeps a file another record still uses', function () {
 });
 
 it('ignores a file that is already missing', function () {
-    $tenant = Tenant::query()->create(['name' => 'Gone', 'slug' => 'gone', 'logo' => 'tenant-logos/never-there.png']);
+    $tenant = Tenant::factory()->create(['name' => 'Gone', 'slug' => 'gone', 'logo' => 'tenant-logos/never-there.png']);
 
     $tenant->update(['logo' => null]);
 

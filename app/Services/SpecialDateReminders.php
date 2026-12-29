@@ -5,16 +5,13 @@ namespace App\Services;
 use App\Filament\Tenant\Resources\CustomerResource;
 use App\Models\CustomerSpecialDate;
 use App\Models\Tenant;
-use App\Models\TenantUser;
 use App\Notifications\SpecialDateReminder;
-use App\Services\Mail\TenantMailer;
 use App\Support\AgencySubdomain;
 use App\Support\TenantContext;
 use Carbon\CarbonInterface;
-use Illuminate\Support\Collection;
 
 /**
- * Tells agency staff that a customer's special date is coming up. The occasion repeats every year
+ * Tells the agency that a customer's special date is coming up. The occasion repeats every year
  * on its day and month; `reminded_for_date` records which occurrence was already announced, so each
  * one is announced once even if the daily run was missed for a few days.
  */
@@ -68,9 +65,7 @@ class SpecialDateReminders
             return 0;
         }
 
-        $staff = $this->recipients($tenant);
-
-        return $dates->sum(function (CustomerSpecialDate $date) use ($tenant, $today, $staff): int {
+        return $dates->sum(function (CustomerSpecialDate $date) use ($tenant, $today): int {
             $occurrence = $this->nextOccurrence($date->date, $today);
 
             if ((int) $today->diffInDays($occurrence) > $date->remind_days_before->value
@@ -78,11 +73,7 @@ class SpecialDateReminders
                 return 0;
             }
 
-            $delivered = $staff
-                ->map(fn (TenantUser $user): bool => $this->send($tenant, $user, $date, $occurrence, $today))
-                ->contains(true);
-
-            if (! $delivered) {
+            if (! $this->send($tenant, $date, $occurrence, $today)) {
                 return 0;
             }
 
@@ -92,24 +83,10 @@ class SpecialDateReminders
         });
     }
 
-    /**
-     * Active staff who look after customers.
-     *
-     * @return Collection<int, TenantUser>
-     */
-    private function recipients(Tenant $tenant): Collection
+    private function send(Tenant $tenant, CustomerSpecialDate $date, CarbonInterface $occurrence, CarbonInterface $today): bool
     {
-        return TenantUser::query()
-            ->where('status', 'active')
-            ->get()
-            ->filter(fn (TenantUser $user): bool => $user->tenant_id === $tenant->id && $user->hasAnyPermission(['update customers']))
-            ->values();
-    }
-
-    private function send(Tenant $tenant, TenantUser $user, CustomerSpecialDate $date, CarbonInterface $occurrence, CarbonInterface $today): bool
-    {
-        return app(TenantMailer::class)->send($tenant->id, $user, new SpecialDateReminder($tenant->id, [
-            'user_name' => $user->name,
+        return app(AgencyAlert::class)->send($tenant, new SpecialDateReminder($tenant->id, [
+            'user_name' => $tenant->name,
             'customer_name' => $date->customer->full_name,
             'occasion' => $date->label ?: $date->type->getLabel(),
             'occasion_date' => $occurrence->toFormattedDateString(),

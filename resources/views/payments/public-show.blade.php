@@ -411,7 +411,7 @@
             <p class="muted" style="margin: 0;">
                 Contact <strong>{{ $tenant?->name }}</strong>
                 @if ($contact) · {{ $contact }} @endif
-                @if ($tenant?->billing_email) · <a href="mailto:{{ $tenant->billing_email }}">{{ $tenant->billing_email }}</a> @endif
+                @if ($tenant?->contact_email) · <a href="mailto:{{ $tenant->contact_email }}">{{ $tenant->contact_email }}</a> @endif
                 and quote invoice {{ $invoice->invoice_no }}.
             </p>
         </div>

@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Forms\Components\MoneyInput;
 use App\Filament\Resources\SubscriptionPlanResource\Pages;
 use App\Models\SubscriptionPlan;
+use App\Support\Currencies;
 use App\Support\PlanFeatures;
 use BackedEnum;
 use Filament\Forms\Components\Select;
@@ -38,20 +39,30 @@ class SubscriptionPlanResource extends Resource
             Section::make('Plan details')
                 ->schema([
                     TextInput::make('name')->required()->maxLength(255),
+                    Select::make('type')->options(SubscriptionPlan::TYPES)->required()->default(SubscriptionPlan::TYPE_CRM)
+                        ->live()
+                        // Companies on the plan would gain or lose their tenant's features.
+                        ->disabled(fn (?SubscriptionPlan $record): bool => (bool) $record?->subscriptions()->exists())
+                        ->info('CRM plans control what a tenant can use. The others are only for billing.'),
                     MoneyInput::make('price')
-                        ->prefix('USD')
                         ->label('Price')
                         ->minValue(0)->required(),
+                    Select::make('currency')->options(fn (?SubscriptionPlan $record): array => Currencies::options($record?->currency))
+                        ->required()
+                        ->default(fn (): string => Currencies::defaultCode())
+                        ->live()
+                        ->info('Recurring invoices for this plan use this currency.'),
                     Select::make('billing_cycle')->options([
                         'monthly' => 'Monthly',
                         'yearly' => 'Yearly',
                     ])->required()->default('monthly'),
                     Toggle::make('is_active')->label('Active')->default(true)
-                        ->info('Inactive plans are hidden from the tenant creation/assignment selects.'),
+                        ->info('Inactive plans are cannot be given to more companies.'),
                 ])
                 ->columns(1),
             Section::make('Features')
                 ->description('Modules tenants on this plan can use. Switching one off hides it from their staff panel and portal.')
+                ->visible(fn (Get $get): bool => $get('type') === SubscriptionPlan::TYPE_CRM)
                 ->schema(self::featureToggles())
                 ->columns(2),
         ]);
@@ -96,10 +107,12 @@ class SubscriptionPlanResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('name')->weight('bold')->searchable()->sortable(),
-                TextColumn::make('price')->currencyAmount('USD')->sortable(),
+                TextColumn::make('type')->badge()->color('gray')->sortable()
+                    ->formatStateUsing(fn (string $state): string => SubscriptionPlan::TYPES[$state] ?? $state),
+                TextColumn::make('price')->currencyAmount(fn (SubscriptionPlan $record): string => $record->currency)->sortable(),
                 TextColumn::make('billing_cycle')->badge()->sortable(),
                 ToggleColumn::make('is_active')->label('Active'),
-                TextColumn::make('subscriptions_count')->label('Subscribers')->counts('subscriptions'),
+                TextColumn::make('subscriptions_count')->label('Companies')->counts('subscriptions'),
                 TextColumn::make('created_at')->date('M j, Y')->sortable()->toggleable(isToggledHiddenByDefault: true),
             ])
             ->defaultSort('name')

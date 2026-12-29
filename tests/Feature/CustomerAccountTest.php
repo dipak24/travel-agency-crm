@@ -256,7 +256,7 @@ test('the customer list searches name, email and partial mobile, and filters by 
     $owner = customerAccountOwner();
     $nepal = Country::query()->where('iso2', 'NP')->value('id');
     $john = Customer::factory()->create(['full_name' => 'John Walker', 'email' => 'jw@example.test', 'mobile_dial_code' => '+1', 'mobile_number' => '2025550101']);
-    $mobile = Customer::factory()->pending()->create(['full_name' => 'Asha Rai', 'mobile_dial_code' => '+977', 'mobile_number' => '9841234567', 'nationality_id' => $nepal]);
+    $mobile = Customer::factory()->pending()->create(['full_name' => 'Asha Rai', 'email' => 'asha@example.test', 'mobile_dial_code' => '+977', 'mobile_number' => '9841234567', 'nationality_id' => $nepal]);
 
     $list = Livewire::actingAs($owner, 'tenant')->test(ListCustomers::class);
 

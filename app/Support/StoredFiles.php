@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\BookingDocument;
+use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Tenant;
 use Illuminate\Support\Facades\DB;
@@ -14,13 +15,13 @@ use Illuminate\Support\Facades\Storage;
  */
 class StoredFiles
 {
-    public const MODELS = [Tenant::class, Customer::class, BookingDocument::class];
+    public const MODELS = [Company::class, Tenant::class, Customer::class, BookingDocument::class];
 
     /**
      * The upload directories the app writes to, per disk.
      */
     public const DIRECTORIES = [
-        'public' => ['tenant-logos', 'tenant-favicons', 'customer-avatars'],
+        'public' => ['company-logos', 'tenant-logos', 'tenant-favicons', 'customer-avatars'],
         'local' => ['booking-documents'],
     ];
 
