@@ -114,7 +114,6 @@ class Invoice extends Model
             'discount' => 'integer',
             'total' => 'integer',
             'due_date' => 'date',
-            'purchaser_mobile_is_verified' => 'boolean',
             'booking_breakdown' => 'array',
             'payment_options' => 'array',
             'sent_at' => 'datetime',
@@ -207,11 +206,6 @@ class Invoice extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
-    }
-
-    public function giftVouchers(): HasMany
-    {
-        return $this->hasMany(GiftVoucher::class, 'source_invoice_id');
     }
 
     /**

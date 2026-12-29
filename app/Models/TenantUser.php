@@ -20,7 +20,7 @@ class TenantUser extends Authenticatable implements FilamentUser
     use BelongsToTenant, HasFactory, HasRoles, Notifiable;
 
     protected $fillable = [
-        'tenant_id', 'name', 'email', 'password', 'status', 'avatar',
+        'tenant_id', 'name', 'email', 'password', 'status',
         'designation', 'department', 'joining_date',
     ];
 
@@ -42,7 +42,8 @@ class TenantUser extends Authenticatable implements FilamentUser
     }
 
     /**
-     * On an agency subdomain, only that agency's own staff get in.
+     * On an agency subdomain, only that agency's own staff get in, and nobody does while the
+     * platform admin has the agency's dashboard switched off.
      */
     public function canAccessPanel(Panel $panel): bool
     {
@@ -51,7 +52,8 @@ class TenantUser extends Authenticatable implements FilamentUser
         return $this->status === 'active'
             && $panel->getId() === 'tenant'
             && ($agency === null || $agency->getKey() === $this->tenant_id)
-            && $this->tenant?->status !== 'suspended';
+            && $this->tenant?->status !== 'suspended'
+            && $this->tenant?->dashboard_enabled !== false;
     }
 
     protected function casts(): array

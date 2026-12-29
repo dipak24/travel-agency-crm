@@ -15,7 +15,7 @@ uses(RefreshDatabase::class);
 
 function auditTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 test('creating a booking logs an activity attributed to the acting tenant staff member', function () {

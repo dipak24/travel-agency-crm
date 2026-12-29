@@ -24,7 +24,7 @@ uses(RefreshDatabase::class);
  */
 function tdwTenant(string $name, string $slug): Tenant
 {
-    $tenant = Tenant::query()->create(['name' => $name, 'slug' => $slug, 'currency' => 'USD']);
+    $tenant = Tenant::factory()->create(['name' => $name, 'slug' => $slug, 'currency' => 'USD']);
     (new PermissionSeeder)->run();
 
     return $tenant;
@@ -194,7 +194,7 @@ test('booking status breakdown groups bookings by status in the fixed order', fu
 });
 
 test('the dashboard and reports pages require an authenticated tenant user', function () {
-    $agency = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $agency = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
 
     $this->get(portalUrl($agency, '/tenant'))->assertRedirect();
     $this->get(portalUrl($agency, '/tenant/reports'))->assertRedirect();

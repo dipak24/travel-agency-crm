@@ -4,6 +4,7 @@ namespace App\Filament\Concerns;
 
 use App\Models\Booking;
 use App\Models\BookingDocument;
+use App\Support\StoredFiles;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
@@ -58,6 +59,10 @@ trait ManagesBookingDocuments
                     : null;
 
                 if (filled($arguments['traveller'] ?? null) && $traveler === null) {
+                    foreach ((array) ($data['files'] ?? []) as $path) {
+                        StoredFiles::delete('local', $path);
+                    }
+
                     Notification::make()->title('That traveller is not part of this booking.')->danger()->send();
 
                     return;

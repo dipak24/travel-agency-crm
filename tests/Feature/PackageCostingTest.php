@@ -32,7 +32,7 @@ test('each costing unit is costed for one traveller over the trip days', functio
 ]);
 
 test('the price calculation tab totals only the included items and leaves the selling price to the admin', function () {
-    $tenant = Tenant::query()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']);
+    $tenant = Tenant::factory()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']);
     $this->seed();
     app(TenantContext::class)->set($tenant);
     $owner = TenantUser::factory()->create(['tenant_id' => $tenant->id]);

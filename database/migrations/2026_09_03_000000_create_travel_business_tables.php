@@ -235,26 +235,6 @@ return new class extends Migration
             $table->unique(['package_id', 'promo_code_id']);
         });
 
-        Schema::create('gift_vouchers', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('tenant_id')->constrained()->cascadeOnDelete();
-            $table->string('code');
-            $table->unsignedBigInteger('value')->default(0);
-            $table->string('currency', 3)->default('USD');
-            $table->foreignId('issued_to')->nullable()->constrained('customers')->nullOnDelete();
-            // Who the voucher was actually bought for — a free-text snapshot, not a `customers` FK,
-            // since a recipient often has no portal account of their own. `issued_to` above is a
-            // best-effort link to a matching Customer (by email), used only to gate redemption.
-            $table->string('recipient_first_name')->nullable();
-            $table->string('recipient_last_name')->nullable();
-            $table->string('recipient_email')->nullable();
-            $table->phone('recipient_mobile');
-            $table->string('status')->default('unredeemed');
-            $table->timestamp('expires_at')->nullable();
-            $table->timestamps();
-            $table->unique(['tenant_id', 'code']);
-        });
-
         Schema::create('booking_waitlist', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained()->cascadeOnDelete();
@@ -353,11 +333,26 @@ return new class extends Migration
             $table->index(['tenant_id', 'invoice_id']);
         });
 
-        // gift_vouchers is created earlier in this file, before `invoices`/`invoice_items` exist —
-        // these FKs have to be added here instead of inline in that Schema::create() block.
-        Schema::table('gift_vouchers', function (Blueprint $table): void {
-            $table->foreignId('source_invoice_id')->nullable()->after('issued_to')->constrained('invoices')->nullOnDelete();
-            $table->foreignId('source_invoice_item_id')->nullable()->after('source_invoice_id')->unique()->constrained('invoice_items')->nullOnDelete();
+        Schema::create('gift_vouchers', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->constrained()->cascadeOnDelete();
+            $table->string('code');
+            $table->unsignedBigInteger('value')->default(0);
+            $table->string('currency', 3)->default('USD');
+            $table->foreignId('issued_to')->nullable()->constrained('customers')->nullOnDelete();
+            $table->foreignId('source_invoice_id')->nullable()->constrained('invoices')->nullOnDelete();
+            $table->foreignId('source_invoice_item_id')->nullable()->unique()->constrained('invoice_items')->nullOnDelete();
+            // Who the voucher was actually bought for — a free-text snapshot, not a `customers` FK,
+            // since a recipient often has no portal account of their own. `issued_to` above is a
+            // best-effort link to a matching Customer (by email), used only to gate redemption.
+            $table->string('recipient_first_name')->nullable();
+            $table->string('recipient_last_name')->nullable();
+            $table->string('recipient_email')->nullable();
+            $table->phone('recipient_mobile');
+            $table->string('status')->default('unredeemed');
+            $table->timestamp('expires_at')->nullable();
+            $table->timestamps();
+            $table->unique(['tenant_id', 'code']);
         });
 
         Schema::create('payments', function (Blueprint $table): void {

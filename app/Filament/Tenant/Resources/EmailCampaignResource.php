@@ -25,6 +25,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use UnitEnum;
 
 /**
@@ -60,8 +61,10 @@ class EmailCampaignResource extends Resource
                     TextInput::make('name')->required()->maxLength(255),
                     Select::make('template_id')
                         ->label('Campaign template')
-                        ->options(fn (): array => EmailTemplate::query()
+                        ->options(fn (?EmailCampaign $record): array => EmailTemplate::query()
                             ->where('category', EmailTemplate::CATEGORY_MARKETING)
+                            // Without Campaign Templates, a campaign keeps the one it already has.
+                            ->when(! PlanFeatures::allowsCurrentTenant(PlanFeatures::CAMPAIGN_TEMPLATES), fn (Builder $query) => $query->whereKey($record?->template_id))
                             ->where('status', 'active')
                             ->orderBy('name')
                             ->pluck('name', 'id')
@@ -75,8 +78,8 @@ class EmailCampaignResource extends Resource
                         ->columnSpanFull(),
                     Select::make('audience_type')
                         ->label('Audience')
-                        ->options(CampaignSender::AUDIENCES[EmailCampaign::OWNER_TENANT])
-                        ->default('subscribers')
+                        ->options(fn (): array => static::audienceOptions())
+                        ->default(fn (): string => array_key_first(static::audienceOptions()))
                         ->live()
                         ->afterStateUpdated(fn (Set $set) => $set('audience_filter.selected_ids', []))
                         ->required(),
@@ -122,6 +125,16 @@ class EmailCampaignResource extends Resource
                 ->columns(2)
                 ->columnSpanFull(),
         ]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function audienceOptions(): array
+    {
+        $audiences = CampaignSender::AUDIENCES[EmailCampaign::OWNER_TENANT];
+
+        return PlanFeatures::allowsCurrentTenant(PlanFeatures::SUBSCRIBERS) ? $audiences : Arr::except($audiences, 'subscribers');
     }
 
     /**

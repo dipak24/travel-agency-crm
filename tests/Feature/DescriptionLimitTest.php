@@ -14,7 +14,7 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 test('a description accepts its character limit and rejects one more', function (string $page, int $limit) {
-    $tenant = Tenant::query()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']);
+    $tenant = Tenant::factory()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']);
     $this->seed();
     app(TenantContext::class)->set($tenant);
     $owner = TenantUser::factory()->create(['tenant_id' => $tenant->id]);

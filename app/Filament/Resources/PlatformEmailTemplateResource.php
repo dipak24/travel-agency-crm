@@ -6,6 +6,7 @@ use App\Filament\Concerns\ChecksPlatformPermission;
 use App\Filament\Forms\Components\ContentEditor;
 use App\Filament\Resources\PlatformEmailTemplateResource\Pages;
 use App\Models\PlatformEmailTemplate;
+use App\Support\EmailDesign;
 use App\Support\StatusColor;
 use App\Support\SystemEmailTypes;
 use BackedEnum;
@@ -157,13 +158,26 @@ class PlatformEmailTemplateResource extends Resource
         ];
     }
 
+    /**
+     * The merge tags a template may use: its system email's own, or the campaign ones for a
+     * campaign template (including one not saved yet).
+     *
+     * @return array<int, string>
+     */
+    public static function mergeTagsFor(?PlatformEmailTemplate $record): array
+    {
+        $definition = $record?->isSystem() ? (SystemEmailTypes::all()[$record->key] ?? null) : null;
+
+        // The platform's own details work in every template, as in the header and footer.
+        return array_values(array_unique([...($definition['merge_tags'] ?? self::CAMPAIGN_MERGE_TAGS), ...EmailDesign::PLATFORM_TAGS]));
+    }
+
     private static function mergeTagHelp(?PlatformEmailTemplate $record): HtmlString
     {
         $definition = $record?->isSystem() ? (SystemEmailTypes::all()[$record->key] ?? null) : null;
-        $tags = $definition['merge_tags'] ?? self::CAMPAIGN_MERGE_TAGS;
         $description = $definition ? e($definition['description']).'<br>' : '';
 
-        $list = collect($tags)->map(fn (string $tag): string => '<code>{{ '.e($tag).' }}</code>')->implode(' ');
+        $list = collect(static::mergeTagsFor($record))->map(fn (string $tag): string => '<code>{{ '.e($tag).' }}</code>')->implode(' ');
 
         return new HtmlString("{$description}Type these anywhere in the subject or body: {$list}");
     }

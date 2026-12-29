@@ -46,7 +46,7 @@ test('falls back to the app default mailer when neither tenant nor platform sett
 });
 
 test('uses the tenant\'s own SMTP settings when the tenant has enabled them', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
 
     TenantMailSetting::query()->create([
@@ -72,7 +72,7 @@ test('uses the tenant\'s own SMTP settings when the tenant has enabled them', fu
 });
 
 test('falls back to the platform settings when the tenant has not enabled its own', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
 
     PlatformMailSetting::query()->create([
@@ -93,7 +93,7 @@ test('falls back to the platform settings when the tenant has not enabled its ow
 });
 
 test('a tenant\'s own settings take priority over the platform settings', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
 
     TenantMailSetting::query()->create([
@@ -118,7 +118,7 @@ test('a tenant\'s own settings take priority over the platform settings', functi
 });
 
 test('a disabled tenant setting is ignored in favour of the platform fallback', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
 
     TenantMailSetting::query()->create([
@@ -143,7 +143,7 @@ test('a disabled tenant setting is ignored in favour of the platform fallback', 
 });
 
 test('two tenants sending in the same process each get their own mailer with no leakage', function () {
-    $tenantA = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenantA = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenantA);
     TenantMailSetting::query()->create([
         'tenant_id' => $tenantA->id,
@@ -153,7 +153,7 @@ test('two tenants sending in the same process each get their own mailer with no 
         'credentials' => ['host' => 'smtp.a.example', 'port' => 2525, 'username' => 'a', 'password' => 'a', 'encryption' => 'tls'],
     ]);
 
-    $tenantB = Tenant::query()->create(['name' => 'Southbound Travel', 'slug' => 'southbound-travel']);
+    $tenantB = Tenant::factory()->create(['name' => 'Southbound Travel', 'slug' => 'southbound-travel']);
     app(TenantContext::class)->set($tenantB);
     TenantMailSetting::query()->create([
         'tenant_id' => $tenantB->id,
@@ -176,7 +176,7 @@ test('two tenants sending in the same process each get their own mailer with no 
 });
 
 test('a failed send is caught, logged, and returns false, and the original mail config is still restored', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     TenantMailSetting::query()->create([
         'tenant_id' => $tenant->id,

@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CompanyInvoice;
 use App\Models\Invoice;
-use App\Models\TenantInvoice;
 use App\Services\InvoicePdf;
 use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
@@ -35,9 +35,9 @@ class InvoicePdfController extends Controller
 
     public function admin(int $invoice): Response
     {
-        $record = TenantInvoice::query()->withoutGlobalScopes()->findOrFail($invoice);
+        $record = CompanyInvoice::query()->findOrFail($invoice);
         Gate::forUser(auth('super_admin')->user())->authorize('view', $record);
 
-        return $this->invoicePdf->forTenantInvoice($record)->stream("{$record->invoice_no}.pdf");
+        return $this->invoicePdf->forCompanyInvoice($record)->stream("{$record->invoice_no}.pdf");
     }
 }

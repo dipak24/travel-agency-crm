@@ -18,7 +18,7 @@ uses(RefreshDatabase::class);
 
 function publicPayTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 function publicPayInvoice(Customer $customer, array $overrides = []): Invoice
@@ -172,7 +172,7 @@ test('the public return page reflects success, pending, and failure without need
 
 test('the public pay page shows the trip, the invoice lines, what was already paid and who is being paid', function () {
     $tenant = publicPayTenant('Northwind Travel', 'northwind-travel');
-    $tenant->update(['address' => 'Thamel, Kathmandu', 'phone_dial_code' => '+977', 'phone_number' => '14000000', 'billing_email' => 'accounts@northwind.test']);
+    $tenant->update(['address' => 'Thamel, Kathmandu', 'phone_dial_code' => '+977', 'phone_number' => '14000000', 'contact_email' => 'accounts@northwind.test']);
     app(TenantContext::class)->set($tenant);
     $customer = Customer::factory()->create(['full_name' => 'Asha Gurung']);
     $booking = Booking::query()->create([

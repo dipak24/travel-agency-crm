@@ -14,7 +14,7 @@ uses(RefreshDatabase::class);
 
 function groupAgencyTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 test('an individual customer can add travellers too', function () {

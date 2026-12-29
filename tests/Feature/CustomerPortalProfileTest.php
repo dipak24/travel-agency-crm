@@ -18,7 +18,7 @@ function profileTenant(string $name, string $slug): Tenant
 {
     Country::query()->where('phone_code', '+977')->exists() || Country::factory()->create(['phone_code' => '+977']);
 
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 test('a customer can view and reach the portal profile page', function () {

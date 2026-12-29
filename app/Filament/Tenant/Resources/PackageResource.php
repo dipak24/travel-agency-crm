@@ -17,6 +17,7 @@ use App\Models\Package;
 use App\Services\PackageCosting;
 use App\Support\DisplayCurrency;
 use App\Support\Money;
+use App\Support\PlanFeatures;
 use App\Support\PublicBookingLinks;
 use App\Support\StatusColor;
 use BackedEnum;
@@ -73,6 +74,7 @@ class PackageResource extends Resource
                             ->icon('heroicon-o-calculator')
                             ->schema([static::priceCalculationSection()]),
                         FormTabs::tab('services', 'Add-on services')
+                            ->visible(fn (): bool => PlanFeatures::allowsCurrentTenant(PlanFeatures::SERVICES))
                             ->icon('heroicon-o-sparkles')
                             ->badge(fn (Get $get): ?int => static::tickedCount($get(PackageFormState::SERVICES)))
                             ->schema([static::servicesList()]),

@@ -9,7 +9,7 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Tells a staff member that a customer's special date is coming up — see
+ * Tells the agency that a customer's special date is coming up — see
  * App\Services\SpecialDateReminders.
  */
 class SpecialDateReminder extends Notification

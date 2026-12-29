@@ -27,7 +27,7 @@ function giftVoucherTenant(string $name, string $slug): Tenant
     Country::query()->where('phone_code', '+1')->exists() || Country::factory()->create(['phone_code' => '+1']);
     Country::query()->where('phone_code', '+977')->exists() || Country::factory()->create(['phone_code' => '+977']);
 
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug, 'currency' => 'USD']);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug, 'currency' => 'USD']);
 }
 
 function enableGiftVoucherPaypalFor(Tenant $tenant): void

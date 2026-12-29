@@ -21,7 +21,7 @@ uses(RefreshDatabase::class);
 
 function docsAddonsTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 test('a customer can see the upload/request actions and their existing documents read-only', function () {

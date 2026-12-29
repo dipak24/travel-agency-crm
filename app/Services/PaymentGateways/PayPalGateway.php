@@ -6,6 +6,7 @@ use App\Contracts\PaymentGateway;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Tenant;
+use App\Services\AgencyAlert;
 use App\Services\PaymentGateways\Concerns\ResolvesTenantCredentials;
 use App\Support\PaymentReturnResult;
 use App\Support\PlanFeatures;
@@ -256,7 +257,7 @@ class PayPalGateway implements PaymentGateway
      */
     private function recordPayment(Invoice $invoice, string $captureId, int $charged, string $currency, int $bankCharge): Payment
     {
-        return Payment::withoutGlobalScopes()->firstOrCreate(
+        $payment = Payment::withoutGlobalScopes()->firstOrCreate(
             ['tenant_id' => $invoice->tenant_id, 'transaction_ref' => $captureId],
             [
                 'invoice_id' => $invoice->id,
@@ -269,6 +270,12 @@ class PayPalGateway implements PaymentGateway
                 'paid_at' => now(),
             ],
         );
+
+        if ($payment->wasRecentlyCreated) {
+            app(AgencyAlert::class)->payment($payment);
+        }
+
+        return $payment;
     }
 
     /**

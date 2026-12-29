@@ -3,12 +3,18 @@
 namespace App\Filament\Tenant\Widgets;
 
 use App\Models\TenantUser;
+use App\Support\PlanFeatures;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
 
 class StaffPerformance extends BaseWidget
 {
+    public static function canView(): bool
+    {
+        return PlanFeatures::allowsCurrentTenant(PlanFeatures::STAFF) && parent::canView();
+    }
+
     protected static bool $isLazy = false;
 
     protected static ?int $sort = 4;

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Invoice;
 use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
+use App\Support\PlanFeatures;
 use App\Support\TenantContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Storage;
@@ -18,6 +19,8 @@ class PaymentDetailsController extends Controller
 {
     public function __invoke(Tenant $tenant, ?int $invoice = null): View
     {
+        abort_unless(PlanFeatures::allows($tenant, PlanFeatures::MANUAL_PAYMENTS), 404);
+
         return app(TenantContext::class)->wrap($tenant, function () use ($tenant, $invoice): View {
             $invoiceModel = $invoice === null ? null : Invoice::query()
                 ->whereNotIn('status', ['draft', 'cancelled'])

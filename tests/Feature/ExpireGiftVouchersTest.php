@@ -9,7 +9,7 @@ uses(RefreshDatabase::class);
 
 function egvTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug, 'currency' => 'USD']);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug, 'currency' => 'USD']);
 }
 
 test('the expire command marks past-due unredeemed and partially-redeemed vouchers as expired', function () {

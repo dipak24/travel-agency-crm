@@ -18,7 +18,7 @@ class SuperAdmin extends Authenticatable implements FilamentUser, PlatformAudite
     /** @use HasFactory<SuperAdminFactory> */
     use HasFactory, HasPhoneNumbers, HasRoles, LogsPlatformActivity, Notifiable;
 
-    protected $fillable = ['name', 'email', 'mobile_dial_code', 'mobile_number', 'password', 'status', 'avatar'];
+    protected $fillable = ['name', 'email', 'mobile_dial_code', 'mobile_number', 'password', 'status'];
 
     protected $hidden = ['password', 'remember_token'];
 
@@ -34,6 +34,6 @@ class SuperAdmin extends Authenticatable implements FilamentUser, PlatformAudite
 
     protected function casts(): array
     {
-        return ['email_verified_at' => 'datetime', 'password' => 'hashed', 'mobile_is_verified' => 'boolean'];
+        return ['email_verified_at' => 'datetime', 'password' => 'hashed'];
     }
 }

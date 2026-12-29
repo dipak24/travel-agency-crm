@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Resolves the tenant for an unauthenticated public API request — from the subdomain under
  * `config('app.public_domain')` first, falling back to a `?tenant=slug` query parameter. Suspended
- * and soft-deleted tenants, and tenants whose plan switches off the public API, are treated as not
+ * and soft-deleted tenants, tenants whose public site is off, and tenants whose plan switches off the public API, are treated as not
  * found, so a suspended agency's catalog disappears from the public API the moment it's suspended.
  */
 class ResolvePublicTenant
@@ -23,11 +23,7 @@ class ResolvePublicTenant
 
     public function handle(Request $request, Closure $next): Response
     {
-        $slug = $this->subdomainSlug($request) ?? $request->query('tenant');
-
-        $tenant = is_string($slug) && $slug !== ''
-            ? Tenant::query()->where('slug', $slug)->where('status', '!=', 'suspended')->first()
-            : $this->customDomainTenant($request);
+        $tenant = $this->tenantFor($request);
 
         // A plan without the public API behaves exactly like an unknown agency.
         if ($tenant === null || ! PlanFeatures::allows($tenant, PlanFeatures::PUBLIC_API)) {
@@ -37,6 +33,18 @@ class ResolvePublicTenant
         $this->tenantContext->set($tenant);
 
         return $next($request);
+    }
+
+    /**
+     * The active tenant a public API request is addressed to, or null when there is none.
+     */
+    public function tenantFor(Request $request): ?Tenant
+    {
+        $slug = $this->subdomainSlug($request) ?? $request->query('tenant');
+
+        return is_string($slug) && $slug !== ''
+            ? Tenant::query()->where('slug', $slug)->where('status', '!=', 'suspended')->where('public_site_enabled', true)->first()
+            : $this->customDomainTenant($request);
     }
 
     /**
@@ -62,7 +70,7 @@ class ResolvePublicTenant
 
         return $page === null
             ? null
-            : Tenant::query()->whereKey($page->tenant_id)->where('status', '!=', 'suspended')->first();
+            : Tenant::query()->whereKey($page->tenant_id)->where('status', '!=', 'suspended')->where('public_site_enabled', true)->first();
     }
 
     private function subdomainSlug(Request $request): ?string

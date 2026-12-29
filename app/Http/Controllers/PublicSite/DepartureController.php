@@ -71,7 +71,7 @@ class DepartureController extends Controller
     private function findDeparture(int $departureId): FixedDeparture
     {
         return $this->publicInquiry->publicDepartures()
-            ->with(['package.includeExcludeItems.includeExclude', 'package.services' => fn ($query) => $query->where('is_active', true)])
+            ->with(['package.includeExcludeItems.includeExclude', 'package.services' => fn ($query) => $query->offered()])
             ->findOrFail($departureId);
     }
 

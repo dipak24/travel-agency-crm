@@ -22,7 +22,7 @@ uses(RefreshDatabase::class);
 
 function portalTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 function extractResetCredentials(string $url): array

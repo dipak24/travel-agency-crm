@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Booking;
 use App\Models\Scopes\TenantScope;
 use App\Models\TenantReviewChannel;
+use App\Support\PlanFeatures;
 use App\Support\TenantContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Storage;
@@ -20,6 +21,7 @@ class ReviewLinksController extends Controller
     {
         $bookingModel = Booking::query()->withoutGlobalScope(TenantScope::class)->where('review_token', $token)->firstOrFail();
         $tenant = $bookingModel->tenant;
+        abort_unless(PlanFeatures::allows($tenant, PlanFeatures::REVIEWS), 404);
 
         if ($bookingModel->review_link_opened_at === null) {
             $bookingModel->forceFill(['review_link_opened_at' => now()])->saveQuietly();

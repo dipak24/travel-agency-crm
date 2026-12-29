@@ -19,7 +19,7 @@ class HblUatPaymentGatewaySeeder extends Seeder
     {
         $credentials = (array) config('services.hbl_uat');
 
-        if (app()->isProduction() || collect($credentials)->contains(fn (mixed $value): bool => blank($value))) {
+        if (app()->isProduction() || collect($credentials)->contains(fn(mixed $value): bool => blank($value))) {
             $this->command?->warn('HBL UAT gateway not seeded: fill in every HBL_UAT_* value in .env first.');
 
             return;
@@ -31,7 +31,7 @@ class HblUatPaymentGatewaySeeder extends Seeder
             return;
         }
 
-        app(TenantContext::class)->wrap($tenant, fn (): TenantPaymentGateway => TenantPaymentGateway::query()->updateOrCreate(
+        app(TenantContext::class)->wrap($tenant, fn(): TenantPaymentGateway => TenantPaymentGateway::query()->updateOrCreate(
             ['tenant_id' => $tenant->id, 'gateway' => 'hbl'],
             ['enabled' => true, 'credentials' => ['mode' => 'uat', ...$credentials]],
         ));

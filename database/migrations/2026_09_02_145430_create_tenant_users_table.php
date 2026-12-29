@@ -19,7 +19,6 @@ return new class extends Migration
             $table->timestamp('email_verified_at')->nullable();
             $table->string('password')->nullable();
             $table->string('status')->default('active');
-            $table->string('avatar')->nullable();
             $table->string('designation')->nullable();
             $table->string('department')->nullable();
             $table->date('joining_date')->nullable();

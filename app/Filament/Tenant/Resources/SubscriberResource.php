@@ -3,12 +3,14 @@
 namespace App\Filament\Tenant\Resources;
 
 use App\Enums\SubscriberStatus;
+use App\Filament\Concerns\RequiresPlanFeature;
 use App\Filament\Forms\Components\CountrySelect;
 use App\Filament\Forms\Components\PhoneInput;
 use App\Filament\Tenant\Resources\SubscriberResource\Pages;
 use App\Models\Activity;
 use App\Models\Subscriber;
 use App\Services\Subscriptions;
+use App\Support\PlanFeatures;
 use App\Support\TenantContext;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -34,6 +36,8 @@ use UnitEnum;
 
 class SubscriberResource extends Resource
 {
+    use RequiresPlanFeature;
+
     protected static ?string $model = Subscriber::class;
 
     protected static BackedEnum|string|null $navigationIcon = 'heroicon-o-user-plus';
@@ -177,5 +181,10 @@ class SubscriberResource extends Resource
             'create' => Pages\CreateSubscriber::route('/create'),
             'edit' => Pages\EditSubscriber::route('/{record}/edit'),
         ];
+    }
+
+    protected static function planFeature(): string
+    {
+        return PlanFeatures::SUBSCRIBERS;
     }
 }

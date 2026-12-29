@@ -3,6 +3,7 @@
 namespace App\Http\Resources\V1;
 
 use App\Models\FixedDeparture;
+use App\Support\PlanFeatures;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -33,7 +34,7 @@ class FixedDepartureResource extends JsonResource
             ],
             'seats_remaining' => $seatsRemaining,
             'is_full' => $seatsRemaining === 0,
-            'waitlist_available' => $seatsRemaining === 0,
+            'waitlist_available' => $seatsRemaining === 0 && PlanFeatures::allows(app(TenantContext::class)->get(), PlanFeatures::WAITLISTS),
         ];
     }
 }

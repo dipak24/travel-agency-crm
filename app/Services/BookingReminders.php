@@ -12,6 +12,7 @@ use App\Notifications\BookingReminder;
 use App\Services\Mail\TenantMailer;
 use App\Support\AgencySubdomain;
 use App\Support\Money;
+use App\Support\PlanFeatures;
 use App\Support\TenantContext;
 use App\Support\TransactionalEmailTypes;
 use Carbon\CarbonInterface;
@@ -102,6 +103,10 @@ class BookingReminders
 
     private function sendDueForTenant(Tenant $tenant, CarbonInterface $today): int
     {
+        if (! PlanFeatures::allows($tenant, PlanFeatures::BOOKING_REMINDERS)) {
+            return 0;
+        }
+
         $settings = collect($this->settingsFor($tenant))
             ->filter(fn (array $setting): bool => $setting['enabled'] && $setting['days_before'] !== []);
 

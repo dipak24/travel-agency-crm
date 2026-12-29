@@ -13,6 +13,7 @@ class CreateActivityLogTable extends Migration
             $table->string('log_name')->nullable();
             $table->text('description');
             $table->nullableMorphs('subject', 'subject');
+            $table->string('event')->nullable();
             $table->nullableMorphs('causer', 'causer');
             // Which tenant the logged change belongs to — filled by App\Models\Activity so the
             // admin Audit Log can filter by tenant. Null for platform-level activity.

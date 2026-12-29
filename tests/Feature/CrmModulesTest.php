@@ -36,7 +36,7 @@ uses(RefreshDatabase::class);
 
 function crmTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 test('customers and leads are isolated between tenants', function () {

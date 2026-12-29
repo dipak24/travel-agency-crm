@@ -8,7 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    app(TenantContext::class)->set(Tenant::query()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']));
+    app(TenantContext::class)->set(Tenant::factory()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']));
 });
 
 function codedPackage(string $name): Package
@@ -32,7 +32,7 @@ test('numbers run per agency, are not reused after a delete and survive a rename
     expect($first->refresh()->package_code)->toBe('EBC-1')
         ->and(codedPackage('Everest Base Camp')->package_code)->toBe('EBC-3');
 
-    $other = Tenant::query()->create(['name' => 'Other Agency', 'slug' => 'other-agency']);
+    $other = Tenant::factory()->create(['name' => 'Other Agency', 'slug' => 'other-agency']);
 
     expect(app(TenantContext::class)->wrap($other, fn (): string => codedPackage('Everest Base Camp')->package_code))->toBe('EBC-1');
 });

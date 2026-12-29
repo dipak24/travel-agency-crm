@@ -5,7 +5,9 @@ use App\Models\Tenant;
 use App\Models\TenantMailSetting;
 use App\Models\TenantUser;
 use App\Notifications\TestMailSettingNotification;
+use App\Support\EmailDesign;
 use App\Support\TenantContext;
+use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -16,7 +18,7 @@ uses(RefreshDatabase::class);
 
 function tmsTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 function tmsOwner(Tenant $tenant): TenantUser
@@ -163,4 +165,73 @@ test('sending a test email notifies the logged-in tenant user once settings are 
         ->call('sendTestEmail');
 
     Notification::assertSentTo($owner, TestMailSettingNotification::class);
+});
+
+test('an email header and footer are saved without enabling SMTP, and an empty editor is stored as not set', function () {
+    $tenant = tmsTenant('Northwind Travel', 'northwind-travel');
+    app(TenantContext::class)->set($tenant);
+    $owner = tmsOwner($tenant);
+
+    Filament::setCurrentPanel('tenant');
+
+    Livewire::actingAs($owner, 'tenant')->test(MailSettings::class)
+        ->set('data.email_header', '<p>Northwind Travel, Thamel</p>')
+        ->set('data.email_footer', '<p></p>')
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $settings = TenantMailSetting::query()->where('tenant_id', $tenant->id)->firstOrFail();
+
+    expect($settings->enabled)->toBeFalse()
+        ->and($settings->email_header)->toBe('<p>Northwind Travel, Thamel</p>')
+        ->and($settings->email_footer)->toBeNull();
+});
+
+test('a header design and social links are saved, keeping only the networks that were filled in', function () {
+    $tenant = tmsTenant('Northwind Travel', 'northwind-travel');
+    app(TenantContext::class)->set($tenant);
+    $owner = tmsOwner($tenant);
+
+    Filament::setCurrentPanel('tenant');
+
+    Livewire::actingAs($owner, 'tenant')->test(MailSettings::class)
+        ->set('data.header_style', EmailDesign::HEADER_BANNER)
+        ->set('data.social_links.facebook', 'https://www.facebook.com/northwind')
+        ->set('data.social_links.youtube', 'https://www.youtube.com/@northwind')
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect(TenantMailSetting::query()->where('tenant_id', $tenant->id)->firstOrFail()->only(['header_style', 'social_links']))->toBe([
+        'header_style' => EmailDesign::HEADER_BANNER,
+        'social_links' => ['facebook' => 'https://www.facebook.com/northwind', 'youtube' => 'https://www.youtube.com/@northwind'],
+    ]);
+});
+
+test('a social link that is not a web address is rejected', function () {
+    $tenant = tmsTenant('Northwind Travel', 'northwind-travel');
+    app(TenantContext::class)->set($tenant);
+    $owner = tmsOwner($tenant);
+
+    Filament::setCurrentPanel('tenant');
+
+    Livewire::actingAs($owner, 'tenant')->test(MailSettings::class)
+        ->set('data.social_links.instagram', 'javascript:alert(1)')
+        ->call('save')
+        ->assertHasFormErrors(['social_links.instagram']);
+
+    expect(TenantMailSetting::query()->where('tenant_id', $tenant->id)->exists())->toBeFalse();
+});
+
+test('insert sample wording fills the header and footer text without saving', function () {
+    $tenant = tmsTenant('Northwind Travel', 'northwind-travel');
+    app(TenantContext::class)->set($tenant);
+    $owner = tmsOwner($tenant);
+
+    Filament::setCurrentPanel('tenant');
+
+    $page = Livewire::actingAs($owner, 'tenant')->test(MailSettings::class)
+        ->callAction(TestAction::make('insertSample')->schemaComponent('email-design'));
+
+    expect($page->instance()->form->getState()['email_footer'])->toContain('{{ tenant_name }}')
+        ->and(TenantMailSetting::query()->where('tenant_id', $tenant->id)->exists())->toBeFalse();
 });

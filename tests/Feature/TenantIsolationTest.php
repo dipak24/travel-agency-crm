@@ -13,8 +13,8 @@ use Illuminate\Pipeline\Pipeline;
 uses(RefreshDatabase::class);
 
 test('tenant-owned queries cannot cross tenant boundaries', function () {
-    $firstTenant = Tenant::query()->create(['name' => 'First Agency', 'slug' => 'first-agency']);
-    $secondTenant = Tenant::query()->create(['name' => 'Second Agency', 'slug' => 'second-agency']);
+    $firstTenant = Tenant::factory()->create(['name' => 'First Agency', 'slug' => 'first-agency']);
+    $secondTenant = Tenant::factory()->create(['name' => 'Second Agency', 'slug' => 'second-agency']);
 
     app(TenantContext::class)->set($firstTenant);
     TenantUser::query()->create([
@@ -38,7 +38,7 @@ test('tenant-owned records cannot be created without a tenant context', function
 });
 
 test('ResolveTenant keeps the tenant context set when replayed through an isolated pipeline, as Livewire does for its persistent middleware', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel']);
     app(TenantContext::class)->set($tenant);
     $customer = Customer::factory()->create();
     app(TenantContext::class)->clear();

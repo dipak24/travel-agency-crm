@@ -22,7 +22,7 @@ uses(RefreshDatabase::class);
  */
 function currencyInvoice(): array
 {
-    $tenant = Tenant::query()->create(['name' => 'Northwind', 'slug' => 'northwind', 'currency' => 'AUD']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind', 'slug' => 'northwind', 'currency' => 'AUD']);
     app(TenantContext::class)->set($tenant);
 
     $owner = TenantUser::factory()->create(['tenant_id' => $tenant->id]);

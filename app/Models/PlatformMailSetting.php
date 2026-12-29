@@ -21,6 +21,10 @@ class PlatformMailSetting extends Model implements PlatformAudited
         'from_name',
         'from_address',
         'credentials',
+        'header_style',
+        'email_header',
+        'email_footer',
+        'social_links',
     ];
 
     protected function casts(): array
@@ -28,6 +32,7 @@ class PlatformMailSetting extends Model implements PlatformAudited
         return [
             'enabled' => 'boolean',
             'credentials' => 'encrypted:array',
+            'social_links' => 'array',
         ];
     }
 }

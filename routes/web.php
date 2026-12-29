@@ -17,11 +17,14 @@ use App\Http\Controllers\UnsubscribeController;
 use App\Http\Middleware\EnsurePlatformAvailable;
 use App\Http\Middleware\ResolveAgencySubdomain;
 use App\Http\Middleware\ResolveTenant;
+use App\Support\AgencySubdomain;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+// The platform's own domain is the Super Admin's; an agency subdomain opens its customer portal.
+Route::get('/', fn (Request $request) => redirect(
+    AgencySubdomain::slugFromHost($request->getHost()) === null ? '/admin' : '/portal'
+));
 
 Route::middleware([EnsurePlatformAvailable::class, ResolveAgencySubdomain::class, 'auth:customer', ResolveTenant::class])
     ->prefix('portal/pay')

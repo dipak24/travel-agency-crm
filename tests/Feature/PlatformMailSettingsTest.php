@@ -4,6 +4,7 @@ use App\Filament\Pages\MailSettings;
 use App\Models\PlatformMailSetting;
 use App\Models\SuperAdmin;
 use App\Notifications\TestMailSettingNotification;
+use App\Support\EmailDesign;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -115,4 +116,38 @@ test('sending a test email notifies the logged-in super admin once platform sett
         ->call('sendTestEmail');
 
     Notification::assertSentTo($admin, TestMailSettingNotification::class);
+});
+
+test('a super admin can save the platform email header and footer without enabling SMTP', function () {
+    $this->seed();
+
+    $admin = SuperAdmin::query()->where('email', 'admin@example.com')->firstOrFail();
+
+    Filament::setCurrentPanel('admin');
+
+    Livewire::actingAs($admin, 'super_admin')->test(MailSettings::class)
+        ->set('data.email_header', '<p>Platform HQ</p>')
+        ->set('data.email_footer', '<p>Platform support desk</p>')
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect(PlatformMailSetting::query()->firstOrFail()->only(['enabled', 'email_header', 'email_footer']))
+        ->toBe(['enabled' => false, 'email_header' => '<p>Platform HQ</p>', 'email_footer' => '<p>Platform support desk</p>']);
+});
+
+test('a super admin can choose the platform header design and social links', function () {
+    $this->seed();
+
+    $admin = SuperAdmin::query()->where('email', 'admin@example.com')->firstOrFail();
+
+    Filament::setCurrentPanel('admin');
+
+    Livewire::actingAs($admin, 'super_admin')->test(MailSettings::class)
+        ->set('data.header_style', EmailDesign::HEADER_LOGO)
+        ->set('data.social_links.linkedin', 'https://www.linkedin.com/company/platform')
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect(PlatformMailSetting::query()->firstOrFail()->only(['header_style', 'social_links']))
+        ->toBe(['header_style' => EmailDesign::HEADER_LOGO, 'social_links' => ['linkedin' => 'https://www.linkedin.com/company/platform']]);
 });

@@ -6,6 +6,7 @@ use App\Models\BookingWaitlist;
 use App\Models\TenantUser;
 use App\Notifications\WaitlistSeatAvailable;
 use App\Services\Mail\TenantMailer;
+use App\Support\PlanFeatures;
 use Illuminate\Support\Facades\Notification;
 use LogicException;
 
@@ -23,6 +24,8 @@ class WaitlistNotifier
      */
     public function notify(BookingWaitlist $entry, TenantUser $staff): bool
     {
+        abort_unless(PlanFeatures::allowsTenantId($entry->tenant_id, PlanFeatures::WAITLISTS), 403, PlanFeatures::message(PlanFeatures::WAITLISTS));
+
         if ($entry->status !== 'waiting') {
             throw new LogicException('Only a waiting waitlist entry can be notified.');
         }

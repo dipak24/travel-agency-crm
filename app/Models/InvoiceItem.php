@@ -6,7 +6,6 @@ use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\HasPhoneNumbers;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -33,7 +32,6 @@ class InvoiceItem extends Model
     {
         return [
             'qty' => 'integer',
-            'recipient_mobile_is_verified' => 'boolean',
             'unit_price' => 'integer',
             'total' => 'integer',
         ];
@@ -52,11 +50,6 @@ class InvoiceItem extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);
-    }
-
-    public function giftVoucher(): HasOne
-    {
-        return $this->hasOne(GiftVoucher::class, 'source_invoice_item_id');
     }
 
     public function recipientName(): ?string

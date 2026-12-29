@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Contracts\PlatformAudited;
-use App\Contracts\PlatformBillingRecord;
 use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
@@ -61,16 +60,14 @@ class Activity extends SpatieActivity
     }
 
     /**
-     * Platform billing is always platform activity, even though it carries a tenant_id. Other
-     * platform records are too, unless a tenant's own staff member made the change.
+     * Platform records are platform activity, unless a tenant's own staff member made the change.
      */
     private static function belongsToPlatform(Activity $activity): bool
     {
         $subject = $activity->relationLoaded('subject') ? $activity->getRelation('subject') : null;
         $causer = $activity->relationLoaded('causer') ? $activity->getRelation('causer') : null;
 
-        return $subject instanceof PlatformBillingRecord
-            || ($subject instanceof PlatformAudited && ! $causer instanceof TenantUser);
+        return $subject instanceof PlatformAudited && ! $causer instanceof TenantUser;
     }
 
     /**

@@ -28,7 +28,7 @@ uses(RefreshDatabase::class);
  */
 function micTenant(string $name, string $slug): Tenant
 {
-    $tenant = Tenant::query()->create(['name' => $name, 'slug' => $slug, 'currency' => 'USD']);
+    $tenant = Tenant::factory()->create(['name' => $name, 'slug' => $slug, 'currency' => 'USD']);
     (new PermissionSeeder)->run();
 
     return $tenant;

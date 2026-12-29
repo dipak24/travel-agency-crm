@@ -85,11 +85,6 @@ class Package extends Model
         return $this->belongsToMany(Service::class)->withPivot(['price', 'is_featured']);
     }
 
-    public function promoCodes(): BelongsToMany
-    {
-        return $this->belongsToMany(PromoCode::class);
-    }
-
     /**
      * Only published packages appear on the agency's public website and booking pages.
      */

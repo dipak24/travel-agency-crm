@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use App\Models\Concerns\DeletesReplacedFiles;
 use App\Notifications\BookingDocumentReviewed;
 use App\Services\Mail\TenantMailer;
+use App\Support\StoredFiles;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Collection;
@@ -14,7 +16,7 @@ use Spatie\Activitylog\Support\LogOptions;
 
 class BookingDocument extends Model
 {
-    use BelongsToTenant, LogsActivity;
+    use BelongsToTenant, DeletesReplacedFiles, LogsActivity;
 
     /**
      * Document types, shared by the tenant booking form and the customer portal so both upload
@@ -109,7 +111,13 @@ class BookingDocument extends Model
             $filePaths = array_values(array_filter((array) $filePaths));
 
             if ($docType === 'other' && $traveler === null) {
-                $filePaths = array_slice($filePaths, 0, self::otherFilesRemaining($booking));
+                $remaining = self::otherFilesRemaining($booking);
+
+                foreach (array_slice($filePaths, $remaining) as $overLimit) {
+                    StoredFiles::delete('local', $overLimit);
+                }
+
+                $filePaths = array_slice($filePaths, 0, $remaining);
             }
 
             foreach ($filePaths as $filePath) {
@@ -125,6 +133,11 @@ class BookingDocument extends Model
         }
 
         return $added;
+    }
+
+    public static function fileColumns(): array
+    {
+        return ['file_path' => 'local'];
     }
 
     protected static function booted(): void

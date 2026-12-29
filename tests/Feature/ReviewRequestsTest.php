@@ -26,7 +26,7 @@ beforeEach(fn () => Notification::fake());
 
 function reviewTenant(array $settings = ['enabled' => true, 'delay_hours' => 24], string $slug = 'northwind-travel'): Tenant
 {
-    $tenant = Tenant::query()->create(['name' => str($slug)->headline()->toString(), 'slug' => $slug, 'review_settings' => $settings]);
+    $tenant = Tenant::factory()->create(['name' => str($slug)->headline()->toString(), 'slug' => $slug, 'review_settings' => $settings]);
     app(TenantContext::class)->set($tenant);
 
     return $tenant;

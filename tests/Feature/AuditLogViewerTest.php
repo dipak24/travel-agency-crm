@@ -5,6 +5,7 @@ use App\Filament\Resources\ActivityLogResource\Pages\ViewActivityLog;
 use App\Filament\Tenant\Resources\ActivityLogResource\Pages\ListActivityLogs as ListTenantActivityLogs;
 use App\Models\Activity;
 use App\Models\Booking;
+use App\Models\Company;
 use App\Models\Customer;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
@@ -25,7 +26,7 @@ uses(RefreshDatabase::class);
  */
 function auditLogBooking(string $slug, string $tripName): array
 {
-    $tenant = Tenant::query()->create(['name' => ucfirst($slug).' Travel', 'slug' => $slug]);
+    $tenant = Tenant::factory()->create(['name' => ucfirst($slug).' Travel', 'slug' => $slug]);
 
     return app(TenantContext::class)->wrap($tenant, function () use ($tenant, $tripName): array {
         $staff = TenantUser::factory()->create(['tenant_id' => $tenant->id, 'name' => ucfirst($tenant->slug).' Staff']);
@@ -251,6 +252,6 @@ test('pruning deletes entries older than three months but keeps each record late
 
     $this->artisan('model:prune', ['--model' => [Activity::class]])->assertSuccessful();
 
-    expect(Activity::query()->whereNot('subject_type', Tenant::class)->orWhereNull('subject_type')->pluck('id')->sort()->values()->all())
+    expect(Activity::query()->whereNotIn('subject_type', [Tenant::class, Company::class])->orWhereNull('subject_type')->pluck('id')->sort()->values()->all())
         ->toBe(collect([$latest->id, $recent->id])->sort()->values()->all());
 });

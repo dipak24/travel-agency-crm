@@ -8,6 +8,7 @@ use App\Filament\Tenant\Resources\BookingResource;
 use App\Filament\Tenant\Resources\BookingResource\BookingFormState;
 use App\Models\Service;
 use App\Support\Money;
+use App\Support\PlanFeatures;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Select;
@@ -71,7 +72,10 @@ class AddonsTab
                     ->schema([
                         Select::make('service_id')
                             ->hiddenLabel()
-                            ->options(fn (Get $get): array => BookingResource::serviceOptions($get('../../package_id')))
+                            ->options(fn (Get $get): array => PlanFeatures::allowsCurrentTenant(PlanFeatures::SERVICES)
+                                ? BookingResource::serviceOptions($get('../../package_id'))
+                                // Without Services, an existing line keeps its service but none can be picked.
+                                : Service::query()->whereKey($get('service_id'))->pluck('name', 'id')->all())
                             ->searchable()
                             ->placeholder('Custom service')
                             ->live()

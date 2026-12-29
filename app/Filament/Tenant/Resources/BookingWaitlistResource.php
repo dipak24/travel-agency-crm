@@ -2,10 +2,12 @@
 
 namespace App\Filament\Tenant\Resources;
 
+use App\Filament\Concerns\RequiresPlanFeature;
 use App\Filament\Tenant\Resources\BookingWaitlistResource\Pages;
 use App\Models\BookingWaitlist;
 use App\Models\FixedDeparture;
 use App\Services\WaitlistNotifier;
+use App\Support\PlanFeatures;
 use App\Support\StatusColor;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -25,6 +27,8 @@ use UnitEnum;
  */
 class BookingWaitlistResource extends Resource
 {
+    use RequiresPlanFeature;
+
     protected static ?string $model = BookingWaitlist::class;
 
     protected static ?string $navigationLabel = 'Waitlist';
@@ -132,5 +136,10 @@ class BookingWaitlistResource extends Resource
         return [
             'index' => Pages\ListBookingWaitlists::route('/'),
         ];
+    }
+
+    protected static function planFeature(): string
+    {
+        return PlanFeatures::WAITLISTS;
     }
 }

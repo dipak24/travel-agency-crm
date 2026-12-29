@@ -9,6 +9,8 @@ use App\Models\FixedDeparture;
 use App\Models\Lead;
 use App\Models\Package;
 use App\Support\PhoneNumber;
+use App\Support\PlanFeatures;
+use App\Support\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -65,6 +67,7 @@ class PublicInquiry
             ]);
 
             $lead->customFields()->createMany($customFields);
+            app(AgencyAlert::class)->inquiry($lead);
 
             return $lead;
         });
@@ -79,6 +82,8 @@ class PublicInquiry
      */
     public function joinWaitlist(int $departureId, array $data): BookingWaitlist
     {
+        abort_unless(PlanFeatures::allows(app(TenantContext::class)->get(), PlanFeatures::WAITLISTS), 403, PlanFeatures::message(PlanFeatures::WAITLISTS));
+
         return DB::transaction(function () use ($departureId, $data): BookingWaitlist {
             $departure = $this->publicDepartures()->whereKey($departureId)->lockForUpdate()->first();
 
@@ -121,6 +126,8 @@ class PublicInquiry
                     'Waitlisted departure' => "{$package->name}, {$departure->start_date->toDateString()} to {$departure->end_date->toDateString()}",
                 ]),
             ]);
+
+            app(AgencyAlert::class)->inquiry($lead);
 
             return BookingWaitlist::query()->create([
                 'fixed_departure_id' => $departure->id,

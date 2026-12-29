@@ -30,7 +30,7 @@ beforeEach(function () {
         throw_if($this->mailServerDown, RuntimeException::class, 'SMTP server unreachable');
     });
 
-    $this->tenant = Tenant::query()->create(['name' => 'Himalaya', 'slug' => 'himalaya']);
+    $this->tenant = Tenant::factory()->create(['name' => 'Himalaya', 'slug' => 'himalaya']);
     app(TenantContext::class)->set($this->tenant);
 });
 
@@ -79,7 +79,7 @@ test('a failed email is listed with its error and can be resent once', function 
     expect(loggedEmail($this->tenant, Subscriber::factory()->create()))->toBeFalse();
 
     $log = CommunicationLog::query()->sole();
-    $foreign = CommunicationLog::query()->create([...$log->only('recipient_email', 'type', 'body_html', 'status'), 'tenant_id' => Tenant::query()->create(['name' => 'Other', 'slug' => 'other'])->id]);
+    $foreign = CommunicationLog::query()->create([...$log->only('recipient_email', 'type', 'body_html', 'status'), 'tenant_id' => Tenant::factory()->create(['name' => 'Other', 'slug' => 'other'])->id]);
 
     expect($log->status)->toBe(CommunicationLog::STATUS_FAILED)
         ->and($log->error)->toContain('SMTP server unreachable');

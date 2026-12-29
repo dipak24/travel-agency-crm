@@ -26,7 +26,7 @@ uses(RefreshDatabase::class);
  */
 function remindersTenant(array $settings): Tenant
 {
-    return Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind', 'reminder_settings' => $settings]);
+    return Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind', 'reminder_settings' => $settings]);
 }
 
 function remindersBooking(Tenant $tenant, CarbonImmutable $startDate, array $attributes = []): Booking
@@ -53,7 +53,7 @@ function remindersToday(): CarbonImmutable
 
 test('no reminders are sent until a tenant enables them', function () {
     Notification::fake();
-    remindersBooking(Tenant::query()->create(['name' => 'Northwind', 'slug' => 'northwind']), remindersToday()->addDays(7));
+    remindersBooking(Tenant::factory()->create(['name' => 'Northwind', 'slug' => 'northwind']), remindersToday()->addDays(7));
 
     expect(app(BookingReminders::class)->sendDue(remindersToday()))->toBe(0);
     Notification::assertNothingSent();
@@ -162,7 +162,7 @@ test('cancelled bookings and trips beyond the furthest rule get no reminder', fu
 });
 
 test('the reminder schedule is saved normalized from the settings page', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind', 'slug' => 'northwind']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind', 'slug' => 'northwind']);
     app(TenantContext::class)->set($tenant);
     $owner = TenantUser::factory()->create(['tenant_id' => $tenant->id]);
     $owner->assignRole(Role::firstOrCreate(['name' => 'Tenant Owner', 'guard_name' => 'tenant', 'team_id' => $tenant->id]));

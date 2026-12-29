@@ -17,7 +17,7 @@ uses(RefreshDatabase::class);
 
 function publicApiTenant(string $slug, array $attributes = []): Tenant
 {
-    return Tenant::query()->create(['name' => ucfirst($slug), 'slug' => $slug, 'currency' => 'NPR', ...$attributes]);
+    return Tenant::factory()->create(['name' => ucfirst($slug), 'slug' => $slug, 'currency' => 'NPR', ...$attributes]);
 }
 
 function publicApiPackage(Tenant $tenant, string $slug, array $attributes = []): Package

@@ -57,7 +57,7 @@ class AdminPanelProvider extends PanelProvider
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
             ])
-            ->authenticatedRoutes(fn () => Route::get('tenant-invoices/{invoice}/pdf', [InvoicePdfController::class, 'admin'])->whereNumber('invoice')->name('tenant-invoices.pdf'))
+            ->authenticatedRoutes(fn () => Route::get('company-invoices/{invoice}/pdf', [InvoicePdfController::class, 'admin'])->whereNumber('invoice')->name('company-invoices.pdf'))
             ->authMiddleware([
                 Authenticate::class,
                 ResolvePlatformTeam::class,

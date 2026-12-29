@@ -25,6 +25,11 @@ class Booking extends Model
 
     protected static function booted(): void
     {
+        // Through Eloquent, so their files are removed: the database cascade would leave them.
+        static::forceDeleting(function (self $booking): void {
+            $booking->documents()->withoutGlobalScopes()->get()->each->delete();
+        });
+
         static::creating(function (self $booking): void {
             $booking->booking_number ??= app(BookingNumberGenerator::class)->next((int) $booking->tenant_id);
         });
@@ -181,11 +186,6 @@ class Booking extends Model
     public function includeExcludes(): HasMany
     {
         return $this->hasMany(BookingIncludeExclude::class);
-    }
-
-    public function groupDiscountTier(): BelongsTo
-    {
-        return $this->belongsTo(GroupDiscountTier::class);
     }
 
     /**

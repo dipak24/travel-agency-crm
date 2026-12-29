@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\PlatformEmailTemplateResource\Pages;
 
+use App\Filament\Concerns\PreviewsEmailTemplate;
 use App\Filament\Resources\PlatformEmailTemplateResource;
+use App\Models\Tenant;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Support\Arr;
 
@@ -11,6 +13,8 @@ use Illuminate\Support\Arr;
  */
 class CreatePlatformEmailTemplate extends CreateRecord
 {
+    use PreviewsEmailTemplate;
+
     protected static string $resource = PlatformEmailTemplateResource::class;
 
     /**
@@ -29,5 +33,23 @@ class CreatePlatformEmailTemplate extends CreateRecord
     protected function getRedirectUrl(): string
     {
         return $this->getResource()::getUrl('index', ['tab' => 'campaign']);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [$this->previewAction()];
+    }
+
+    protected function previewTenant(): ?Tenant
+    {
+        return null;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function previewMergeTags(): array
+    {
+        return PlatformEmailTemplateResource::mergeTagsFor($this->getRecord());
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Tenant\Pages;
 
+use App\Filament\Concerns\ConfiguresEmailDesign;
 use App\Models\TenantMailSetting;
 use App\Notifications\TestMailSettingNotification;
 use App\Services\Mail\TenantMailer;
@@ -24,6 +25,8 @@ use UnitEnum;
 
 class MailSettings extends Page
 {
+    use ConfiguresEmailDesign;
+
     protected static BackedEnum|string|null $navigationIcon = 'heroicon-o-envelope';
 
     protected static ?string $navigationLabel = 'Email Settings';
@@ -44,11 +47,12 @@ class MailSettings extends Page
 
         $this->form->fill(array_merge(
             [
-                'enabled' => false, 'from_name' => $tenant->name, 'from_address' => $tenant->billing_email,
+                'enabled' => false, 'from_name' => $tenant->name, 'from_address' => $tenant->contact_email,
                 'host' => null, 'port' => 587, 'username' => null, 'password' => null, 'encryption' => 'tls',
             ],
             $existing?->only(['enabled', 'from_name', 'from_address']) ?? [],
             $existing?->credentials ?? [],
+            $this->emailDesignState($existing),
         ));
     }
 
@@ -79,6 +83,7 @@ class MailSettings extends Page
                     TextInput::make('from_name')->label('From name')->maxLength(255)
                         ->required(fn (Get $get): bool => (bool) $get('enabled')),
                     TextInput::make('from_address')->label('From address')->email()->maxLength(255)
+                        ->info('The sender your customers and staff see. Alerts to your team are received at "Notification email alerts" in Settings.')
                         ->required(fn (Get $get): bool => (bool) $get('enabled')),
                     TextInput::make('host')->label('SMTP host')->maxLength(255)
                         ->required(fn (Get $get): bool => (bool) $get('enabled')),
@@ -95,6 +100,7 @@ class MailSettings extends Page
                     ])->default('tls'),
                 ])
                 ->columns(2),
+            $this->emailDesignSection(true, 'every email your agency sends'),
         ])->statePath('data')->columns(1);
     }
 
@@ -116,6 +122,7 @@ class MailSettings extends Page
                     'password' => $data['password'],
                     'encryption' => $data['encryption'],
                 ],
+                ...$this->emailDesignAttributes($data),
             ],
         );
 

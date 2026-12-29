@@ -2,14 +2,13 @@
 
 namespace App\Services;
 
+use App\Models\CompanyInvoice;
+use App\Models\CompanyPayment;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Tenant;
-use App\Models\TenantInvoice;
-use App\Models\TenantPayment;
 use App\Services\PaymentGateways\PaymentGatewayResolver;
 use App\Support\Money;
-use App\Support\TenantContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdf;
 use Illuminate\Support\Carbon;
@@ -19,7 +18,7 @@ use Illuminate\Support\Str;
 /**
  * Renders every invoice PDF in the app from one branded template (pdf.invoice): the agency's
  * invoices to its customers carry the agency's own logo (or name, without one) and brand colour,
- * and the platform's invoices to agencies carry the platform's name.
+ * and the platform's invoices to companies carry the platform's name.
  */
 class InvoicePdf
 {
@@ -43,7 +42,7 @@ class InvoicePdf
                 'logo' => $this->logoDataUri($tenant?->logo),
                 'lines' => array_filter([
                     $tenant?->address,
-                    implode(' ', array_filter([$tenant?->billing_email, $tenant?->formattedPhone('phone') ?? $tenant?->formattedPhone('mobile')])),
+                    implode(' ', array_filter([$tenant?->contact_email, $tenant?->formattedPhone('phone') ?? $tenant?->formattedPhone('mobile')])),
                 ]),
             ],
             'brandColor' => $this->brandColor($tenant),
@@ -67,27 +66,29 @@ class InvoicePdf
     }
 
     /**
-     * Rendered inside the billed agency's tenant context: tenant-owned lines and payments are
-     * invisible to the admin panel otherwise (it never sets one).
+     * Billed to the details copied onto the invoice, never the company's current ones.
      */
-    public function forTenantInvoice(TenantInvoice $invoice): DomPdf
+    public function forCompanyInvoice(CompanyInvoice $invoice): DomPdf
     {
-        $tenant = $invoice->tenant()->firstOrFail();
-
-        return app(TenantContext::class)->wrap($tenant, fn (): DomPdf => $this->render([
+        return $this->render([
             'issuer' => ['name' => config('app.name'), 'logo' => null, 'lines' => []],
             'brandColor' => self::DEFAULT_COLOR,
             'invoice' => $invoice,
             'invoiceDate' => $invoice->issue_date ?? $invoice->created_at,
             'dueDate' => $invoice->due_date,
             'billedTo' => [
-                'name' => $tenant->name,
-                'lines' => array_filter([$tenant->address, $tenant->billing_email]),
+                'name' => $invoice->billed_name,
+                'lines' => array_filter([
+                    $invoice->billed_address,
+                    $invoice->billed_email,
+                    $invoice->formattedPhone('billed_phone'),
+                    $invoice->billed_pan_number === null ? null : "PAN: {$invoice->billed_pan_number}",
+                ]),
             ],
             'items' => $invoice->items()->get()->map(fn ($item): array => $this->line($item->description, $item->qty, $item->unit_price, $item->total, (string) $invoice->currency))->all(),
             'subtotal' => $invoice->subtotal,
             'transactions' => $this->transactions($invoice->payments()->where('status', 'completed')->oldest('paid_at')->get(), (string) $invoice->currency),
-        ]));
+        ]);
     }
 
     /**
@@ -95,7 +96,7 @@ class InvoicePdf
      */
     private function render(array $data): DomPdf
     {
-        /** @var Invoice|TenantInvoice $invoice */
+        /** @var Invoice|CompanyInvoice $invoice */
         $invoice = $data['invoice'];
         $currency = (string) $invoice->currency;
 
@@ -128,7 +129,7 @@ class InvoicePdf
     }
 
     /**
-     * @param  iterable<Payment|TenantPayment>  $payments
+     * @param  iterable<Payment|CompanyPayment>  $payments
      * @return array<int, array{date: ?Carbon, gateway: string, reference: string, amount: string}>
      */
     private function transactions(iterable $payments, string $currency): array

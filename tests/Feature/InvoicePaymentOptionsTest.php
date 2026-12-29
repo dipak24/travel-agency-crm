@@ -31,7 +31,7 @@ use Spatie\Permission\Models\Role;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel', 'currency' => 'USD']);
+    $this->tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind-travel', 'currency' => 'USD']);
     app(TenantContext::class)->set($this->tenant);
     $this->customer = Customer::factory()->create(['email' => 'traveller@example.com']);
 });
@@ -210,7 +210,7 @@ test('a promo code on the payment page comes off the invoice total and a gift ca
 });
 
 test('the code form cannot use another agency\'s gift card, and needs its signature', function () {
-    $other = Tenant::query()->create(['name' => 'Other Agency', 'slug' => 'other-agency']);
+    $other = Tenant::factory()->create(['name' => 'Other Agency', 'slug' => 'other-agency']);
     app(TenantContext::class)->wrap($other, fn () => GiftVoucher::query()->create(['code' => 'GV-THEIRS', 'value' => 10000, 'currency' => 'USD', 'status' => 'unredeemed']));
     $invoice = partialInvoice();
 

@@ -13,7 +13,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     Notification::fake();
-    app(TenantContext::class)->set(Tenant::query()->create(['name' => 'Himalaya', 'slug' => 'himalaya']));
+    app(TenantContext::class)->set(Tenant::factory()->create(['name' => 'Himalaya', 'slug' => 'himalaya']));
 });
 
 test('converting creates the customer once and reuses it for the next lead with that email', function () {

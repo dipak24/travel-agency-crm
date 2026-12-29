@@ -9,7 +9,8 @@ use Illuminate\Notifications\Messages\MailMessage;
 
 /**
  * Builds a notification's MailMessage from an editable email template (see EmailTemplates),
- * wrapped in the shared tenant-branded layout (resources/views/emails/templated.blade.php).
+ * wrapped in the shared tenant-branded layout (resources/views/emails/templated.blade.php) with
+ * the sender's own header and footer from the Email Settings page.
  */
 trait RendersEmailTemplate
 {
@@ -20,8 +21,13 @@ trait RendersEmailTemplate
     {
         $tenant = $tenantId === null ? null : Tenant::query()->find($tenantId);
 
-        $rendered = app(EmailTemplates::class)->renderTransactional($tenantId, $typeKey, [
+        $templates = app(EmailTemplates::class);
+
+        // The sender's own tags (name, address, phone...) work in every template; the email's
+        // own values win when both define a tag.
+        $rendered = $templates->renderTransactional($tenantId, $typeKey, [
             'tenant_name' => $tenant?->name ?? config('app.name'),
+            ...($tenant === null ? [] : $templates->senderTags($tenant)),
             ...$mergeData,
         ]);
 
@@ -36,10 +42,9 @@ trait RendersEmailTemplate
      */
     protected function systemMail(string $typeKey, array $mergeData): MailMessage
     {
-        $rendered = app(EmailTemplates::class)->renderSystem($typeKey, [
-            'app_name' => config('app.name'),
-            ...$mergeData,
-        ]);
+        $templates = app(EmailTemplates::class);
+
+        $rendered = $templates->renderSystem($typeKey, [...$templates->senderTags(null), ...$mergeData]);
 
         return $this->renderedMail($rendered, null);
     }
@@ -51,13 +56,7 @@ trait RendersEmailTemplate
     {
         return (new MailMessage)
             ->subject($rendered['subject'])
-            ->view('emails.templated', [
-                'subject' => $rendered['subject'],
-                'html' => $rendered['html'],
-                'senderName' => $tenant?->name ?? config('app.name'),
-                'brandColor' => $tenant?->primary_color ?: '#2563eb',
-                'unsubscribeUrl' => $unsubscribeUrl,
-            ]);
+            ->view('emails.templated', app(EmailTemplates::class)->layoutData($rendered, $tenant, $unsubscribeUrl));
     }
 
     protected function formatMoney(int $minorUnits, ?string $currency): string

@@ -16,6 +16,10 @@ class TenantMailSetting extends Model
         'from_name',
         'from_address',
         'credentials',
+        'header_style',
+        'email_header',
+        'email_footer',
+        'social_links',
     ];
 
     protected function casts(): array
@@ -23,6 +27,7 @@ class TenantMailSetting extends Model
         return [
             'enabled' => 'boolean',
             'credentials' => 'encrypted:array',
+            'social_links' => 'array',
         ];
     }
 

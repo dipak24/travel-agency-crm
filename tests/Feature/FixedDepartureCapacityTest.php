@@ -10,7 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 test('departure capacity includes the configured overbooking buffer', function () {
-    $tenant = Tenant::query()->create(['name' => 'Travel Agency', 'slug' => 'travel-agency']);
+    $tenant = Tenant::factory()->create(['name' => 'Travel Agency', 'slug' => 'travel-agency']);
     app(TenantContext::class)->set($tenant);
 
     $package = Package::query()->create([
@@ -41,7 +41,7 @@ test('departure capacity includes the configured overbooking buffer', function (
 });
 
 test('capacity service rejects reservations beyond the buffer', function () {
-    $tenant = Tenant::query()->create(['name' => 'Travel Agency', 'slug' => 'travel-agency']);
+    $tenant = Tenant::factory()->create(['name' => 'Travel Agency', 'slug' => 'travel-agency']);
     app(TenantContext::class)->set($tenant);
 
     $package = Package::query()->create([

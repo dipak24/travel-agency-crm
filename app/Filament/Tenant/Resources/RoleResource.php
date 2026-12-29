@@ -2,7 +2,9 @@
 
 namespace App\Filament\Tenant\Resources;
 
+use App\Filament\Concerns\RequiresPlanFeature;
 use App\Filament\Tenant\Resources\RoleResource\Pages;
+use App\Support\PlanFeatures;
 use App\Support\TenantContext;
 use BackedEnum;
 use Filament\Forms\Components\CheckboxList;
@@ -17,6 +19,8 @@ use UnitEnum;
 
 class RoleResource extends Resource
 {
+    use RequiresPlanFeature;
+
     protected static ?string $model = Role::class;
 
     protected static ?string $navigationLabel = 'Staff roles';
@@ -67,5 +71,10 @@ class RoleResource extends Resource
             'create' => Pages\CreateRole::route('/create'),
             'edit' => Pages\EditRole::route('/{record}/edit'),
         ];
+    }
+
+    protected static function planFeature(): string
+    {
+        return PlanFeatures::STAFF_ROLES;
     }
 }

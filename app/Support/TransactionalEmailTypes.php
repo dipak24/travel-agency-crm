@@ -13,6 +13,14 @@ class TransactionalEmailTypes
 {
     public const PORTAL_INVITE = 'portal_invite';
 
+    public const BOOKING_CREATED_TO_STAFF = 'booking_created_to_staff';
+
+    public const BOOKING_RECEIVED = 'booking_received';
+
+    public const PAYMENT_TO_STAFF = 'payment_to_staff';
+
+    public const INQUIRY_TO_STAFF = 'inquiry_to_staff';
+
     public const BOOKING_MESSAGE_TO_STAFF = 'booking_message_to_staff';
 
     public const BOOKING_MESSAGE_TO_CUSTOMER = 'booking_message_to_customer';
@@ -66,9 +74,37 @@ class TransactionalEmailTypes
                 'body' => '<p>Hello {{ customer_name }},</p><p>You can now set up your travel portal account to view your bookings, upload documents, and track your invoices.</p><p><a href="{{ action_url }}">Verify your email and set your password</a></p><p>This link will expire in {{ expire_minutes }} minutes and can only be used once. If you weren\'t expecting this invitation, you can ignore this email.</p>',
                 'merge_tags' => ['customer_name', 'tenant_name', 'action_url', 'expire_minutes'],
             ],
+            self::BOOKING_CREATED_TO_STAFF => [
+                'name' => 'New booking (to staff)',
+                'description' => 'Sent to the notification email in Settings when a booking is made on the website or added by staff.',
+                'subject' => 'New booking {{ booking_number }} from {{ customer_name }}',
+                'body' => '<p>A new booking was made.</p><p>Booking ID: {{ booking_number }}<br>Trip: {{ trip_name }}<br>Start date: {{ start_date }}<br>Travellers: {{ pax_count }}<br>Total: {{ booking_total }}<br>Made by: {{ booking_source }}</p><p>Customer: {{ customer_name }}<br>Email: {{ customer_email }}<br>Mobile: {{ customer_mobile }}</p><p><a href="{{ booking_url }}">Open the booking</a></p>',
+                'merge_tags' => ['booking_number', 'trip_name', 'start_date', 'pax_count', 'booking_total', 'booking_source', 'customer_name', 'customer_email', 'customer_mobile', 'booking_url', 'tenant_name'],
+            ],
+            self::BOOKING_RECEIVED => [
+                'name' => 'Booking received (to customer)',
+                'description' => 'Sent to the customer who booked on the website. Other travellers on the booking are not emailed.',
+                'subject' => 'We received your booking {{ booking_number }}',
+                'body' => '<p>Hello {{ customer_name }},</p><p>Thank you for booking with {{ tenant_name }}. We have received your booking and will contact you to confirm it.</p><p>Booking ID: {{ booking_number }}<br>Trip: {{ trip_name }}<br>Start date: {{ start_date }}<br>Travellers: {{ pax_count }}<br>Total: {{ booking_total }}</p><p><a href="{{ action_url }}">View your invoice and payment options</a></p><p>No login is needed. This link will expire in 14 days.</p>',
+                'merge_tags' => ['customer_name', 'booking_number', 'trip_name', 'start_date', 'pax_count', 'booking_total', 'action_url', 'tenant_name'],
+            ],
+            self::PAYMENT_TO_STAFF => [
+                'name' => 'Online payment received (to staff)',
+                'description' => 'Sent to the notification email in Settings when a customer pays online, including for gift vouchers.',
+                'subject' => 'Payment received: {{ payment_amount }} from {{ customer_name }}',
+                'body' => '<p>A customer paid online.</p><p>Amount: {{ payment_amount }}<br>For: {{ payment_for }}<br>Customer: {{ customer_name }}<br>Paid with: {{ payment_method }}<br>Reference: {{ transaction_ref }}</p><p>Invoice: {{ invoice_no }}<br>Still due: {{ balance_due }}</p><p><a href="{{ invoice_url }}">Open the invoice</a></p>',
+                'merge_tags' => ['payment_amount', 'payment_for', 'customer_name', 'payment_method', 'transaction_ref', 'invoice_no', 'balance_due', 'invoice_url', 'tenant_name'],
+            ],
+            self::INQUIRY_TO_STAFF => [
+                'name' => 'New website inquiry (to staff)',
+                'description' => 'Sent to the notification email in Settings when someone sends an inquiry or joins a departure waitlist on the website.',
+                'subject' => 'New inquiry from {{ lead_name }}',
+                'body' => '<p>A new inquiry came in from your website.</p><p>Name: {{ lead_name }}<br>Email: {{ lead_email }}<br>Mobile: {{ lead_mobile }}</p><p>Form: {{ lead_source }}<br>Trip: {{ destination }}<br>Travellers: {{ pax_count }}</p><p><a href="{{ lead_url }}">Open the lead</a> to read the full message.</p>',
+                'merge_tags' => ['lead_name', 'lead_email', 'lead_mobile', 'lead_source', 'destination', 'pax_count', 'lead_url', 'tenant_name'],
+            ],
             self::BOOKING_MESSAGE_TO_STAFF => [
                 'name' => 'New customer message (to staff)',
-                'description' => 'Sent to whoever created the booking (else the agency owners) when a customer writes about it. One email until the message is read.',
+                'description' => 'Sent to the notification email in Settings when a customer writes about it. One email until the message is read.',
                 'subject' => '{{ message_type }} on booking {{ booking_number }} from {{ sender_name }}',
                 'body' => '<p>Hello {{ recipient_name }},</p><p>{{ sender_name }} wrote about "{{ trip_name }}" (Booking ID: {{ booking_number }}):</p><p>{{ message }}</p><p>Open the booking in your staff panel to reply.</p>',
                 'merge_tags' => ['recipient_name', 'sender_name', 'message_type', 'message', 'trip_name', 'booking_number', 'tenant_name'],
@@ -159,7 +195,7 @@ class TransactionalEmailTypes
             ],
             self::SPECIAL_DATE_REMINDER => [
                 'name' => 'Staff reminder: customer special date',
-                'description' => 'Sent to staff before a customer\'s special date, when "Remind our team" is on.',
+                'description' => 'Sent to the notification email in Settings before a customer\'s special date, when "Remind our team" is on.',
                 'subject' => '{{ occasion }} coming up for {{ customer_name }}',
                 'body' => '<p>Hello {{ user_name }},</p><p>{{ customer_name }} has a special date on {{ occasion_date }} ({{ days_until }} days away): <strong>{{ occasion }}</strong>.</p><p><a href="{{ customer_url }}">Open the customer</a></p>',
                 'merge_tags' => ['user_name', 'customer_name', 'occasion', 'occasion_date', 'days_until', 'customer_url', 'tenant_name'],

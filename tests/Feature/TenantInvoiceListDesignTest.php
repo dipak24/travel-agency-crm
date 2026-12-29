@@ -24,7 +24,7 @@ uses(RefreshDatabase::class);
  */
 function tenantInvoiceDesignTenant(string $name, string $slug): Tenant
 {
-    $tenant = Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    $tenant = Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
     (new PermissionSeeder)->run();
 
     return $tenant;

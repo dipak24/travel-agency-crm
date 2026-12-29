@@ -8,7 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 test('the unsubscribe page requires a valid signature', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
 
     $this->get("/unsubscribe?scope={$tenant->id}&email=asha@example.com")->assertForbidden();
     $this->post("/unsubscribe?scope={$tenant->id}&email=asha@example.com")->assertForbidden();
@@ -17,7 +17,7 @@ test('the unsubscribe page requires a valid signature', function () {
 });
 
 test('opening the link only asks for confirmation, and confirming unsubscribes from that tenant', function () {
-    $tenant = Tenant::query()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
+    $tenant = Tenant::factory()->create(['name' => 'Northwind Travel', 'slug' => 'northwind']);
     $url = app(CampaignSender::class)->unsubscribeUrl($tenant->id, 'Asha@Example.com');
 
     $this->get($url)->assertOk()->assertSee('Unsubscribe from marketing emails?')->assertSee('Northwind Travel');

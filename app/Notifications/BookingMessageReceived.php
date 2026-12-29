@@ -32,7 +32,7 @@ class BookingMessageReceived extends Notification
             $this->message->tenant_id,
             $toStaff ? TransactionalEmailTypes::BOOKING_MESSAGE_TO_STAFF : TransactionalEmailTypes::BOOKING_MESSAGE_TO_CUSTOMER,
             [
-                'recipient_name' => $toStaff ? $notifiable->name : $notifiable->full_name,
+                'recipient_name' => $toStaff ? $booking?->tenant->name : $notifiable->full_name,
                 'sender_name' => $this->message->sender_name,
                 'message_type' => BookingMessage::TYPES[$this->message->type] ?? 'Message',
                 'message' => $this->message->body,

@@ -8,7 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->tenant = Tenant::query()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']);
+    $this->tenant = Tenant::factory()->create(['name' => 'Himalayan Trails', 'slug' => 'himalayan-trails']);
     app(TenantContext::class)->set($this->tenant);
     $this->travelTo('2026-03-01 10:00:00');
 });
@@ -19,7 +19,7 @@ it('numbers each agency separately and never reuses a number', function () {
     $second->forceDelete();
     $third = Booking::factory()->create();
 
-    $other = Tenant::query()->create(['name' => 'Lakeside Tours', 'slug' => 'lakeside-tours']);
+    $other = Tenant::factory()->create(['name' => 'Lakeside Tours', 'slug' => 'lakeside-tours']);
     app(TenantContext::class)->set($other);
     $theirs = Booking::factory()->create();
 

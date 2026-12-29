@@ -3,10 +3,11 @@
 use App\Filament\Resources\TenantResource\Pages\CreateTenant;
 use App\Filament\Resources\TenantResource\Pages\EditTenant;
 use App\Filament\Resources\TenantResource\Pages\ListTenants;
+use App\Models\Company;
+use App\Models\CompanySubscription;
 use App\Models\SubscriptionPlan;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
-use App\Models\TenantSubscription;
 use App\Models\TenantUser;
 use App\Notifications\StaffAccountLink;
 use App\Support\TenantContext;
@@ -63,10 +64,11 @@ test('a platform admin can create a tenant with an owner and a subscription plan
     $test = Livewire::actingAs($admin, 'super_admin')->test(CreateTenant::class);
 
     fillTenantForm($test, [
+        'company_id' => Company::factory()->create()->getKey(),
         'name' => 'New Travel Agency',
         'slug' => 'new-travel-agency',
         'status' => 'trial',
-        'billing_email' => 'billing@new-travel.test',
+        'contact_email' => 'billing@new-travel.test',
         'timezone' => 'UTC',
         'currency' => 'USD',
         'primary_color' => '#ff5500',
@@ -93,8 +95,8 @@ test('a platform admin can create a tenant with an owner and a subscription plan
     app(TenantContext::class)->clear();
 
     expect($owner->password)->toBeNull()
-        ->and(TenantSubscription::query()->withoutGlobalScopes()
-            ->where('tenant_id', $tenant->getKey())
+        ->and(CompanySubscription::query()
+            ->where('company_id', $tenant->company_id)
             ->where('plan_id', $plan->getKey())
             ->exists())->toBeTrue();
 
@@ -129,10 +131,11 @@ test('the tenant logo upload rejects SVG files to prevent stored XSS via the pub
     $test = Livewire::actingAs($admin, 'super_admin')->test(CreateTenant::class);
 
     fillTenantForm($test, [
+        'company_id' => Company::factory()->create()->getKey(),
         'name' => 'Malicious Agency',
         'slug' => 'malicious-agency',
         'status' => 'trial',
-        'billing_email' => 'billing@malicious-agency.test',
+        'contact_email' => 'billing@malicious-agency.test',
         'timezone' => 'UTC',
         'currency' => 'USD',
         'owner_name' => 'Agency Owner',
@@ -166,6 +169,7 @@ test('creating a tenant rejects an owner email already used by staff in another 
     $test = Livewire::actingAs($admin, 'super_admin')->test(CreateTenant::class);
 
     fillTenantForm($test, [
+        'company_id' => Company::factory()->create()->getKey(),
         'name' => 'Another Travel Agency',
         'slug' => 'another-travel-agency',
         'status' => 'trial',
@@ -181,13 +185,13 @@ test('creating a tenant rejects an owner email already used by staff in another 
     expect(Tenant::query()->where('slug', 'another-travel-agency')->exists())->toBeFalse();
 });
 
-test('creating a tenant rejects billing email, phone, or mobile number already used by another tenant', function () {
+test('creating a tenant rejects a phone or mobile number already used by another tenant, but allows its contact email', function () {
     $this->seed();
 
     $admin = SuperAdmin::query()->where('email', 'admin@example.com')->firstOrFail();
     $plan = SubscriptionPlan::query()->create(['name' => 'Growth']);
     $existingTenant = Tenant::factory()->create([
-        'billing_email' => 'shared-billing@example.test',
+        'contact_email' => 'shared-billing@example.test',
         'phone_dial_code' => '+1',
         'phone_number' => '5550100',
         'mobile_dial_code' => '+1',
@@ -197,10 +201,11 @@ test('creating a tenant rejects billing email, phone, or mobile number already u
     $test = Livewire::actingAs($admin, 'super_admin')->test(CreateTenant::class);
 
     fillTenantForm($test, [
+        'company_id' => Company::factory()->create()->getKey(),
         'name' => 'Duplicate Details Agency',
         'slug' => 'duplicate-details-agency',
         'status' => 'trial',
-        'billing_email' => $existingTenant->billing_email,
+        'contact_email' => $existingTenant->contact_email,
         'phone_dial_code' => $existingTenant->phone_dial_code,
         'phone_number' => $existingTenant->phone_number,
         'mobile_dial_code' => $existingTenant->mobile_dial_code,
@@ -212,7 +217,11 @@ test('creating a tenant rejects billing email, phone, or mobile number already u
         'plan_id' => $plan->getKey(),
     ])
         ->call('create')
-        ->assertHasFormErrors(['billing_email' => 'unique', 'phone_number', 'mobile_number']);
+        ->assertHasFormErrors(['phone_number', 'mobile_number'])
+        ->assertHasNoFormErrors(['contact_email'])
+        ->set('data.contact_email', null)
+        ->call('create')
+        ->assertHasFormErrors(['contact_email', 'notification_email']);
 
     expect(Tenant::query()->where('slug', 'duplicate-details-agency')->exists())->toBeFalse();
 });
@@ -226,6 +235,7 @@ test('creating a tenant rejects a trial end date in the past', function () {
     $test = Livewire::actingAs($admin, 'super_admin')->test(CreateTenant::class);
 
     fillTenantForm($test, [
+        'company_id' => Company::factory()->create()->getKey(),
         'name' => 'Past Trial Agency',
         'slug' => 'past-trial-agency',
         'status' => 'trial',
@@ -242,41 +252,71 @@ test('creating a tenant rejects a trial end date in the past', function () {
     expect(Tenant::query()->where('slug', 'past-trial-agency')->exists())->toBeFalse();
 });
 
-test('a platform admin can edit a tenant and reassign its subscription plan', function () {
+test('a platform admin can edit a tenant whose trial has ended', function () {
     $this->seed();
 
     $admin = SuperAdmin::query()->where('email', 'admin@example.com')->firstOrFail();
-    $tenant = Tenant::factory()->create(['status' => 'trial']);
-    $originalPlan = SubscriptionPlan::query()->create(['name' => 'Starter']);
-    $newPlan = SubscriptionPlan::query()->create(['name' => 'Growth']);
-
-    $tenantContext = app(TenantContext::class);
-    $tenantContext->set($tenant);
-    $subscription = TenantSubscription::query()->create([
-        'plan_id' => $originalPlan->getKey(),
-        'status' => 'trialing',
-        'starts_at' => now(),
-    ]);
-    $tenantContext->clear();
+    $tenant = Tenant::factory()->create(['status' => 'trial', 'trial_ends_at' => now()->subMonth()]);
 
     $test = Livewire::actingAs($admin, 'super_admin')->test(EditTenant::class, ['record' => $tenant->getKey()]);
 
-    expect((int) $test->get('data.plan_id'))->toBe($originalPlan->getKey());
-
-    fillTenantForm($test, [
-        'name' => 'Renamed Agency',
-        'status' => 'active',
-        'plan_id' => $newPlan->getKey(),
-    ])
+    fillTenantForm($test, ['name' => 'Renamed Agency', 'status' => 'active', 'dashboard_enabled' => false])
         ->call('save')
         ->assertHasNoFormErrors();
 
-    $tenant->refresh();
-    $subscription->refresh();
+    expect($tenant->refresh())
+        ->name->toBe('Renamed Agency')
+        ->status->toBe('active')
+        ->dashboard_enabled->toBeFalse()
+        ->public_site_enabled->toBeTrue();
+});
 
-    expect($tenant->name)->toBe('Renamed Agency')
-        ->and($tenant->status)->toBe('active')
-        ->and($subscription->plan_id)->toBe($newPlan->getKey());
+test('choosing a company fills in the tenant details and asks for a plan only when it has none', function () {
+    $this->seed();
+    Notification::fake();
+
+    $admin = SuperAdmin::query()->where('email', 'admin@example.com')->firstOrFail();
+    $company = Company::factory()->create(['name' => 'Northwind Travel']);
+    $plan = SubscriptionPlan::query()->create(['name' => 'Growth']);
+    CompanySubscription::query()->create(['company_id' => $company->id, 'plan_id' => $plan->id, 'status' => 'active', 'starts_at' => now()]);
+
+    $test = Livewire::actingAs($admin, 'super_admin')->test(CreateTenant::class)->set('data.company_id', $company->id);
+
+    expect($test->get('data'))
+        ->name->toBe('Northwind Travel')
+        ->slug->toBe('northwind-travel')
+        ->address->toBe($company->address)
+        ->phone_number->toBe($company->phone_number)
+        ->contact_email->toBe($company->email);
+
+    // Site only: no dashboard, so no owner is needed either.
+    $test->set('data.dashboard_enabled', false)->call('create')->assertHasNoFormErrors();
+
+    $tenant = $company->tenant()->sole();
+    expect($tenant->dashboard_enabled)->toBeFalse()
+        ->and($tenant->users()->withoutGlobalScopes()->exists())->toBeFalse()
+        ->and($company->subscriptions()->count())->toBe(1)
+        ->and($tenant->activeSubscription->plan_id)->toBe($plan->id);
+    Notification::assertNothingSent();
+
+    // Switching the dashboard on later asks for the owner and invites them.
+    Livewire::actingAs($admin, 'super_admin')->test(EditTenant::class, ['record' => $tenant->getKey()])
+        ->set('data.dashboard_enabled', true)
+        ->call('save')
+        ->assertHasFormErrors(['owner_name' => 'required', 'owner_email' => 'required'])
+        ->set('data.owner_name', 'Agency Owner')
+        ->set('data.owner_email', 'owner@northwind.test')
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $owner = TenantUser::query()->withoutGlobalScopes()->where('tenant_id', $tenant->id)->sole();
+    expect(app(TenantContext::class)->wrap($tenant, fn (): bool => $owner->hasRole('Tenant Owner')))->toBeTrue();
+    Notification::assertSentTo($owner, StaffAccountLink::class);
+
+    // From then on the page shows who the owner is instead of asking.
+    Livewire::actingAs($admin, 'super_admin')->test(EditTenant::class, ['record' => $tenant->getRouteKey()])
+        ->assertSee('Agency Owner (owner@northwind.test)')
+        ->assertFormFieldHidden('owner_email');
 });
 
 test('a platform admin can suspend and reactivate a tenant', function () {

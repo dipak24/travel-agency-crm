@@ -11,6 +11,10 @@ use App\Models\BookingDocument;
 use App\Models\BookingTraveler;
 use App\Models\BookingWaitlist;
 use App\Models\CommunicationLog;
+use App\Models\Company;
+use App\Models\CompanyInvoice;
+use App\Models\CompanyPayment;
+use App\Models\CompanySubscription;
 use App\Models\Customer;
 use App\Models\EmailCampaign;
 use App\Models\EmailTemplate;
@@ -33,8 +37,6 @@ use App\Models\Subscriber;
 use App\Models\SubscriptionPlan;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
-use App\Models\TenantInvoice;
-use App\Models\TenantPayment;
 use App\Models\TenantPaymentMethod;
 use App\Models\TenantUser;
 use App\Notifications\PasswordResetRequested;
@@ -45,6 +47,7 @@ use App\Policies\BookingPolicy;
 use App\Policies\BookingTravelerPolicy;
 use App\Policies\BookingWaitlistPolicy;
 use App\Policies\CommunicationLogPolicy;
+use App\Policies\CompanyBillingPolicy;
 use App\Policies\CustomerPolicy;
 use App\Policies\EmailCampaignPolicy;
 use App\Policies\EmailTemplatePolicy;
@@ -59,14 +62,13 @@ use App\Policies\SubscriberPolicy;
 use App\Policies\SubscriptionPlanPolicy;
 use App\Policies\SuperAdminPolicy;
 use App\Policies\TenantCatalogPolicy;
-use App\Policies\TenantInvoicePolicy;
 use App\Policies\TenantPaymentMethodPolicy;
-use App\Policies\TenantPaymentPolicy;
 use App\Policies\TenantPolicy;
 use App\Policies\TenantUserPolicy;
 use App\Services\Mail\CommunicationLogger;
 use App\Support\AgencySubdomain;
 use App\Support\Money;
+use App\Support\PlanFeatures;
 use App\Support\TenantContext;
 use Closure;
 use Filament\Auth\Notifications\ResetPassword as FilamentResetPasswordNotification;
@@ -74,6 +76,7 @@ use Filament\Infolists\Components\TextEntry;
 use Filament\Support\Facades\FilamentView;
 use Filament\Tables\Columns\TextColumn;
 use Filament\View\PanelsRenderHook;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -122,12 +125,24 @@ class AppServiceProvider extends ServiceProvider
 
         $this->logOutgoingMail();
 
-        // The three columns behind every phone number (see App\Models\Concerns\HasPhoneNumbers).
+        // The two columns behind every phone number (see App\Models\Concerns\HasPhoneNumbers).
         Blueprint::macro('phone', function (string $prefix): void {
             /** @var Blueprint $this */
             $this->string("{$prefix}_dial_code", 5)->nullable();
             $this->string("{$prefix}_number", 15)->nullable();
-            $this->boolean("{$prefix}_is_verified")->default(false);
+        });
+
+        // A role permission is not enough: the agency's plan must include the module too.
+        Gate::before(function (mixed $user, string $ability, array $arguments = []): ?Response {
+            if (! $user instanceof TenantUser && ! $user instanceof Customer) {
+                return null;
+            }
+
+            $feature = PlanFeatures::featureFor($arguments[0] ?? null, $ability);
+
+            return $feature === null || PlanFeatures::allows($user->tenant, $feature)
+                ? null
+                : Response::deny(PlanFeatures::message($feature));
         });
 
         Gate::policy(TenantUser::class, TenantUserPolicy::class);
@@ -154,8 +169,10 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Payment::class, PaymentPolicy::class);
         Gate::policy(TenantPaymentMethod::class, TenantPaymentMethodPolicy::class);
         Gate::policy(SubscriptionPlan::class, SubscriptionPlanPolicy::class);
-        Gate::policy(TenantInvoice::class, TenantInvoicePolicy::class);
-        Gate::policy(TenantPayment::class, TenantPaymentPolicy::class);
+        Gate::policy(Company::class, CompanyBillingPolicy::class);
+        Gate::policy(CompanySubscription::class, CompanyBillingPolicy::class);
+        Gate::policy(CompanyInvoice::class, CompanyBillingPolicy::class);
+        Gate::policy(CompanyPayment::class, CompanyBillingPolicy::class);
         Gate::policy(Activity::class, ActivityPolicy::class);
         Gate::policy(EmailTemplate::class, EmailTemplatePolicy::class);
         Gate::policy(EmailCampaign::class, EmailCampaignPolicy::class);

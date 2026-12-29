@@ -15,7 +15,7 @@ uses(RefreshDatabase::class);
 
 function bookingsTenant(string $name, string $slug): Tenant
 {
-    return Tenant::query()->create(['name' => $name, 'slug' => $slug]);
+    return Tenant::factory()->create(['name' => $name, 'slug' => $slug]);
 }
 
 test('a customer only sees their own bookings in the portal, isolated from other customers and tenants', function () {

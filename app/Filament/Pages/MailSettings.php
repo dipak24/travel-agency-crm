@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\ConfiguresEmailDesign;
 use App\Models\PlatformMailSetting;
 use App\Notifications\TestMailSettingNotification;
 use App\Services\Mail\TenantMailer;
@@ -24,6 +25,8 @@ use UnitEnum;
 
 class MailSettings extends Page
 {
+    use ConfiguresEmailDesign;
+
     protected static BackedEnum|string|null $navigationIcon = 'heroicon-o-envelope';
 
     protected static ?string $navigationLabel = 'Email Settings';
@@ -48,6 +51,7 @@ class MailSettings extends Page
             ],
             $existing?->only(['enabled', 'from_name', 'from_address']) ?? [],
             $existing?->credentials ?? [],
+            $this->emailDesignState($existing),
         ));
     }
 
@@ -96,6 +100,7 @@ class MailSettings extends Page
                     ])->default('tls'),
                 ])
                 ->columns(2),
+            $this->emailDesignSection(false, 'every platform email (system emails and platform campaigns); agencies set their own'),
         ])->statePath('data')->columns(1);
     }
 
@@ -115,6 +120,7 @@ class MailSettings extends Page
                 'password' => $data['password'],
                 'encryption' => $data['encryption'],
             ],
+            ...$this->emailDesignAttributes($data),
         ]);
         $settings->save();
 

@@ -15,8 +15,10 @@ return [
     |
     */
 
+    // /api/v1/* is deliberately absent: App\Http\Middleware\PublicApiCors answers it per agency, from the
+    // allowed origins a platform admin saves on the tenant.
     // widget/* is the embeddable departures widget's read-only JSON (no cookies, public data only).
-    'paths' => ['api/*', 'sanctum/csrf-cookie', 'widget/*'],
+    'paths' => ['sanctum/csrf-cookie', 'widget/*'],
 
     'allowed_methods' => ['*'],
 

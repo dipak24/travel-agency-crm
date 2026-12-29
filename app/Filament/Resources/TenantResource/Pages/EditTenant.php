@@ -5,10 +5,9 @@ namespace App\Filament\Resources\TenantResource\Pages;
 use App\Filament\Concerns\HasFullWidthForm;
 use App\Filament\Resources\TenantResource;
 use App\Models\Tenant;
-use App\Models\TenantSubscription;
-use App\Services\SubscriptionBilling;
-use App\Support\TenantContext;
+use App\Services\TenantOnboarding;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Support\Arr;
 
 class EditTenant extends EditRecord
 {
@@ -16,57 +15,33 @@ class EditTenant extends EditRecord
 
     protected static string $resource = TenantResource::class;
 
-    private ?int $selectedPlanId = null;
+    /**
+     * @var ?array{name: string, email: string}
+     */
+    private ?array $newOwner = null;
 
-    protected function mutateFormDataBeforeFill(array $data): array
-    {
-        /** @var Tenant $tenant */
-        $tenant = $this->getRecord();
-
-        $data['plan_id'] = $tenant->activeSubscription?->plan_id;
-
-        return $data;
-    }
-
+    /**
+     * The owner is asked for when the dashboard is switched on for a tenant that has no staff yet.
+     */
     protected function mutateFormDataBeforeSave(array $data): array
     {
-        $this->selectedPlanId = $data['plan_id'] ?? null;
-        unset($data['plan_id']);
+        if (isset($data['owner_email'])) {
+            $this->newOwner = ['name' => $data['owner_name'], 'email' => $data['owner_email']];
+        }
 
-        return $data;
+        return Arr::except($data, ['owner_name', 'owner_email']);
     }
 
     protected function afterSave(): void
     {
-        if ($this->selectedPlanId === null) {
+        if ($this->newOwner === null) {
             return;
         }
 
         /** @var Tenant $tenant */
         $tenant = $this->getRecord();
-        $subscription = $tenant->activeSubscription;
 
-        if ($subscription) {
-            if ($subscription->plan_id !== $this->selectedPlanId) {
-                $subscription->update(['plan_id' => $this->selectedPlanId]);
-            }
-
-            return;
-        }
-
-        $tenantContext = app(TenantContext::class);
-        $tenantContext->set($tenant);
-
-        try {
-            TenantSubscription::query()->create([
-                'plan_id' => $this->selectedPlanId,
-                'status' => $tenant->status === 'trial' ? 'trialing' : 'active',
-                'starts_at' => now(),
-                'next_billing_at' => SubscriptionBilling::firstBillingDate($tenant),
-            ]);
-        } finally {
-            $tenantContext->clear();
-        }
+        TenantResource::sendStaffAccessLink(app(TenantOnboarding::class)->createOwner($tenant, $this->newOwner));
     }
 
     protected function getRedirectUrl(): string

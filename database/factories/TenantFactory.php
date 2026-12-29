@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Company;
 use App\Models\Tenant;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
@@ -21,10 +22,11 @@ class TenantFactory extends Factory
         $name = fake()->unique()->company();
 
         return [
+            'company_id' => Company::factory(),
             'name' => $name,
             'slug' => Str::slug($name).'-'.fake()->unique()->numberBetween(1000, 9999),
             'status' => 'trial',
-            'billing_email' => fake()->unique()->companyEmail(),
+            'contact_email' => fake()->unique()->companyEmail(),
             'timezone' => 'UTC',
             'currency' => 'USD',
             'trial_ends_at' => now()->addDays(14),

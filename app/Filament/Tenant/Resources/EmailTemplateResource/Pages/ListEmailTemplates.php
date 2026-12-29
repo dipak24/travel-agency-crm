@@ -6,6 +6,7 @@ use App\Filament\Concerns\HasContainedTabs;
 use App\Filament\Tenant\Resources\EmailTemplateResource;
 use App\Models\EmailTemplate;
 use App\Services\Mail\EmailTemplates;
+use App\Support\PlanFeatures;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
@@ -23,6 +24,13 @@ class ListEmailTemplates extends ListRecords
      */
     public function mount(): void
     {
+        // A direct link to the campaign templates tab explains why it is missing.
+        abort_if(
+            request()->query('tab') === 'marketing' && ! PlanFeatures::allowsCurrentTenant(PlanFeatures::CAMPAIGN_TEMPLATES),
+            403,
+            PlanFeatures::message(PlanFeatures::CAMPAIGN_TEMPLATES),
+        );
+
         app(EmailTemplates::class)->seedTenantTemplates(auth('tenant')->user()->tenant);
 
         parent::mount();
@@ -30,12 +38,18 @@ class ListEmailTemplates extends ListRecords
 
     public function getTabs(): array
     {
-        return [
+        $tabs = [
             'transactional' => Tab::make('Transactional emails')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('category', EmailTemplate::CATEGORY_TRANSACTIONAL)),
             'marketing' => Tab::make('Campaign templates')
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->where('category', EmailTemplate::CATEGORY_MARKETING)),
         ];
+
+        if (! PlanFeatures::allowsCurrentTenant(PlanFeatures::CAMPAIGN_TEMPLATES)) {
+            unset($tabs['marketing']);
+        }
+
+        return $tabs;
     }
 
     protected function getHeaderActions(): array
