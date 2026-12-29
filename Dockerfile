@@ -40,8 +40,16 @@ COPY . .
 COPY docker/apache-vhost.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint
 
-RUN chmod +x /usr/local/bin/entrypoint \
+# The dependencies were installed before the application code was copied in (to keep that layer
+# cached), so the optimized class map has to be rebuilt now that app/ and database/ exist.
+RUN composer dump-autoload --optimize --no-scripts --no-interaction \
+    && chmod +x /usr/local/bin/entrypoint \
     && chown -R www-data:www-data storage bootstrap/cache
+
+# The commit this image was built from. The deployment checks the running container against it,
+# so a deployment that is still serving an older build fails instead of passing silently.
+ARG APP_RELEASE=dev
+ENV APP_RELEASE=$APP_RELEASE
 
 ENTRYPOINT ["entrypoint"]
 CMD ["apache2-foreground"]

@@ -1,9 +1,11 @@
 <?php
 
 use App\Models\Country;
+use App\Models\PlatformEmailTemplate;
 use App\Models\SuperAdmin;
 use App\Models\Tenant;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\EssentialSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Permission;
@@ -33,6 +35,18 @@ it('seeds only the essential records in production', function () {
 
     expect($admin->email)->toBe('owner@agency.test')
         ->and($admin->hasRole('Super Admin'))->toBeTrue()
+        ->and(Country::query()->exists())->toBeTrue()
+        ->and(Tenant::query()->withTrashed()->count())->toBe(0);
+});
+
+it('seeds the essential records without the demo agency when the container starts', function () {
+    config(['platform.super_admin.email' => null, 'platform.super_admin.password' => null]);
+
+    $this->artisan('db:seed', ['--class' => EssentialSeeder::class, '--force' => true])->assertSuccessful();
+
+    expect(SuperAdmin::query()->sole()->email)->toBe('admin@example.com')
+        ->and(Permission::query()->where('guard_name', 'super_admin')->exists())->toBeTrue()
+        ->and(PlatformEmailTemplate::query()->exists())->toBeTrue()
         ->and(Country::query()->exists())->toBeTrue()
         ->and(Tenant::query()->withTrashed()->count())->toBe(0);
 });
